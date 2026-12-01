@@ -22,7 +22,7 @@ class StretchAltAndMorphReplacement496(unittest.TestCase):
         self.assertIn("StringSplitOptions.RemoveEmptyEntries", code)
         self.assertIn('style.wordWrap = true;', code)
         self.assertIn('style.CalcMinMaxWidth(new GUIContent(lines[i])', code)
-        self.assertIn('bounds.width = maxLineWidth + style.padding.left + style.padding.right;', code)
+        self.assertIn('Mathf.Max(bounds.width, maxLineWidth + 20f)', code)
 
     def test_shift_still_snaps_and_alt_is_temporary_on_stretch(self):
         code = (CODE / 'ScaleGizmo.cs').read_text()

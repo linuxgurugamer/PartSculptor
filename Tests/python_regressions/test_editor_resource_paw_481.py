@@ -1,39 +1,57 @@
-"""PartSculptor 0.0.4.81: update stale maximum labels in editor and flight."""
-from pathlib import Path
+"""Current editor PAW resource-refresh contracts (supersedes 0.0.4.81)."""
 import unittest
+from paw_resource_contract import method, assert_display_only
 
-ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / 'PartSculptor/PartSculptor.cs').read_text()
 
 class EditorResourcePaw481(unittest.TestCase):
-    def test_editor_calls_resource_sync_before_notification_gate(self):
-        body = SOURCE.split('public void LateUpdate()', 1)[1].split('internal static void RefreshPresetOptionsAll', 1)[0]
-        self.assertIn('if (HighLogic.LoadedSceneIsEditor)\n                SynchronizeResourceDisplay();',body)
-        self.assertLess(body.index('SynchronizeResourceDisplay();', body.index('HighLogic.LoadedSceneIsEditor')), body.index('if (!shipNotificationPending'))
+    def test_editor_refresh_is_independent_of_ship_notification(self):
+        update = method('public void Update()')
+        self.assertRegex(update, r'if \(!HighLogic\.LoadedSceneIsEditor\) return;')
+        editor = update.split('if (!HighLogic.LoadedSceneIsEditor) return;', 1)[1]
+        self.assertRegex(editor, r'if \(resourceDisplayDirty\)\s*\{\s*resourceDisplayDirty = false;\s*if \(part\.PartActionWindow != null\)\s*part\.PartActionWindow\.displayDirty = true;\s*\}')
+        self.assertNotIn('shipNotificationPending', editor)
 
-    def test_sync_checks_both_scenes_and_live_resource(self):
-        body = SOURCE.split('private void SynchronizeResourceDisplay()', 1)[1].split('private static bool ResourceMaximumMatches', 1)[0]
-        self.assertIn('!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight',body)
-        self.assertIn('part.Resources.Get(item.Resource.resourceName)',body)
-        self.assertIn('item.resourceMax.text = corrected;',body)
-        self.assertNotIn('resource.maxAmount =',body)
-        self.assertNotIn('resource.amount =',body)
+    def test_capacity_summary_reads_live_maxima_without_writing_resources(self):
+        summary = method('void UpdateCalculatedValues()')
+        self.assertIn('foreach (PartResource resource in part.Resources)', summary)
+        self.assertIn('resource.maxAmount.ToString(', summary)
+        self.assertIn('displayCapacity = capacity.Count', summary)
+        self.assertNotIn('prefabResourceCapacity', summary)
+        assert_display_only(self, summary)
 
-    def test_1x_reset_can_repair_stale_gui(self):
-        body = SOURCE.split('private void SynchronizeResourceDisplay()', 1)[1].split('private static bool ResourceMaximumMatches', 1)[0]
-        self.assertIn('resourceDisplayWasScaled',body)
-        self.assertIn('resourceDisplayWasScaled = stretched;',body)
-        self.assertIn('resourceDisplayDirty = false;',body)
+    def test_reset_to_one_uses_normal_capacity_update_path(self):
+        reset = method('public void ResetScale()')
+        self.assertIn('scaleX = scaleY = scaleZ = 1f;', reset)
+        self.assertIn('CommitChange(before, null);', reset)
+        self.assertLess(reset.index('scaleX = scaleY = scaleZ = 1f;'), reset.index('CommitChange(before, null);'))
+        self.assertIn('m.Apply(true, true, false);', method('void CommitChange('))
+        apply = method('void Apply(')
+        self.assertIn('ApplyResourceScaling(false);', apply)
+        rescale = method('void ApplyResourceScaling(')
+        self.assertIn('data.nativeCapacity * totalVolume', rescale)
+        self.assertIn('if (!AlmostEqual(resource.maxAmount, desired))', rescale)
+        self.assertIn('resource.maxAmount = desired;', rescale)
+        self.assertRegex(rescale, r'if \(!changed && !structureChanged\) return;[\s\S]*?resourceDisplayDirty = true;')
+        # No non-1x condition on the dirty flag: resetting to stock is a change too.
+        gate = rescale.split('if (!changed && !structureChanged) return;', 1)[1]
+        self.assertLess(gate.index('resourceDisplayDirty = true;'), gate.index('if (!HighLogic.LoadedSceneIsEditor) return;'))
 
-    def test_editor_does_not_clear_dirty_before_display_checked(self):
-        body = SOURCE.split('public void Update()',1)[1].split('private void RefreshFlightResourceDisplay()',1)[0]
-        self.assertIn('part.PartActionWindow.displayDirty = true;',body)
-        self.assertNotIn('resourceDisplayDirty = false;',body)
+    def test_editor_refresh_is_display_only_and_null_safe(self):
+        update = method('public void Update()')
+        block = update.split('if (resourceDisplayDirty)', 1)[1].split('if (matchNodeSizes', 1)[0]
+        self.assertIn('if (part.PartActionWindow != null)', block)
+        self.assertIn('part.PartActionWindow.displayDirty = true;', block)
+        self.assertNotIn('MonoUtilities.RefreshPartContextWindow', block)
+        assert_display_only(self, block)
 
-    def test_one_lateupdate_and_no_paw_rebuild_in_sync(self):
-        import re
-        self.assertEqual(len(re.findall(r'\bvoid\s+LateUpdate\s*\(\s*\)', SOURCE)),1)
-        body = SOURCE.split('private void SynchronizeResourceDisplay()', 1)[1].split('private static bool ResourceMaximumMatches', 1)[0]
-        self.assertNotIn('MonoUtilities.RefreshPartContextWindow',body)
+    def test_resource_events_reconcile_without_feedback_loop(self):
+        event = method('public void OnPartResourceChanged(')
+        self.assertRegex(event, r'if \(!writingResources && initialized\)\s*resourceCheckPending = true;')
+        update = method('public void Update()')
+        self.assertRegex(update, r'if \(resourceCheckPending \|\|[\s\S]*?resourceCheckPending = false;[\s\S]*?ApplyResourceScaling\(false\);')
+        rescale = method('void ApplyResourceScaling(')
+        self.assertRegex(rescale, r'writingResources = true;[\s\S]*?part\.SendEvent\("OnPartResourceChanged", details, 0\);[\s\S]*?finally \{ writingResources = false; \}')
 
-if __name__ == '__main__': unittest.main()
+
+if __name__ == '__main__':
+    unittest.main()

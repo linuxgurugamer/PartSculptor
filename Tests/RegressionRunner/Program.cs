@@ -414,6 +414,12 @@ internal static class Program
         axes = ScaleMath.GizmoXZAxes(1, 2, 1.5, 0, snapped, 0.5, 3);
         Equal(axes.X, 1.25, "Shift+Ctrl snapped X");
         Equal(axes.Z, 1.875, "Shift+Ctrl preserves X/Z ratio");
+        Equal(ScaleMath.LimitLinkedXZFactor(2, 2, 2, 4, 9), 1.5, "PAW XZ volume cap");
+        Equal(ScaleMath.LimitLinkedXZFactor(2, 1.25, 1.5, 4, 100), 1.25, "PAW XZ career cap");
+        Equal(ScaleMath.LimitLinkedXZFactor(0.25, 0.5, 0.4, 4, 100), 0.5, "PAW XZ lower cap");
+        Equal(ScaleMath.LimitLinkedXZFactor(2, 1, 2, 4, 100), 1, "PAW XZ no growth");
+        Equal(ScaleMath.LimitLinkedXZFactor(2, 2, 2, 4, 4), 1, "PAW XZ grandfathered volume");
+        Equal(ScaleMath.LimitLinkedXZFactor(0.75, 0.75, 0.75, 4, 4), 0.75, "PAW XZ shrink");
     }
 
     private static void Presets()

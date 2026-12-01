@@ -42,7 +42,7 @@ class VertexPhysics508(unittest.TestCase):
         self.assertIn('if (individual) MoveNodeWithVertices(surfaces, node);',MORPH)
         self.assertIn('r.collider.sharedMesh = r.vertexCollider != null ? r.vertexCollider : r.instance;',MORPH)
         self.assertIn('if (previous != null) UnityEngine.Object.Destroy(previous);',MORPH)
-        self.assertIn('if (!anyOffset) return true;',MORPH)
+        self.assertIn('if (!anyOffset) return PrepareRingCollisions(surfaces, rings, out error);',MORPH)
     def test_preflight_before_undo_and_resource_updates_after_geometry(self):
         commit=MAIN.split('private bool TrySetProceduralGeometry',1)[1].split('private void RefreshProceduralResources',1)[0]
         self.assertLess(commit.index('TryEvaluateVertexVolume'),commit.index('EditorUndoSupport.RecordBeforeChange'))

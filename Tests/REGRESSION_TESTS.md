@@ -1,3 +1,7 @@
+### 0.0.5.46 — Resource PAW refresh
+
+See `Tests/PAW_RESOURCE_REFRESH_0.0.5.46.md` for the current source-contract scope and manual acceptance tests. The historical 479/480/481 Python suites now check the current deferred refresh path.
+
 ### 0.0.4.65 — Both editor gizmos stay visible in front of attached parts
 
 See `Tests/BOTH_GIZMO_VISIBILITY_0.0.4.65.md` for a two-tank visual and drag test.

@@ -1,6 +1,6 @@
 // Restore stack connections after KSP reconstructs an editor craft at prefab
 // node positions, before the saved PartSculptor node offsets are available.
-// This does not run during normal resizing, nor on flight vessel loading.
+// Editor recovery is separate from the narrowly scoped flight pre-joint repair.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -97,10 +97,7 @@ namespace PartSculptor
                      TrySavedConnection("parent", owner, owner.parent,
                          out childNode, out parentNode)))
                 {
-                    Vector3 worldGap = owner.transform.TransformPoint(childNode.position) -
-                        owner.parent.transform.TransformPoint(parentNode.position);
-                    current[Key("parent", childNode.id, parentNode.id)] =
-                        owner.transform.InverseTransformVector(worldGap);
+                    CaptureGap(current, "parent", owner, owner, owner.parent, childNode, parentNode);
                 }
                 foreach (Part child in owner.children)
                 {
@@ -109,10 +106,7 @@ namespace PartSculptor
                           TrySavedConnection("child", owner, child,
                               out parentNode, out childNode)))
                         continue;
-                    Vector3 worldGap = child.transform.TransformPoint(childNode.position) -
-                        owner.transform.TransformPoint(parentNode.position);
-                    current[Key("child", parentNode.id, childNode.id)] =
-                        owner.transform.InverseTransformVector(worldGap);
+                    CaptureGap(current, "child", owner, child, owner, childNode, parentNode);
                 }
                 savedGaps.Clear();
                 foreach (KeyValuePair<string, Vector3> entry in current)
@@ -127,6 +121,62 @@ namespace PartSculptor
             }
         }
 
+        void CaptureGap(Dictionary<string, Vector3> current, string relation,
+            Part owner, Part child, Part parent, AttachNode childNode, AttachNode parentNode)
+        {
+            string key = relation == "parent" ? Key(relation, childNode.id, parentNode.id) :
+                Key(relation, parentNode.id, childNode.id);
+            // Refresh both ends before measuring: the probe may be saved
+            // before its parent rotor's OnSave callback is called.
+            if (HighLogic.LoadedSceneIsEditor &&
+                !RefreshServoJoin(child, parent, childNode, parentNode))
+            {
+                Vector3 previousGap;
+                if (savedGaps.TryGetValue(key, out previousGap)) current[key] = previousGap;
+                return; // never persist a transient/unresolved servo pose
+            }
+            Vector3 worldGap = child.transform.TransformPoint(childNode.position) -
+                parent.transform.TransformPoint(parentNode.position);
+            current[key] = owner.transform.InverseTransformVector(worldGap);
+        }
+
+        static bool RefreshServoJoin(Part child, Part parent, AttachNode childNode, AttachNode parentNode)
+        {
+            ModulePartSculptor parentModule = parent.FindModuleImplementing<ModulePartSculptor>();
+            ModulePartSculptor childModule = child.FindModuleImplementing<ModulePartSculptor>();
+            return (parentModule == null || parentModule.RefreshServoJoinForLoad(parentNode)) &&
+                (childModule == null || childModule.RefreshServoJoinForLoad(childNode));
+        }
+
+        // Log both ends before creation and once after module startup.
+        // No transform or joint writes are allowed in this diagnostic path.
+        internal static void LogFlightServoJoin(Part child, Part parent)
+        {
+            LogFlightServoJoin(child, parent, "pre-joint");
+        }
+
+        internal static void LogFlightServoJoin(Part child, Part parent, string phase)
+        {
+            if (!ScaleDebug.Enabled || child == null || parent == null) return;
+            ModulePartSculptor c = child.FindModuleImplementing<ModulePartSculptor>();
+            ModulePartSculptor p = parent.FindModuleImplementing<ModulePartSculptor>();
+            if ((c == null || !c.NeedsStockServoRecovery) &&
+                (p == null || !p.NeedsStockServoRecovery)) return;
+            AttachNode childNode, parentNode;
+            if (!TryConnection(child, parent, out childNode, out parentNode))
+            {
+                ScaleDebug.Info(child, "robotics", "flight chain join unresolved; parent=" + parent.name);
+                return;
+            }
+            Vector3 gap = child.transform.TransformPoint(childNode.position) -
+                parent.transform.TransformPoint(parentNode.position);
+            ScaleDebug.Info(child, "robotics", "flight chain join; phase=" + phase + "; parent=" + parent.name +
+                "; child node=" + childNode.id + "; parent node=" + parentNode.id +
+                "; world gap=" + ScaleDebug.Format(gap) +
+                "; attach joint=" + (child.attachJoint != null) +
+                "; packed=" + (child.vessel != null && child.vessel.packed));
+        }
+
         internal bool FindSavedGap(string relation, string ownNode, string peerNode,
             Part owner, out Vector3 worldGap)
         {
@@ -138,6 +188,106 @@ namespace PartSculptor
             }
             worldGap = Vector3.zero;
             return false;
+        }
+
+        // Flight-only, called by the CHILD's OnStartBeforePartAttachJoint.
+        // The editor already restores these offsets; merely changing a node
+        // in flight does not place the child at that node. Use the persisted
+        // editor gap, not a gap measured from the temporarily misplaced child.
+        internal static void RestoreFlightServoChildBeforeJoint(Part child, Part parent)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || child == null || parent == null ||
+                child.parent != parent || child.vessel == null || child.vessel != parent.vessel)
+                return;
+            ModulePartSculptor p = parent.FindModuleImplementing<ModulePartSculptor>();
+            ModulePartSculptor c = child.FindModuleImplementing<ModulePartSculptor>();
+            if (p == null || !p.NeedsStockServoRecovery) return;
+            if (c == null || !c.FlightPlainChildReady)
+            {
+                FlightSkip(child, "child has independent geometry or is a servo");
+                return;
+            }
+            AttachNode childNode, parentNode;
+            // Prefer persisted IDs, but reject stale/ambiguous links. Do not
+            // infer a stack join for a surface-attached child.
+            AttachNode own, peer;
+            if (c.AttachmentFix.TrySavedConnection("parent", child, parent, out own, out peer))
+            { childNode = own; parentNode = peer; }
+            else if (p.AttachmentFix.TrySavedConnection("child", parent, child, out own, out peer))
+            { childNode = peer; parentNode = own; }
+            else if (!TryConnection(child, parent, out childNode, out parentNode))
+            { FlightSkip(child, "stack connection unresolved"); return; }
+            if ((child.srfAttachNode != null && child.srfAttachNode.attachedPart == parent) ||
+                (childNode.attachedPart != parent && parentNode.attachedPart != child))
+            { FlightSkip(child, "stack connection not confirmed"); return; }
+            if (!p.FlightServoNodeReady(parentNode))
+            { FlightSkip(child, "parent servo node not restored"); return; }
+            Vector3 intendedGap;
+            if (!c.AttachmentFix.FindSavedGap("parent", childNode.id, parentNode.id, child, out intendedGap) &&
+                !p.AttachmentFix.FindSavedGap("child", parentNode.id, childNode.id, parent, out intendedGap))
+            { FlightSkip(child, "no saved editor gap; resave craft in VAB"); return; }
+            Vector3 actual = child.transform.TransformPoint(childNode.position);
+            Vector3 expected = parent.transform.TransformPoint(parentNode.position) + intendedGap;
+            Vector3 delta = expected - actual;
+            if (!FiniteVector(delta)) { FlightSkip(child, "invalid gap"); return; }
+            if (delta.sqrMagnitude < PositionEpsilon * PositionEpsilon)
+            { ScaleDebug.Info(child, "robotics", "flight pre-joint placement already aligned"); return; }
+            Part root = child.vessel.rootPart;
+            var subtree = new HashSet<Part>();
+            if (root == null || !CollectUnboundFlightSubtree(child, child.vessel, subtree))
+            { FlightSkip(child, "subtree contains active physics, a servo, or an existing joint"); return; }
+            // orgPos is a saved root-relative neutral position, not always
+            // the current articulated world pose. Correct it only where it
+            // agrees with the old live position. If already correct (or the
+            // servo is posed away from neutral), never add the error twice.
+            Vector3 originalDelta = root.transform.InverseTransformVector(delta);
+            if (!FiniteVector(originalDelta)) { FlightSkip(child, "invalid root-space gap"); return; }
+            var neutralPositions = new List<Part>();
+            foreach (Part member in subtree)
+                if ((root.transform.InverseTransformPoint(member.transform.position) - member.orgPos)
+                    .sqrMagnitude < PositionEpsilon * PositionEpsilon)
+                    neutralPositions.Add(member);
+            MoveSubtree(child, delta, null, new HashSet<Part>());
+            foreach (Part member in neutralPositions) member.orgPos += originalDelta;
+            // KSP creates the joint immediately after this callback. Make
+            // the corrected transform visible to PhysX before that happens.
+            Physics.SyncTransforms();
+            ScaleDebug.Info(child, "robotics", "flight pre-joint placement corrected; parent=" + parent.name +
+                "; delta=" + ScaleDebug.Format(delta) + "; saved gap=" + ScaleDebug.Format(intendedGap) +
+                "; neutral positions updated=" + neutralPositions.Count +
+                "; residual=" + ScaleDebug.Format(child.transform.TransformPoint(childNode.position) - expected));
+        }
+
+        static bool FiniteVector(Vector3 v)
+        {
+            return !float.IsNaN(v.x) && !float.IsInfinity(v.x) &&
+                !float.IsNaN(v.y) && !float.IsInfinity(v.y) &&
+                !float.IsNaN(v.z) && !float.IsInfinity(v.z);
+        }
+
+        static void FlightSkip(Part child, string reason)
+        {
+            ScaleDebug.Info(child, "robotics", "flight pre-joint placement skipped: " + reason);
+        }
+
+        // All-or-nothing preflight. Never translate a detached servo body,
+        // an already bound joint or launch clamp. An unbound dynamic body may
+        // be placed during initial flight loading, before FlightGlobals.ready;
+        // never move such a body on a running, unpacked vessel.
+        static bool CollectUnboundFlightSubtree(Part member, Vessel vessel, HashSet<Part> found)
+        {
+            if (member == null || member.vessel != vessel || !found.Add(member) ||
+                member.attachJoint != null || member.PermanentGroundContact) return false;
+            ModulePartSculptor m = member.FindModuleImplementing<ModulePartSculptor>();
+            if (m == null || m.IsStockServoPart) return false;
+            foreach (Rigidbody body in member.GetComponentsInChildren<Rigidbody>(true))
+                if (body != null && !body.isKinematic && !vessel.packed && !member.packed && FlightGlobals.ready)
+                    return false;
+            // A separate Unity joint may have been built by another module.
+            if (member.GetComponentsInChildren<Joint>(true).Length != 0) return false;
+            foreach (Part next in member.children)
+                if (!CollectUnboundFlightSubtree(next, vessel, found)) return false;
+            return true;
         }
 
         // KSP sometimes reconstructs the child->parent relationship before
@@ -197,6 +347,10 @@ namespace PartSculptor
                 Time.frameCount < scheduledFrame || lastPollFrame == Time.frameCount)
                 return;
             lastPollFrame = Time.frameCount;
+            // Do not fight a user's placement/offset operation during the
+            // bounded startup retry window.
+            if (recoveryStarted && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)))
+            { StopRecovery(); return; }
             ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
             if (ship == null || ship.parts == null || ship.parts.Count == 0) return;
             if (ship.parts.Count != lastPartsCount)
@@ -344,7 +498,9 @@ namespace PartSculptor
         {
             ModulePartSculptor childModule = child.FindModuleImplementing<ModulePartSculptor>();
             ModulePartSculptor parentModule = parent.FindModuleImplementing<ModulePartSculptor>();
-            bool relevant = (childModule != null && childModule.HasStretchedGeometry) ||
+            bool servoJoin = (childModule != null && childModule.NeedsStockServoRecovery) ||
+                (parentModule != null && parentModule.NeedsStockServoRecovery);
+            bool relevant = servoJoin || (childModule != null && childModule.HasStretchedGeometry) ||
                 (parentModule != null && parentModule.HasStretchedGeometry);
             if (!relevant) return;
             AttachNode childNode, parentNode;
@@ -363,9 +519,15 @@ namespace PartSculptor
                 else return;
             }
 
+            // A preceding joint may have translated the rotor subtree.
+            // Refresh the actual moving-node pose before measuring this join.
+            if (servoJoin && !RefreshServoJoin(child, parent, childNode, parentNode)) return;
             ObservedJoin previous;
             bool wasObserved = observed.TryGetValue(child, out previous);
-            if (wasObserved && previous.ChildNode == childNode &&
+            // Stock servo startup can reposition a child without changing
+            // local node coordinates. Recheck those joins during this bounded
+            // load window; retain the ordinary node-change gate elsewhere.
+            if (!servoJoin && wasObserved && previous.ChildNode == childNode &&
                 previous.ParentNode == parentNode &&
                 NodeGeometryHistory.Near(previous.ChildPosition, childNode.position) &&
                 NodeGeometryHistory.Near(previous.ParentPosition, parentNode.position))
@@ -397,7 +559,7 @@ namespace PartSculptor
             ScaleDebug.Change(child, "load attach", "stack position", oldPosition,
                 child.transform.position, "parent=" + parent.name +
                 "; child node=" + childNode.id + "; parent node=" + parentNode.id +
-                "; saved offset=" + saved);
+                "; saved offset=" + saved + "; servo chain=" + servoJoin);
         }
 
         // Some KSP constructs Unity-parent the connected parts, others do not.

@@ -68,7 +68,7 @@ class VertexSnapback5012(unittest.TestCase):
     def test_dense_hulls_have_common_bounded_sample(self):
         self.assertIn('private const int FaceLimit = 252',HULL)
         self.assertIn('Sample(before,indices); Sample(after,indices)',HULL)
-        self.assertIn('if (faces.Count>FaceLimit) return false',HULL)
+        self.assertIn('if (faces.Count > FaceLimit) return false',HULL)
         self.assertIn('low.Add(before[i]); high.Add(after[i]);',HULL)
         self.assertIn('if (e.Count!=2) return false',HULL)
         self.assertIn('shape.CookedCollision = high',MORPH)

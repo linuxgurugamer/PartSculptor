@@ -44,15 +44,17 @@ class SettingsFooterAndMorphTipBackground487(unittest.TestCase):
         self.assertIn('cancelPending = false;', SETTINGS)
 
     def test_background_only_opacity_leaves_text_full_alpha(self):
+        background=MORPH.split('internal static void DrawHelpBackground(',1)[1].split('internal static void DrawHoverTooltip(',1)[0]
+        self.assertIn('panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity)',background)
+        self.assertIn('GUI.DrawTexture(bounds, Texture2D.whiteTexture);',background)
         body=MORPH.split('private static void DrawMorphTip(',1)[1].split('internal static bool IsPointerOnHandleOrDragging',1)[0]
-        self.assertIn('panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity)',body)
-        background=body.index('GUI.DrawTexture(bounds, Texture2D.whiteTexture);')
-        restore=body.index('GUI.color = new Color(previousColor.r', background)
+        draw=body.index('DrawHelpBackground(bounds, textStyle);')
+        restore=body.index('GUI.color = new Color(previousColor.r', draw)
         text=body.index('GUI.Label(bounds, message, textStyle);')
-        self.assertLess(background, restore)
+        self.assertLess(draw, restore)
         self.assertLess(restore, text)
-        self.assertIn('textStyle.normal.background = null;', body)
-        self.assertIn('GUI.skin = previousSkin;', body)
+        self.assertIn('WithoutHelpBackground(style)',body)
+        self.assertNotIn('GUI.skin =',body)
 
     def test_both_tip_types_share_one_draw_path(self):
         self.assertIn('DrawMorphTip(bounds, message, style);', MORPH)

@@ -1,32 +1,31 @@
-"""PartSculptor 0.0.4.80: keep only one Unity LateUpdate and both scene paths."""
-from pathlib import Path
+"""Unity callback ownership for current resource PAW refresh (supersedes 0.0.4.80)."""
 import re
 import unittest
+from paw_resource_contract import SOURCE, method
 
-ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / "PartSculptor/PartSculptor.cs").read_text()
 
 class LateUpdateCompilation480(unittest.TestCase):
-    def test_only_one_late_update_signature(self):
-        signatures = re.findall(r"\b(?:public|private|protected|internal)\s+void\s+LateUpdate\s*\(\s*\)", SOURCE)
-        self.assertEqual(len(signatures), 1, signatures)
-        self.assertIn("public void LateUpdate()", SOURCE)
+    def test_one_update_and_late_update_signature(self):
+        for name in ('Update', 'LateUpdate'):
+            signatures = re.findall(r'\b(?:public|private|protected|internal)\s+void\s+' + name + r'\s*\(\s*\)', SOURCE)
+            self.assertEqual(len(signatures), 1, signatures)
+            self.assertIn('public void ' + name + '()', SOURCE)
 
-    def test_flight_sync_is_called_from_existing_callback(self):
-        callback = SOURCE.split("public void LateUpdate()", 1)[1].split(
-            "internal static void RefreshPresetOptionsAll", 1)[0]
-        self.assertIn("if (HighLogic.LoadedSceneIsFlight)", callback)
-        self.assertIn("SynchronizeResourceDisplay();", callback)
-        self.assertIn("shipNotificationPending", callback)
-        self.assertIn("GameEvents.onEditorShipModified.Fire", callback)
+    def test_flight_refresh_runs_from_update_before_flight_returns(self):
+        update = method('public void Update()')
+        self.assertRegex(update, r'if \(HighLogic\.LoadedSceneIsFlight\)\s*\{\s*RefreshFlightResourceDisplay\(\);')
+        self.assertEqual(update.count('RefreshFlightResourceDisplay();'), 1)
+        self.assertNotIn('RefreshFlightResourceDisplay();', method('public void LateUpdate()'))
+        self.assertLess(update.index('RefreshFlightResourceDisplay();'), update.index('if (!HighLogic.LoadedSceneIsEditor) return;'))
 
-    def test_flight_helper_keeps_resource_label_fix(self):
-        method = SOURCE.split("private void SynchronizeResourceDisplay()", 1)[1].split(
-            "private static bool ResourceMaximumMatches", 1)[0]
-        self.assertIn("part.Resources.Get(item.Resource.resourceName)", method)
-        self.assertIn("item.resourceMax.text = corrected", method)
-        self.assertIn("SetValueWithoutNotify(targetValue)", method)
-        self.assertNotIn("MonoUtilities.RefreshPartContextWindow", method)
+    def test_late_update_retains_independent_editor_notification(self):
+        late = method('public void LateUpdate()')
+        self.assertRegex(late, r'if \(!shipNotificationPending \|\| dispatchingShipNotification \|\|\s*!HighLogic\.LoadedSceneIsEditor \|\|[\s\S]*?return;')
+        self.assertIn('shipNotificationPending = false;', late)
+        self.assertIn('GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);', late)
+        self.assertIn('finally { dispatchingShipNotification = false; }', late)
+        self.assertNotIn('resourceDisplayDirty', late)
 
-if __name__ == "__main__":
+
+if __name__ == '__main__':
     unittest.main()

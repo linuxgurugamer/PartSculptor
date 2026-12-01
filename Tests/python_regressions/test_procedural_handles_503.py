@@ -22,5 +22,5 @@ class ProceduralHandles503(unittest.TestCase):
             displacement=(axis[0]*delta,axis[1]*delta)
             self.assertAlmostEqual(sum(a*b for a,b in zip(axis,displacement))/sum(a*a for a in axis),delta)
     def test_bounds_and_alt(self):
-        for value in ['0.01501f','0.99f','0.1f, 4f','KeyCode.LeftAlt','KeyCode.RightAlt']:
+        for value in ['0.01501f','module.ProceduralRings.Count - 1 ? 1f','0.1f, 4f','KeyCode.LeftAlt','KeyCode.RightAlt']:
             self.assertIn(value,UI)

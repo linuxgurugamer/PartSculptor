@@ -62,7 +62,7 @@ class SoftSelection509(unittest.TestCase):
 
     def test_shared_physics_path(self):
         self.assertIn('result.Surface.Edited.Add(toPart.MultiplyPoint3x4(transformed[i]))',SUPPORT)
-        self.assertIn('return PrepareVertexPhysics(surfaces, edits, out volume, out error);',SUPPORT)
+        self.assertIn('return PrepareVertexPhysics(surfaces, edits, rings, out volume, out error);',SUPPORT)
         self.assertIn('collision.Surface.Edited[i] += hit.Delta;',SUPPORT)
         self.assertIn('if (individual) MoveNodeWithVertices(surfaces, node);',SUPPORT)
         self.assertIn('module.RefreshProceduralResources();',MAIN)

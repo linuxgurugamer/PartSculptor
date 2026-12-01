@@ -18,9 +18,10 @@ class LogPrefix4141(unittest.TestCase):
         self.assertIn('part.partInfo.partUrl', code)
         self.assertIn('part.partInfo.configFileFullName', code)
 
-    def test_scale_debug_uses_debug_logger(self):
+    def test_scale_debug_uses_shared_info_logger(self):
         code = (SOURCE / "ScaleDebug.cs").read_text()
-        self.assertEqual(code.count('Log.Debug('), 3)
+        self.assertEqual(code.count('Write(PartLabel(part)'), 3)
+        self.assertIn('Log.Info("PartSculptor: " + message);', code)
         self.assertNotIn('Log.Info("[DEBUG] ', code)
 
 if __name__ == "__main__":

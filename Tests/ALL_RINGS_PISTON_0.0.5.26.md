@@ -1,0 +1,8 @@
+# All procedural rings and piston attachment-node regression
+
+1. Select a tank in PG Rings mode. Add three rings at different heights. All outlines and handles should remain visible; the active ring should be highlighted. Drag a handle on an inactive ring; only that ring should change, and panel fields should switch to it. During drag the other rings must remain unchanged; Escape cancels and Ctrl+Z reverses a committed edit. Check Alt-tilt, center Y movement, panel navigation and removing rings.
+2. Use a stock Breaking Ground piston, with no other scaling mods. In the VAB, leave its upper node unoccupied. Set scale presets to 1x, 1.5x (or nearest available), 2x, 3x, 0.5x and back to 1x. Verify top node stays flush with piston tip, bottom stays at base. Repeat with Y-only stretch, and with piston partially and fully extended. Actuate the piston after each resize.
+3. Repeat with a child on the top node, and again after save/reload and undo. Check any late stock servo writes do not introduce node drift. Repeat with hinge/rotational servo and nonrobotic parts. Confirm flight behavior; detached robotic rigidbody hierarchies remain outside the repair path.
+4. Enable debugLogChanges and inspect `[robotics]` messages. If mapping is unavailable, capture the part internal name, scale axes, extension, editor/flight state and relevant log lines. The code deliberately does not scale the unknown live moving-node position again.
+
+Offline tests cover the static integration and independent geometry math only. Stock servo implementation, frame ordering and attachment physics require in-game verification.

@@ -12,7 +12,7 @@ namespace PartSculptor
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     internal  class RegisterToolbar : MonoBehaviour
     {
-        public static Log Log;
+        public static Log Log = new Log("PartSculptor", Log.LEVEL.ERROR);
 
         void Start()
         {

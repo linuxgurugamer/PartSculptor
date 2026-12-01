@@ -106,39 +106,85 @@ namespace PartSculptor
         {
             if (string.IsNullOrEmpty(message)) return;
 
+            message = ColorHelpAxes(message);
             var lines = message.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            GUIStyle style = new GUIStyle(GUI.skin.box);
+            GUIStyle style = HelpLabelStyle();
             style.wordWrap = true;
             style.alignment = TextAnchor.UpperLeft;
             style.padding = new RectOffset(6, 6, 5, 5);
 
-            int maxLineWidth = 0;
-            float height = 0;
+            float maxLineWidth = 0f;
             for (int i = 0; i < lines.Length; ++i)
-            { 
-                lines[i] = lines[i].Trim(); 
+            {
                 style.CalcMinMaxWidth(new GUIContent(lines[i]), out float minWidth, out float maxWidth);
-                maxLineWidth = Math.Max(maxLineWidth, (int)maxWidth +20);
-                height += style.CalcHeight(new GUIContent(lines[i]), bounds.width);
+                maxLineWidth = Mathf.Max(maxLineWidth, maxWidth);
             }
-            bounds.width = maxLineWidth + style.padding.left + style.padding.right;
-
-            bounds.height = Mathf.Max(25f, height);
+            // Measure the same rich-text label at its final width, not the
+            // narrower toolbar anchor width. Preserve indentation and wrapping.
+            bounds.width = Mathf.Min(Mathf.Max(0f, Screen.width - bounds.x),
+                Mathf.Max(bounds.width, maxLineWidth + 20f));
+            bounds.height = Mathf.Max(25f, style.CalcHeight(new GUIContent(message), bounds.width));
             // Keep the help panel on screen, even with larger KSP UI scales.
             bounds.height = Mathf.Min(bounds.height, Mathf.Max(0f, Screen.height - bounds.y));
             if (bounds.width > 0f && bounds.height > 0f)
                 DrawMorphTip(bounds, message, style);
         }
+        // Same font as the PG help label, including the host skin's font size.
+        internal static GUIStyle HelpLabelStyle()
+        {
+            return new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true };
+        }
+
+        // Color standalone axis letters (including slash-separated axes),
+        // without modifying words, e.g. "X/Z" or "Y independent".
+        internal static string ColorHelpAxes(string message)
+        {
+            return System.Text.RegularExpressions.Regex.Replace(message, @"\b[XYZ]\b", match =>
+                "<color=#" + (match.Value == "X" ? "FF0000" :
+                    match.Value == "Y" ? "00FF00" : "4099FF") + ">" + match.Value + "</color>");
+        }
+
+        internal static GUIStyle WithoutHelpBackground(GUIStyle style)
+        {
+            GUIStyle textStyle = new GUIStyle(style);
+            textStyle.normal.background = null;
+            textStyle.hover.background = null;
+            textStyle.active.background = null;
+            textStyle.focused.background = null;
+            textStyle.onNormal.background = null;
+            textStyle.onHover.background = null;
+            textStyle.onActive.background = null;
+            textStyle.onFocused.background = null;
+            return textStyle;
+        }
+
+        // A skin-independent background shared by all three gizmo help panels.
+        internal static void DrawHelpBackground(Rect bounds, GUIStyle style)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            Color previousColor = GUI.color;
+            try
+            {
+                Color textColor = style.normal.textColor;
+                float brightness = textColor.r * 0.299f +
+                    textColor.g * 0.587f + textColor.b * 0.114f;
+                Color panelColor = brightness >= 0.5f
+                    ? new Color(0.13f, 0.15f, 0.18f, 1f)
+                    : new Color(0.86f, 0.86f, 0.86f, 1f);
+                panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity);
+                GUI.color = panelColor;
+                GUI.DrawTexture(bounds, Texture2D.whiteTexture);
+            }
+            finally { GUI.color = previousColor; }
+        }
+
         // Hover help uses the same background renderer as the morph and stretch tips.
         internal static void DrawHoverTooltip(string message, Vector2 pointer)
         {
             if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(message)) return;
-            GUIStyle style = new GUIStyle(ScaleUserSettings.WindowSkin(GUI.skin).box)
-            {
-                wordWrap = true,
-                alignment = TextAnchor.UpperLeft,
-                padding = new RectOffset(8, 8, 5, 5)
-            };
+            GUIStyle style = HelpLabelStyle();
+            style.alignment = TextAnchor.UpperLeft;
+            style.padding = new RectOffset(8, 8, 5, 5);
             GUIContent content = new GUIContent(message);
             float width = Mathf.Min(Screen.width, Mathf.Clamp(style.CalcSize(content).x, 120f, 320f));
             float height = Mathf.Min(Screen.height, Mathf.Max(25f, style.CalcHeight(content, width)));
@@ -155,50 +201,17 @@ namespace PartSculptor
         // pass at full alpha, so the slider never fades the instructions.
         private static void DrawMorphTip(Rect bounds, string message, GUIStyle style)
         {
-            GUISkin previousSkin = GUI.skin;
             Color previousColor = GUI.color;
             try
             {
-                GUI.skin = ScaleUserSettings.WindowSkin(previousSkin);
-                GUIStyle textStyle = new GUIStyle(GUI.skin.box);
-                // Carry over the current skin's font and text color, but not
-                // its semitransparent background texture.
-                textStyle.normal.background = null;
-                textStyle.hover.background = null;
-                textStyle.active.background = null;
-                textStyle.focused.background = null;
-                textStyle.onNormal.background = null;
-                textStyle.onHover.background = null;
-                textStyle.onActive.background = null;
-                textStyle.onFocused.background = null;
-                textStyle.wordWrap = style.wordWrap;
-                textStyle.alignment = style.alignment;
-                textStyle.padding = style.padding;
-
-                Color textColor = textStyle.normal.textColor;
-                // Make the background contrast with the current skin's text.
-                float brightness = textColor.r * 0.299f +
-                    textColor.g * 0.587f + textColor.b * 0.114f;
-                Color panelColor = brightness >= 0.5f
-                    ? new Color(0.13f, 0.15f, 0.18f, 1f)
-                    : new Color(0.86f, 0.86f, 0.86f, 1f);
-                // 100% is truly opaque, regardless of GUI.skin.box or any
-                // inherited GUI.color alpha. This also works at 10%–99%.
-                panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity);
-                GUI.color = panelColor;
-                GUI.DrawTexture(bounds, Texture2D.whiteTexture);
-
-                // Restore the RGB tint, but never let background opacity fade
-                // labels, numbers or controls inside the Morph tip.
+                GUIStyle textStyle = WithoutHelpBackground(style);
+                DrawHelpBackground(bounds, textStyle);
+                // Background opacity must not fade the instructions.
                 GUI.color = new Color(previousColor.r, previousColor.g,
                     previousColor.b, 1f);
                 GUI.Label(bounds, message, textStyle);
             }
-            finally
-            {
-                GUI.color = previousColor;
-                GUI.skin = previousSkin;
-            }
+            finally { GUI.color = previousColor; }
         }
         internal static bool IsPointerOnHandleOrDragging()
         {
@@ -885,7 +898,7 @@ namespace PartSculptor
                     "Face morph:\n" +
                     "  corners = X/Z taper\n" +
                     "  edge midpoints = one axis\n" +
-                    "  Alt = tilt\n" +
+                    "  Alt = tilt (Y displacement)\n" +
                     "  Shift = snap\n" +
                     "  Shift+Alt = move face\n" +
                     "  Ctrl+Alt = radial resize\n" +
@@ -912,10 +925,12 @@ namespace PartSculptor
                 Mathf.Max(0f, Screen.width - tipRect.width));
             tipRect.y = Mathf.Clamp(tipRect.y, 0f,
                 Mathf.Max(0f, Screen.height - tipRect.height));
-            DrawMorphTip(tipRect,
+            GUIStyle tipStyle = HelpLabelStyle();
+            tipStyle.padding = new RectOffset(6, 6, 5, 5);
+            DrawMorphTip(tipRect, ColorHelpAxes(
                 caption + "\n" +
                 (editedFace == 0 ? "Bottom" : "Top") +
-                " tilt: " + module.GetFaceTiltDisplay(editedFace), GUI.skin.box);
+                " tilt: " + module.GetFaceTiltDisplay(editedFace)), tipStyle);
         }
 
         private void Dispose()

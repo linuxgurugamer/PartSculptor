@@ -18,6 +18,18 @@ namespace PartSculptor
 
         internal static bool Enabled { get { return Settings.DebugLogChanges; } }
 
+        // Use the shared KSP_Log logger; diagnostic messages require the setting.
+        internal static void Write(string message)
+        {
+            if (Settings.DebugLogChanges)
+                Log.Info("PartSculptor: " + message);
+        }
+
+        internal static void RestoreWarning(string message)
+        {
+            Log.Warning("PartSculptor: " + message);
+        }
+
         static string PartLabel(Part part)
         {
             return part == null ? "<null part>" :
@@ -61,7 +73,7 @@ namespace PartSculptor
             string oldValue = Format(before);
             string newValue = Format(after);
             if (string.Equals(oldValue, newValue, StringComparison.Ordinal)) return;
-            Log.Debug(PartLabel(part) + " [" + area + "] " +
+            Write(PartLabel(part) + " [" + area + "] " +
                 name + ": " + oldValue + " -> " + newValue +
                 (string.IsNullOrEmpty(details) ? "" : "; " + details));
         }
@@ -69,7 +81,7 @@ namespace PartSculptor
         internal static void Info(Part part, string area, string message)
         {
             if (!Enabled) return;
-            Log.Debug(PartLabel(part) + " [" + area + "] " + message);
+            Write(PartLabel(part) + " [" + area + "] " + message);
         }
 
         // KSP queries IPartMassModifier/IPartCostModifier frequently (possibly
@@ -84,7 +96,7 @@ namespace PartSculptor
             string old;
             if (previous.TryGetValue(area + "/" + name, out old) && old == current) return;
             previous[area + "/" + name] = current;
-            Log.Debug(PartLabel(part) + " [" + area +
+            Write(PartLabel(part) + " [" + area +
                 "] " + name + ": " + (old == null ? "<first>" : old) +
                 " -> " + current);
         }

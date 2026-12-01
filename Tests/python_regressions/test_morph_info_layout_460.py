@@ -29,7 +29,7 @@ class MorphInfoLayout460(unittest.TestCase):
         self.assertIn('private void DrawLabels(Rect helpRect)', MORPH)
         self.assertIn('style.wordWrap = true;', MORPH)
         self.assertIn('style.CalcMinMaxWidth(new GUIContent(lines[i])', MORPH)
-        self.assertIn('style.CalcHeight(new GUIContent(lines[i]), bounds.width)', MORPH)
+        self.assertIn('style.CalcHeight(new GUIContent(message), bounds.width)', MORPH)
         self.assertIn('DrawHelpBox(helpRect,', MORPH)
         self.assertNotIn('new Rect(12f, 249f, 790f, 27f)', MORPH)
         self.assertNotIn('new Rect(14f, 176f, 630f, 45f)', EDITOR)

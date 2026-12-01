@@ -36,7 +36,7 @@ class MorphTipsAndFlightCapacity478(unittest.TestCase):
         self.assertIn('GUI.color = new Color(previousColor.r', GIZMO)
         self.assertIn('GUI.Label(bounds, message, textStyle);', GIZMO)
         self.assertIn('GUI.color = previousColor;', GIZMO)
-        self.assertIn('GUI.skin = previousSkin;', GIZMO)
+        self.assertNotIn('GUI.skin =', GIZMO.split('private static void DrawMorphTip(',1)[1].split('internal static bool IsPointerOnHandleOrDragging',1)[0])
 
     def test_flight_uses_deferred_one_time_paw_refresh(self):
         self.assertIn('if (HighLogic.LoadedSceneIsFlight)', PART)

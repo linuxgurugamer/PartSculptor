@@ -40,6 +40,55 @@ namespace PartSculptor
         private Vector2 dragClickOffset;
         private readonly float[] pixelsPerUnitScale = new float[3];
         private Vector3 dragStartScale;
+        private int yHandleSign = 1;
+        private float yLower, yUpper;
+        private float dragFixedY;
+
+        // Measure the live mesh along the part's local Y axis, rather than
+        // projecting a world-aligned renderer AABB (wrong on rotated parts).
+        private void GetYSpan(Vector3 center, Vector3 extent)
+        {
+            Transform t = module.part.transform;
+            Vector3 axis = t.up;
+            float middle = Vector3.Dot(center, axis);
+            float radius = Mathf.Abs(axis.x) * extent.x +
+                Mathf.Abs(axis.y) * extent.y + Mathf.Abs(axis.z) * extent.z;
+            yLower = middle - radius;
+            yUpper = middle + radius;
+            Transform model = t.Find("model");
+            if (model == null) return;
+            bool found = false;
+            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter == null || filter.sharedMesh == null) continue;
+                Renderer renderer = filter.GetComponent<Renderer>();
+                if (renderer == null || !renderer.enabled) continue;
+                Bounds b = filter.sharedMesh.bounds;
+                Vector3 c = filter.transform.TransformPoint(b.center);
+                Vector3 e = b.extents;
+                float r = Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.right * e.x))) +
+                    Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.up * e.y))) +
+                    Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.forward * e.z)));
+                float m = Vector3.Dot(c, axis);
+                if (!found) { yLower = m-r; yUpper = m+r; found = true; }
+                else { yLower = Mathf.Min(yLower, m-r); yUpper = Mathf.Max(yUpper, m+r); }
+            }
+        }
+
+        // Normal scaling already keeps stack/surface joints and descendants
+        // aligned. Translate the connected editor tree as a unit to anchor
+        // the opposite axial face without breaking any of those connections.
+        private void RestoreFixedY()
+        {
+            if (draggingAxis != 1 || module.part == null) return;
+            UpdateGeometry();
+            float actual = yHandleSign > 0 ? yLower : yUpper;
+            float delta = dragFixedY - actual;
+            if (Mathf.Abs(delta) < 1e-5f || float.IsNaN(delta) || float.IsInfinity(delta)) return;
+            Part rootPart = module.part;
+            while (rootPart.parent != null) rootPart = rootPart.parent;
+            rootPart.transform.position += module.part.transform.up * delta;
+        }
         private float lastAppliedScale;
         private bool undoCheckpointTaken;
         private bool disposed;
@@ -211,11 +260,25 @@ namespace PartSculptor
                     }
                 }
             }
+            GetYSpan(center, extent);
+            Vector3 yAxis = t.up;
+            center += yAxis * ((yLower + yUpper) * 0.5f - Vector3.Dot(center, yAxis));
             editorCamera = FindCamera(center);
             Vector3 centerScreen = editorCamera != null ?
                 editorCamera.WorldToScreenPoint(center) : Vector3.zero;
             screenCenter = new Vector2(centerScreen.x, centerScreen.y);
             centerVisible = editorCamera != null && centerScreen.z > 0f;
+            // Choose the side in projected local Y, not global screen vertical.
+            // Freeze the sign throughout a drag, even if the cursor crosses center.
+            if (draggingAxis < 0 && editorCamera != null && centerVisible)
+            {
+                Vector3 positive = editorCamera.WorldToScreenPoint(center + yAxis);
+                Vector2 projected = new Vector2(positive.x - centerScreen.x, positive.y - centerScreen.y);
+                Vector3 mouse = Input.mousePosition;
+                float side = Vector2.Dot(new Vector2(mouse.x, mouse.y) - screenCenter, projected.normalized);
+                if (positive.z > 0f && projected.sqrMagnitude >= 1f && Mathf.Abs(side) > 4f)
+                    yHandleSign = side < 0f ? -1 : 1;
+            }
             float distance = editorCamera != null ?
                 Vector3.Distance(editorCamera.transform.position, center) : 5f;
             float handleSize = Mathf.Clamp(distance * 0.018f, 0.10f, 0.55f);
@@ -228,6 +291,11 @@ namespace PartSculptor
                 Vector3 direction = t.TransformDirection(LocalDirections[i]).normalized;
                 float radius = Mathf.Abs(direction.x) * extent.x +
                     Mathf.Abs(direction.y) * extent.y + Mathf.Abs(direction.z) * extent.z;
+                if (i == 1)
+                {
+                    direction *= yHandleSign;
+                    radius = Mathf.Max(0.001f, (yUpper - yLower) * 0.5f);
+                }
                 // Use part bounds for long tanks as well as small radial parts.
                 Vector3 end = center + direction * (radius + stemExtra);
                 worldHandles[i] = end;
@@ -253,6 +321,9 @@ namespace PartSculptor
                     i == 1 ? module.GizmoScale.y : module.GizmoScale.z;
                 float scaleStep = 0.02f;
                 float worldStep = radius / Mathf.Max(axisScale, 0.05f) * scaleStep;
+                // With the opposite face fixed, the moving end travels the
+                // full length change, not half the length change.
+                if (i == 1) worldStep *= 2f;
                 Vector3 sample = editorCamera != null ?
                     editorCamera.WorldToScreenPoint(end + direction * worldStep) : Vector3.zero;
                 float projected = Vector2.Dot(new Vector2(sample.x - screen.x,
@@ -314,6 +385,7 @@ namespace PartSculptor
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
                 {
                     module.SetGizmoScale(dragStartScale);
+                    RestoreFixedY();
                     draggingAxis = -1;
                     hoveredAxis = -1;
                     LockInput(false);
@@ -364,6 +436,7 @@ namespace PartSculptor
                 lastAppliedScale = desired;
                 module.SetGizmoAxis(draggingAxis, desired,
                     temporaryLockProportions, temporaryLockXZ);
+                RestoreFixedY();
                 // Update rendered endpoints immediately after resizing rather
                 // than drawing them at the previous frame's part dimensions.
                 UpdateGeometry();
@@ -393,6 +466,8 @@ namespace PartSculptor
                 draggingAxis = hoveredAxis;
                 undoCheckpointTaken = false;
                 dragStartScale = module.GizmoScale;
+                if (draggingAxis == 1)
+                    dragFixedY = yHandleSign > 0 ? yLower : yUpper;
                 dragClickOffset = mouse - screenHandles[draggingAxis];
                 lastAppliedScale = draggingAxis == 0 ? dragStartScale.x :
                     draggingAxis == 1 ? dragStartScale.y : dragStartScale.z;
@@ -470,26 +545,22 @@ namespace PartSculptor
                 FaceMorphGizmo.DrawHelpBox(helpRect,
                     "Stretch gizmo:\n" +
                     "  Red = X, Green = Y, Blue = Z\n" +
+                    "  Y points toward cursor; opposite end stays fixed\n" +
                     "  Shift = snap (0.05)\n" +
                     "  Alt = lock proportions (X/Y/Z)\n" +
                     "  Shift+Alt = proportions + snap\n" +
                     "  Ctrl = lock X/Z (Y independent)\n" +
                     "  Shift+Ctrl = X/Z + snap\n" +
                     "  Esc / right-click = cancel\n" +
-                    "  Lock proportions = " + (module.lockAxes ? "On" : "Off") + " (part PAW)");
+                    "  Lock proportions = " + (module.lockAxes ? "On" : "Off") + " (part PAW)\n" +
+                    "  Lock X/Z = " + (module.lockMorphXZ ? "On" : "Off") + " (part PAW)");
             }
             else
             {
                 Vector3 mouse = Input.mousePosition;
-                GUIContent tip = new GUIContent(
-                    "Shift = snap; Alt = lock proportions; Ctrl = lock X/Z; Esc = cancel");
-                float tipWidth = Mathf.Min(Screen.width,
-                    Mathf.Max(230f, GUI.skin.box.CalcSize(tip).x + 16f));
-                float tipX = Mathf.Clamp(mouse.x + 18f, 0f,
-                    Mathf.Max(0f, Screen.width - tipWidth));
-                float tipY = Mathf.Clamp(Screen.height - mouse.y + 18f, 0f,
-                    Mathf.Max(0f, Screen.height - 26f));
-                GUI.Label(new Rect(tipX, tipY, tipWidth, 26f), tip, GUI.skin.box);
+                FaceMorphGizmo.DrawHoverTooltip(FaceMorphGizmo.ColorHelpAxes(
+                    "Shift = snap; Alt = lock proportions; Ctrl = lock X/Z; Esc = cancel"),
+                    new Vector2(mouse.x, Screen.height - mouse.y));
             }
         }
 

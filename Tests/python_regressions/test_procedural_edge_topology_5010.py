@@ -97,6 +97,6 @@ class EdgeTopology5010(unittest.TestCase):
         self.assertIn('CommitVertices(new List<ProceduralVertex>())',UI)
         self.assertIn('ProceduralMeshBuilder.TryBuild(r.native',SUPPORT)
         self.assertIn('else prepared = UnityEngine.Object.Instantiate(r.native);',SUPPORT)
-        self.assertIn('module.faceMorph.Apply(module.GetMorphFace(0), module.GetMorphFace(1), true);',MAIN)
+        self.assertIn('module.faceMorph.Apply(module.GetMorphFace(0), module.GetMorphFace(1), true,\n                    surfaceMotions: surfaceMotions);',MAIN)
         self.assertIn('module.RefreshProceduralResources();',MAIN)
         self.assertIn('EditorUndoSupport.RecordBeforeChange();',MAIN)

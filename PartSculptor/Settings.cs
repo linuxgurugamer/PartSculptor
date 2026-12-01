@@ -186,6 +186,10 @@ namespace PartSculptor
                 0.5f, 3f, 27f);
             NormalizeCareerTier(ref CareerLevel3MinScale, ref CareerLevel3MaxScale, ref CareerLevel3MaxVolume,
                 0.25f, 10f, 1000f);
+            // Report effective configuration through the shared logger.
+            Log.Info("PartSculptor: settings path=" + path +
+                "; debugLogChanges=" + DebugLogChanges +
+                "; generateVertexCollisionFallback=" + GenerateVertexCollisionFallback);
             Log.Info(string.Format("Axes {0} .. {1}; mass factor <= {2}; total volume factor <= {3}",
                 MinScale, MaxScale, MaxMassMultiplier, MaxVolumeMultiplier));
         }

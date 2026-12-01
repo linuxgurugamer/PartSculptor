@@ -39,20 +39,20 @@ class SettingsCancelAndSolidTips488(unittest.TestCase):
         self.assertIn('TryCaptureSnapshot(out preferences, out snapshotError)', body)
 
     def test_tip_background_is_solid_at_full_opacity_independent_of_skin(self):
+        background = MORPH.split('internal static void DrawHelpBackground(', 1)[1].split('internal static void DrawHoverTooltip(', 1)[0]
+        self.assertIn('panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity);', background)
+        self.assertIn('GUI.DrawTexture(bounds, Texture2D.whiteTexture);', background)
+        self.assertNotIn('previousColor.a * ScaleUserSettings.MorphTipOpacity', background)
         body = MORPH.split('private static void DrawMorphTip(', 1)[1].split('internal static bool IsPointerOnHandleOrDragging', 1)[0]
-        self.assertIn('panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity);', body)
-        self.assertIn('GUI.DrawTexture(bounds, Texture2D.whiteTexture);', body)
-        self.assertNotIn('previousColor.a * ScaleUserSettings.MorphTipOpacity', body)
-        self.assertNotIn('GUI.Box(bounds, GUIContent.none', body)
-        self.assertLess(body.index('GUI.DrawTexture(bounds, Texture2D.whiteTexture);'),
-                        body.index('GUI.Label(bounds, message, textStyle);'))
+        self.assertLess(body.index('DrawHelpBackground(bounds, textStyle);'), body.index('GUI.Label(bounds, message, textStyle);'))
 
     def test_text_alpha_and_gui_state_restoration(self):
         body = MORPH.split('private static void DrawMorphTip(', 1)[1].split('internal static bool IsPointerOnHandleOrDragging', 1)[0]
         self.assertIn('previousColor.b, 1f);', body)
-        self.assertIn('textStyle.normal.background = null;', body)
+        self.assertIn('WithoutHelpBackground(style)', body)
+        self.assertIn('textStyle.normal.background = null;', MORPH)
         self.assertIn('GUI.color = previousColor;', body)
-        self.assertIn('GUI.skin = previousSkin;', body)
+        self.assertNotIn('GUI.skin =', body)
 
 
 if __name__ == '__main__':

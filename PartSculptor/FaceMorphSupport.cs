@@ -17,6 +17,9 @@ namespace PartSculptor
             internal Mesh native;
             internal Mesh instance;
             internal Mesh vertexCollider;
+            // The native collider carries the first band. Additional bands
+            // use separate child objects in its local frame and share its stock collision state.
+            internal readonly List<MeshCollider> ringColliders = new List<MeshCollider>();
             // Visual-derived fallback is deliberately not in the native
             // collider collection; it is regenerated only after preflight.
             internal MeshCollider generatedCollider;
@@ -33,6 +36,9 @@ namespace PartSculptor
             // is reset or this part is destroyed. Only the proxy deforms.
             internal Collider primitive;
             internal bool originalEnabled;
+            // A model-body MeshCollider can be a trigger in the editor.
+            // Track its geometry without changing the stock trigger state.
+            internal bool bodyMeshCollider;
             internal bool ownedNative;
         }
 
@@ -107,11 +113,14 @@ namespace PartSculptor
         // once. Always recover the unmodified prefab mesh for a copied morph.
         private const string MorphMeshPrefix = "PartSculptor face morph ";
         private const string GeneratedColliderPrefix = MorphMeshPrefix + "generated vertex collision ";
+        private const string RingColliderPrefix = MorphMeshPrefix + "generated ring collision ";
+        private const string RingColliderObjectPrefix = "PartSculptor ring section ";
 
         private static bool IsGeneratedVertexCollider(MeshCollider collider)
         {
             return collider != null && collider.sharedMesh != null &&
-                collider.sharedMesh.name.StartsWith(GeneratedColliderPrefix, StringComparison.Ordinal);
+                (collider.sharedMesh.name.StartsWith(GeneratedColliderPrefix, StringComparison.Ordinal) ||
+                 collider.sharedMesh.name.StartsWith(RingColliderPrefix, StringComparison.Ordinal));
         }
 
         private void RemoveCopiedGeneratedColliders()
@@ -123,8 +132,17 @@ namespace PartSculptor
                     // destroy that mesh here; the detached-copy owner handles it.
                     c.enabled = false;
                     c.sharedMesh = null;
-                    UnityEngine.Object.Destroy(c);
+                    DestroyRingColliderObject(c);
                 }
+        }
+
+        // Older copies may have extra components on the native collider object.
+        // Only destroy the dedicated object if we actually own it.
+        private static void DestroyRingColliderObject(MeshCollider c)
+        {
+            if (c.gameObject.name.StartsWith(RingColliderObjectPrefix, StringComparison.Ordinal))
+                UnityEngine.Object.Destroy(c.gameObject);
+            else UnityEngine.Object.Destroy(c);
         }
 
         private static bool IsMorphInstance(Mesh mesh)
@@ -279,6 +297,47 @@ namespace PartSculptor
                 onPrefab[index].sharedMesh : null;
         }
 
+        // Exclude interaction volumes and the editor surface-attachment helper
+        // from localized physical edits, even when stock temporarily enables them.
+        private static bool IsAuxiliaryCollision(Transform t)
+        {
+            for (; t != null && t.GetComponent<Part>() == null; t = t.parent)
+            {
+                string name = t.name.ToLowerInvariant();
+                if (name.Contains("airlock") || name.Contains("ladder") ||
+                    name.Contains("hatch") || name.Contains("trigger") ||
+                    name.Contains("surface attach collider")) return true;
+            }
+            return false;
+        }
+
+        private bool IsBodyMeshCollider(MeshCollider live)
+        {
+            if (live == null || live.sharedMesh == null || !live.sharedMesh.isReadable ||
+                IsAuxiliaryCollision(live.transform) || IsPrimitiveMorphProxy(live) ||
+                IsGeneratedVertexCollider(live)) return false;
+            if (!live.isTrigger) return true;
+            // Prefer a matching solid prefab collider. Compare component index,
+            // not just the first collider on an object with multiple components.
+            Transform original = PrefabTransform(live.transform);
+            if (original != null)
+            {
+                int index = Array.IndexOf(live.GetComponents<MeshCollider>(), live);
+                MeshCollider[] candidates = original.GetComponents<MeshCollider>();
+                if (index >= 0 && index < candidates.Length && candidates[index] != null &&
+                    candidates[index].enabled && !candidates[index].isTrigger) return true;
+            }
+            // KSP may also mark the prefab collider as a trigger. Recognize
+            // conventional model-body names, including the Mk1-3 pod's COL.
+            // Never generalize this to arbitrary trigger meshes or primitives.
+            string name = live.transform.name;
+            return live.convex && model != null && live.transform.IsChildOf(model) &&
+                (string.Equals(name, "COL", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(name, "Collider", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(name, "Collision", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(name, "MeshCollider", StringComparison.OrdinalIgnoreCase));
+        }
+
         // A previously morphed primitive has a disabled Box/Sphere/Capsule
         // collider plus an enabled private MeshCollider proxy. Both components
         // are copied by the editor. Remove the copied proxy and restore the
@@ -395,8 +454,9 @@ namespace PartSculptor
             foreach (MeshCollider c in part.GetComponentsInChildren<MeshCollider>(true))
             {
                 if (c == null || c.GetComponentInParent<Part>() != part ||
-                    !c.enabled || c.isTrigger || c.sharedMesh == null ||
+                    !c.enabled || c.sharedMesh == null ||
                     IsPrimitiveMorphProxy(c)) continue;
+                if (c.isTrigger && !IsBodyMeshCollider(c)) continue;
                 // A duplicated MeshCollider can also point to a private
                 // already-morphed mesh. Recover the immutable prefab shape.
                 Mesh native = IsMorphInstance(c.sharedMesh) ? PrefabMesh(c) : c.sharedMesh;
@@ -460,6 +520,7 @@ namespace PartSculptor
             r.nativeVertices = r.vertices;
             if (f != null) r.vertexMeshKey = VertexMeshKey(f, native);
             r.originalEnabled = c != null && c.enabled;
+            r.bodyMeshCollider = c != null && IsBodyMeshCollider(c);
             r.instance = UnityEngine.Object.Instantiate(native);
             r.instance.name = "PartSculptor face morph " + native.name;
             if (f != null) f.sharedMesh = r.instance;
@@ -576,6 +637,44 @@ namespace PartSculptor
             return null;
         }
 
+        // Construct the relative transform from the hierarchy itself. In flight,
+        // converting a local vertex to world space and back can erase small
+        // offsets and split coincident ring seams at large world coordinates.
+        private Matrix4x4 MeshToPart(Transform meshTransform)
+        {
+            Matrix4x4 relative = Matrix4x4.identity;
+            Transform cursor = meshTransform;
+            while (cursor != null && cursor != part.transform)
+            {
+                relative = Matrix4x4.TRS(cursor.localPosition, cursor.localRotation,
+                    cursor.localScale) * relative;
+                cursor = cursor.parent;
+            }
+            return cursor == part.transform ? relative :
+                part.transform.worldToLocalMatrix * meshTransform.localToWorldMatrix;
+        }
+
+        // A stock module can restore a shared prefab mesh after early launch
+        // preparation. Check ownership, not just the model scale or node pose.
+        internal bool GeometryNeedsRestore(int ringCount, int vertexCount)
+        {
+            if (!valid || !string.IsNullOrEmpty(Error) ||
+                proceduralRings.Count != ringCount || proceduralVertices.Count != vertexCount)
+                return true;
+            foreach (MeshRecord r in meshes)
+            {
+                if (r.transform == null || r.instance == null) return true;
+                if (r.filter != null && (r.currentVertices == null || r.filter.sharedMesh != r.instance)) return true;
+                if (r.collider != null && r.collider.sharedMesh !=
+                    (r.vertexCollider != null ? r.vertexCollider : r.instance)) return true;
+                if (r.generatedMesh != null && (r.generatedCollider == null ||
+                    r.generatedCollider.sharedMesh != r.generatedMesh)) return true;
+                foreach (MeshCollider c in r.ringColliders)
+                    if (c == null || c.sharedMesh == null) return true;
+            }
+            return false;
+        }
+
         private void RecalculateBounds()
         {
             variantYRanges.Clear();
@@ -583,9 +682,10 @@ namespace PartSculptor
             foreach (MeshRecord r in meshes)
             {
                 if (r.filter == null) continue; // use visible geometry as bounds
+                Matrix4x4 toPart = MeshToPart(r.transform);
                 foreach (Vector3 vertex in r.nativeVertices)
                 {
-                    Vector3 p = part.transform.InverseTransformPoint(r.transform.TransformPoint(vertex));
+                    Vector3 p = toPart.MultiplyPoint3x4(vertex);
                     if (first) { min = max = p; first = false; }
                     else { min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
                     if (r.b9VariantTransform != null)
@@ -739,7 +839,7 @@ namespace PartSculptor
             {
                 if (!Visible(r)) continue;
                 if (r.vertexMeshKey == source.MeshKey) owner = r;
-                Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                Matrix4x4 toPart = MeshToPart(r.transform);
                 foreach (Vector3 v in r.nativeVertices)
                 {
                     Vector3 p = toPart.MultiplyPoint3x4(v);
@@ -780,7 +880,7 @@ namespace PartSculptor
             foreach (MeshRecord r in meshes)
             {
                 if (!Visible(r) || !ActiveFallbackCompatible(owner, r)) continue;
-                Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                Matrix4x4 toPart = MeshToPart(r.transform);
                 for (int sub = 0; sub < r.native.subMeshCount; ++sub)
                 {
                     if (r.native.GetTopology(sub) != MeshTopology.Triangles) continue;
@@ -910,7 +1010,8 @@ namespace PartSculptor
                 foreach (MeshRecord r in meshes)
                     if (r.filter != null && r.vertexMeshKey == edit.MeshKey) ++matches;
                 if (matches != 1)
-                { error = "The saved visual mesh is unavailable or ambiguous"; return false; }
+                { error = "The saved visual mesh is unavailable or ambiguous: " + edit.MeshKey +
+                    "; matches=" + matches + "; captured=" + string.Join(", ", meshes.FindAll(r => r.filter != null).ConvertAll(r => r.vertexMeshKey).ToArray()); return false; }
             }
             return true;
         }
@@ -921,6 +1022,26 @@ namespace PartSculptor
             foreach (ProceduralVertex edit in edits)
                 if (edit.MeshKey == r.vertexMeshKey) return true;
             return false;
+        }
+
+        private static readonly ProceduralRing[] NoRings = new ProceduralRing[0];
+
+        private static bool NeutralRingProfile(IList<ProceduralRing> rings)
+        {
+            foreach (ProceduralRing ring in rings)
+                if (ring.Width != 1f || ring.Depth != 1f || ring.TiltX != 0f || ring.TiltZ != 0f)
+                    return false;
+            return true;
+        }
+
+        // Moving an undeformed ring changes only visual topology. A stock
+        // collider does not need a convex cut through a thin end-cap slice.
+        // A non-neutral profile or individual vertex edits restores the full
+        // collision topology and section-validation path.
+        private static IList<ProceduralRing> MeshRings(MeshRecord r,
+            IList<ProceduralRing> rings, IList<ProceduralVertex> edits)
+        {
+            return r.collider != null && edits.Count == 0 && NeutralRingProfile(rings) ? NoRings : rings;
         }
 
         internal bool CanSetProceduralRings(IList<ProceduralRing> requested, out string error)
@@ -937,14 +1058,15 @@ namespace PartSculptor
             foreach (MeshRecord r in meshes)
             {
                 if (r.transform == null || r.instance == null) continue;
-                if (requested.Count == 0 && !HasVertexEdits(r, edits)) continue;
-                Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                IList<ProceduralRing> meshRings = MeshRings(r, requested, edits);
+                if (meshRings.Count == 0 && !HasVertexEdits(r, edits)) continue;
+                Matrix4x4 toPart = MeshToPart(r.transform);
                 Vector2 bounds = RingYRange(r);
-                string key = TopologyKey(requested, toPart, bounds, r, edits);
+                string key = TopologyKey(meshRings, toPart, bounds, r, edits);
                 if (key == r.topologyKey) continue;
                 Mesh test;
-                if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, requested,
-                    bounds.x, bounds.y, r.collider != null && r.collider.convex,
+                if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, meshRings,
+                    bounds.x, bounds.y, RawConvexBudget(r, meshRings),
                     out test, out error, r.vertexMeshKey, edits)) return false;
                 if (test != null) UnityEngine.Object.Destroy(test);
             }
@@ -1012,17 +1134,18 @@ namespace PartSculptor
                 allBindings.Add(bindings);
                 if (r.transform == null || r.instance == null)
                 { replacements.Add(null); keys.Add(""); continue; }
-                Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                Matrix4x4 toPart = MeshToPart(r.transform);
                 Vector2 bounds = RingYRange(r);
-                string key = TopologyKey(rings, toPart, bounds, r, edits);
+                IList<ProceduralRing> meshRings = MeshRings(r, rings, edits);
+                string key = TopologyKey(meshRings, toPart, bounds, r, edits);
                 keys.Add(key);
                 if (!force && key == r.topologyKey)
                 { replacements.Add(null); continue; }
                 Mesh prepared;
                 if (key.Length != 0)
                 {
-                    if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, rings,
-                        bounds.x, bounds.y, r.collider != null && r.collider.convex,
+                    if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, meshRings,
+                        bounds.x, bounds.y, RawConvexBudget(r, meshRings),
                         out prepared, out error, r.vertexMeshKey, edits, bindings))
                     {
                         foreach (Mesh mesh in replacements)
@@ -1047,7 +1170,9 @@ namespace PartSculptor
                 r.vertexBindings = allBindings[i];
                 r.topologyKey = keys[i];
                 if (r.filter != null) r.filter.sharedMesh = replacement;
-                if (r.collider != null)
+                // Do not cook undeformed subdivisions: ApplyPreparedSurface
+                // installs the validated, deformed collision mesh(s).
+                if (r.collider != null && !UseRingSections(r, MeshRings(r, rings, edits)))
                 {
                     r.collider.sharedMesh = null;
                     r.collider.sharedMesh = replacement;
@@ -1128,9 +1253,22 @@ namespace PartSculptor
             internal List<ProceduralVertexBinding> Bindings;
             internal Vector3[] LocalVertices;
             internal ProceduralConvexHull CookedCollision;
+            internal List<ProceduralConvexHull> RingSections;
+            internal double RingBaselineVolume, RingEditedVolume;
             internal ProceduralConvexHull GeneratedCollision;
             internal double GeneratedBaselineVolume;
             internal bool CollisionBaselineChecked, CollisionBaselineUsable;
+        }
+
+        private Vector3 ApplyRingProfile(Vector3 p, ProceduralProfileSample profile)
+        {
+            float centerX = (min.x + max.x) * 0.5f, centerZ = (min.z + max.z) * 0.5f;
+            float centeredX = (p.x - centerX) * profile.Width;
+            float centeredZ = (p.z - centerZ) * profile.Depth;
+            p.x = centeredX + centerX;
+            p.z = centeredZ + centerZ;
+            p.y += centeredX * profile.TiltX + centeredZ * profile.TiltZ;
+            return p;
         }
 
         private PreparedSurface PrepareSurface(MeshRecord r, Mesh topology, Vector3[] native,
@@ -1142,19 +1280,17 @@ namespace PartSculptor
             Vector3[] transformed = result.LocalVertices;
             Vector3[] baseline = new Vector3[native.Length];
             Vector2 bounds = RingYRange(r);
+            Matrix4x4 toPart = MeshToPart(r.transform);
+            Matrix4x4 fromPart = toPart.inverse;
             for (int i = 0; i < native.Length; ++i)
             {
-                Vector3 p = part.transform.InverseTransformPoint(r.transform.TransformPoint(native[i]));
+                Vector3 p = toPart.MultiplyPoint3x4(native[i]);
+                result.Surface.NativeY.Add(p.y);
                 ProceduralProfileSample profile = ProceduralMeshBuilder.Profile(p.y,
                     bounds.x, bounds.y, rings);
-                float centeredX = (p.x - (min.x + max.x) * 0.5f) * profile.Width;
-                float centeredZ = (p.z - (min.z + max.z) * 0.5f) * profile.Depth;
-                p.x = centeredX + (min.x + max.x) * 0.5f;
-                p.z = centeredZ + (min.z + max.z) * 0.5f;
-                p.y += centeredX * profile.TiltX + centeredZ * profile.TiltZ;
+                p = ApplyRingProfile(p, profile);
                 Vector3 newP = FaceMorphMath.Transform(p, min, max, bottom, top);
-                baseline[i] = transformed[i] = r.transform.InverseTransformPoint(
-                    part.transform.TransformPoint(newP));
+                baseline[i] = transformed[i] = fromPart.MultiplyPoint3x4(newP);
             }
             foreach (ProceduralVertexBinding binding in bindings)
             {
@@ -1166,7 +1302,6 @@ namespace PartSculptor
                     (edits[binding.EditIndex].InfluenceRadius <= 0f ?
                         edits[binding.EditIndex].Offset : Vector3.zero);
             }
-            Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
             // Add each soft edit once, using immutable ring/morph baseline
             // distances. Equal positions receive equal weights at UV seams.
             // Do not also interpolate its offset through later bindings.
@@ -1233,7 +1368,8 @@ namespace PartSculptor
             // Primitive proxies are disabled at identity; the native primitive
             // is their effective collider. Do not mistake that for a disabled
             // collision surface. Never enable a disabled native collider.
-            return r.collider != null && !r.collider.isTrigger && r.originalEnabled &&
+            return r.collider != null && !IsAuxiliaryCollision(r.transform) &&
+                (!r.collider.isTrigger || r.bodyMeshCollider) && r.originalEnabled &&
                 (r.collider.enabled || (r.primitive != null && r.primitive.enabled));
         }
 
@@ -1249,7 +1385,9 @@ namespace PartSculptor
         {
             return CollisionPath(r.transform) + " mesh=" + r.native.name +
                 " variant=" + (r.b9VariantTransform ?? "shared") +
-                " active=" + r.transform.gameObject.activeInHierarchy;
+                " active=" + r.transform.gameObject.activeInHierarchy +
+                (r.collider != null ? " trigger=" + r.collider.isTrigger +
+                    " modelBody=" + r.bodyMeshCollider : "");
         }
 
         // Include unregistered colliders, not just the candidates that made
@@ -1259,21 +1397,23 @@ namespace PartSculptor
         {
             if (part == null) return;
             string summary = "PG collision fallback: " + part.name + ": " + reason;
-            if (warning) Log.Warning(summary); else Log.Info(summary);
+            if (warning) ScaleDebug.RestoreWarning(summary); else ScaleDebug.Write(summary);
             foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
             {
                 if (c == null || c.GetComponentInParent<Part>() != part) continue;
                 MeshCollider mc = c as MeshCollider;
                 bool registered = meshes.Exists(r => r.collider == c || r.primitive == c);
                 string state = IsGeneratedVertexCollider(mc) ? "generated fallback (not native candidate)" :
-                    registered ? "registered" : c.isTrigger ? "excluded trigger" :
+                    registered ? (IsAuxiliaryCollision(c.transform) ? "registered auxiliary (not vertex candidate)" :
+                        mc != null && mc.isTrigger ? "registered model-body trigger" : "registered") :
+                    c.isTrigger ? "excluded trigger" :
                     !c.enabled ? "excluded disabled" : mc != null && mc.sharedMesh == null ?
                     "excluded missing mesh" : "unregistered/unsupported";
                 string entry = "PG collision inventory: " + CollisionPath(c.transform) +
                     " type=" + c.GetType().Name + " active=" + c.gameObject.activeInHierarchy +
                     " enabled=" + c.enabled + " trigger=" + c.isTrigger + " " + state +
                     (mc != null && mc.sharedMesh != null ? " mesh=" + mc.sharedMesh.name : "");
-                if (warning) Log.Warning(entry); else Log.Info(entry);
+                if (warning) ScaleDebug.RestoreWarning(entry); else ScaleDebug.Write(entry);
             }
         }
 
@@ -1312,7 +1452,7 @@ namespace PartSculptor
                     bool strict = CompatibleSurfaces(visual.Record, collision.Record);
                     bool fallback = ActiveFallbackCompatible(visual.Record, collision.Record);
                     ProceduralSurfacePhysics.Hit hit;
-                    if (!EligibleCollider(r)) why = "disabled/trigger";
+                    if (!EligibleCollider(r)) why = "disabled/interaction trigger/auxiliary";
                     else if (tier == 0 ? !strict : strict || !fallback)
                         why = !strict && !fallback ? "incompatible B9 variant or activation" : "other tier";
                     else if (!collision.Surface.TryClosest(anchor, out hit)) why = "no valid triangle";
@@ -1331,7 +1471,7 @@ namespace PartSculptor
                     string message = "visual=" + CollisionLabel(visual.Record) +
                         " selected tier " + tier + " " + CollisionLabel(nearest.Record);
                     if (tier != 0) LogCollisionInventory(message + "; " + report, false);
-                    else Log.Debug("PG collision fallback: " + part.name + ": " + message + "; " + report);
+                    else ScaleDebug.Write("PG collision fallback: " + part.name + ": " + message + "; " + report);
                     return true;
                 }
             }
@@ -1356,14 +1496,15 @@ namespace PartSculptor
         }
 
         private bool PrepareVertexPhysics(List<PreparedSurface> surfaces,
-            IList<ProceduralVertex> edits, out double volume, out string error)
+            IList<ProceduralVertex> edits, IList<ProceduralRing> rings, out double volume, out string error)
         {
             volume = 1d; error = "";
-            if (edits.Count == 0) return true;
+            if (edits.Count == 0)
+                return NeutralRingProfile(rings) || PrepareRingCollisions(surfaces, rings, out error);
             bool anyOffset = false;
             foreach (ProceduralVertex edit in edits)
                 if (edit.Offset.sqrMagnitude > 1e-14f) { anyOffset = true; break; }
-            if (!anyOffset) return true;
+            if (!anyOffset) return PrepareRingCollisions(surfaces, rings, out error);
             foreach (PreparedSurface shape in surfaces)
                 foreach (Vector3 point in shape.Surface.Edited)
                     if (!ProceduralMeshBuilder.Finite(point))
@@ -1402,7 +1543,7 @@ namespace PartSculptor
                         // alternative's collider. Replay on subtype activation.
                         if (!visual.Record.transform.gameObject.activeInHierarchy)
                         {
-                            Log.Debug("PG collision fallback deferred inactive visual: " + CollisionLabel(visual.Record));
+                            ScaleDebug.Write("PG collision fallback deferred inactive visual: " + CollisionLabel(visual.Record));
                             continue;
                         }
                         if (!Settings.GenerateVertexCollisionFallback)
@@ -1433,6 +1574,7 @@ namespace PartSculptor
                         return false;
                 }
             }
+            if (!PrepareRingCollisions(surfaces, rings, out error)) return false;
             double before = 0d, after = 0d;
             bool activeDisplacement = false;
             foreach (PreparedSurface shape in surfaces)
@@ -1453,7 +1595,12 @@ namespace PartSculptor
                     if (!ProceduralMeshBuilder.Finite(p))
                     { error = "Invalid collision vertex after deformation"; return false; }
                 double lowVolume, highVolume;
-                if (shape.Record.collider.convex)
+                if (shape.RingSections != null)
+                {
+                    lowVolume = shape.RingBaselineVolume;
+                    highVolume = shape.RingEditedVolume;
+                }
+                else if (shape.Record.collider.convex)
                 {
                     ProceduralConvexHull low, high;
                     if (!ProceduralConvexHull.TryPair(shape.Surface.Base, shape.Surface.Edited, out low, out high))
@@ -1484,6 +1631,81 @@ namespace PartSculptor
             return true;
         }
 
+        private static bool UseRingSections(MeshRecord r, IList<ProceduralRing> rings)
+        {
+            return rings != null && rings.Count != 0 && r.collider != null &&
+                r.collider.convex && r.originalEnabled && !IsAuxiliaryCollision(r.transform);
+        }
+
+        private static bool RawConvexBudget(MeshRecord r, IList<ProceduralRing> rings)
+        {
+            return r.collider != null && r.collider.convex && !UseRingSections(r, rings);
+        }
+
+        // The refined topology contains intersections at every native ring
+        // plane. Make a closed convex hull for each band, sharing boundary
+        // points with the neighboring band. One hull for the whole part would
+        // bridge the narrow middle above a widened bottom ring.
+        private bool PrepareRingCollisions(List<PreparedSurface> surfaces,
+            IList<ProceduralRing> rings, out string error)
+        {
+            error = "";
+            // Only interior rings divide a body collider into bands. Endpoint
+            // rings change the existing cap, not the number of solid bands.
+            var cuts = new List<ProceduralRing>();
+            foreach (ProceduralRing ring in rings)
+                if (ring.Height > 0f && ring.Height < 1f) cuts.Add(ring);
+            foreach (PreparedSurface shape in surfaces)
+            {
+                if (!UseRingSections(shape.Record, rings)) continue;
+                if (shape.Surface.NativeY.Count != shape.Surface.Base.Count ||
+                    shape.Surface.Base.Count != shape.Surface.Edited.Count)
+                { error = "Incomplete ring collision point mapping"; return false; }
+                Vector2 range = RingYRange(shape.Record);
+                var sections = new List<ProceduralConvexHull>();
+                float epsilon = Mathf.Max(2e-6f, (range.y - range.x) * 1e-6f);
+                for (int band = 0; band <= cuts.Count; ++band)
+                {
+                    // Include any native collider overhang beyond visual bounds.
+                    float lo = band == 0 ? float.NegativeInfinity :
+                        Mathf.Lerp(range.x, range.y, cuts[band - 1].Height);
+                    float hi = band == cuts.Count ? float.PositiveInfinity :
+                        Mathf.Lerp(range.x, range.y, cuts[band].Height);
+                    var before = new List<Vector3>();
+                    var after = new List<Vector3>();
+                    float lowY = float.PositiveInfinity, highY = float.NegativeInfinity;
+                    for (int i = 0; i < shape.Surface.NativeY.Count; ++i)
+                    {
+                        float y = shape.Surface.NativeY[i];
+                        if (y < lo - epsilon || y > hi + epsilon) continue;
+                        before.Add(shape.Surface.Base[i]);
+                        after.Add(shape.Surface.Edited[i]);
+                        lowY = Mathf.Min(lowY, y); highY = Mathf.Max(highY, y);
+                    }
+                    // A collider can occupy only part of the overall height.
+                    // A boundary-only slice has no solid interior of its own.
+                    if (highY - lowY <= epsilon || before.Count == 0) continue;
+                    ProceduralConvexHull original, edited;
+                    if (!ProceduralConvexHull.TryPair(before, after, out original, out edited, true))
+                    {
+                        error = "Cannot build convex ring collision section " + (band + 1) +
+                            " for " + CollisionLabel(shape.Record) + "; native Y=" +
+                            lowY.ToString("G6") + ".." + highY.ToString("G6") +
+                            "; points=" + before.Count;
+                        ScaleDebug.RestoreWarning("PG ring collision rejected: " + part.name + ": " + error);
+                        return false;
+                    }
+                    sections.Add(edited);
+                    shape.RingBaselineVolume += original.Volume();
+                    shape.RingEditedVolume += edited.Volume();
+                }
+                if (sections.Count == 0)
+                { error = "No solid ring collision sections for " + shape.Record.native.name; return false; }
+                shape.RingSections = sections;
+            }
+            return true;
+        }
+
         // Dry-run the exact same deformation used at commit, including all
         // prospective collision subdivisions. No live meshes are mutated.
         internal bool TryEvaluateVertexVolume(IList<ProceduralRing> rings,
@@ -1491,7 +1713,7 @@ namespace PartSculptor
             out double volume, out string error)
         {
             volume = 1d; error = "";
-            if (edits.Count == 0) return true;
+            if (edits.Count == 0 && rings.Count == 0) return true;
             if (!valid || !ValidateVertexTargets(edits, out error)) return false;
             RecalculateBounds();
             var surfaces = new List<PreparedSurface>();
@@ -1501,19 +1723,20 @@ namespace PartSculptor
                 Mesh temporary = null;
                 Mesh topology = r.native;
                 var bindings = new List<ProceduralVertexBinding>();
-                if (rings.Count != 0 || HasVertexEdits(r, edits))
+                IList<ProceduralRing> meshRings = MeshRings(r, rings, edits);
+                if (meshRings.Count != 0 || HasVertexEdits(r, edits))
                 {
-                    Matrix4x4 toPart = part.transform.worldToLocalMatrix * r.transform.localToWorldMatrix;
+                    Matrix4x4 toPart = MeshToPart(r.transform);
                     Vector2 bounds = RingYRange(r);
-                    if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, rings, bounds.x, bounds.y,
-                        r.collider != null && r.collider.convex, out temporary, out error,
+                    if (!ProceduralMeshBuilder.TryBuild(r.native, toPart, meshRings, bounds.x, bounds.y,
+                        RawConvexBudget(r, meshRings), out temporary, out error,
                         r.vertexMeshKey, edits, bindings)) return false;
                     topology = temporary;
                 }
                 try { surfaces.Add(PrepareSurface(r, topology, topology.vertices, rings, edits, bindings, bottom, top)); }
                 finally { if (temporary != null) UnityEngine.Object.Destroy(temporary); }
             }
-            return PrepareVertexPhysics(surfaces, edits, out volume, out error);
+            return PrepareVertexPhysics(surfaces, edits, rings, out volume, out error);
         }
 
         private void MoveNodeWithVertices(List<PreparedSurface> surfaces, AttachNode node)
@@ -1558,7 +1781,7 @@ namespace PartSculptor
             // Attach to the visual object's existing transform: B9 activation
             // naturally controls it, and no sibling indexes change.
             var mesh = new Mesh { name = GeneratedColliderPrefix + r.native.name };
-            Matrix4x4 fromPart = r.transform.worldToLocalMatrix * part.transform.localToWorldMatrix;
+            Matrix4x4 fromPart = MeshToPart(r.transform).inverse;
             var vertices = new List<Vector3>();
             foreach (Vector3 p in shape.GeneratedCollision.Vertices)
                 vertices.Add(fromPart.MultiplyPoint3x4(p));
@@ -1581,6 +1804,130 @@ namespace PartSculptor
             if (previous != null) UnityEngine.Object.Destroy(previous);
         }
 
+        private static void RemoveRingColliders(MeshRecord r, int keep = 0)
+        {
+            for (int i = r.ringColliders.Count - 1; i >= keep; --i)
+            {
+                MeshCollider c = r.ringColliders[i];
+                r.ringColliders.RemoveAt(i);
+                if (c == null) continue;
+                Mesh old = c.sharedMesh;
+                c.enabled = false;
+                c.sharedMesh = null;
+                DestroyRingColliderObject(c);
+                if (old != null) UnityEngine.Object.Destroy(old);
+            }
+        }
+
+        private Mesh RingCollisionMesh(MeshRecord r, ProceduralConvexHull hull, string name)
+        {
+            Matrix4x4 fromPart = MeshToPart(r.transform).inverse;
+            var points = new List<Vector3>(hull.Vertices.Count);
+            foreach (Vector3 point in hull.Vertices) points.Add(fromPart.MultiplyPoint3x4(point));
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(points);
+            mesh.SetTriangles(hull.Triangles, 0);
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        private void ApplyRingColliders(PreparedSurface shape)
+        {
+            MeshRecord r = shape.Record;
+            List<ProceduralConvexHull> sections = shape.RingSections;
+            if (ScaleDebug.Enabled)
+                ScaleDebug.Write("PG ring collision: " + part.name + ": " + CollisionLabel(r) +
+                    "; rings=" + proceduralRings.Count + "; sections=" + sections.Count);
+            if (r.ringColliders.Exists(c => c == null)) RemoveRingColliders(r);
+            RemoveRingColliders(r, sections.Count - 1);
+            r.vertexCollider = RingCollisionMesh(r, sections[0],
+                MorphMeshPrefix + r.native.name + " ring collision");
+            for (int i = 1; i < sections.Count; ++i)
+            {
+                MeshCollider c;
+                if (i - 1 == r.ringColliders.Count)
+                {
+                    // One collider per GameObject. Stock model/attachment
+                    // queries can resolve a collider through its transform.
+                    // Keep the native collider as the first band, but do not
+                    // hide the remaining bands behind that same component lookup.
+                    var sectionObject = new GameObject(RingColliderObjectPrefix + (i + 1));
+                    sectionObject.transform.SetParent(r.transform, false);
+                    sectionObject.transform.localPosition = Vector3.zero;
+                    sectionObject.transform.localRotation = Quaternion.identity;
+                    sectionObject.transform.localScale = Vector3.one;
+                    sectionObject.layer = r.collider.gameObject.layer;
+                    sectionObject.tag = r.collider.gameObject.tag;
+                    c = sectionObject.AddComponent<MeshCollider>();
+                    c.enabled = false;
+                    r.ringColliders.Add(c);
+                }
+                else c = r.ringColliders[i - 1];
+                Mesh previous = c.sharedMesh;
+                c.sharedMesh = null;
+                c.convex = true;
+                c.isTrigger = r.collider.isTrigger;
+                c.sharedMaterial = r.collider.sharedMaterial;
+                c.contactOffset = r.collider.contactOffset;
+                c.sharedMesh = RingCollisionMesh(r, sections[i], RingColliderPrefix + r.native.name);
+                // Enabled state is synchronized after the primary is installed.
+                if (previous != null) UnityEngine.Object.Destroy(previous);
+            }
+        }
+
+        // KSP can toggle body colliders (including editor trigger mode) later.
+        // Extra components must follow the original, not force their own state.
+        internal void SyncRingColliderStates()
+        {
+            foreach (MeshRecord r in meshes)
+                foreach (MeshCollider c in r.ringColliders)
+                {
+                    if (c == null || r.collider == null) continue;
+                    // KSP changes layers and tags when picking up or placing
+                    // parts. The extra children must follow the native collider.
+                    if (c.gameObject.layer != r.collider.gameObject.layer)
+                        c.gameObject.layer = r.collider.gameObject.layer;
+                    if (c.gameObject.tag != r.collider.gameObject.tag)
+                        c.gameObject.tag = r.collider.gameObject.tag;
+                    if (c.isTrigger != r.collider.isTrigger) c.isTrigger = r.collider.isTrigger;
+                    if (c.enabled != r.collider.enabled) c.enabled = r.collider.enabled;
+                }
+        }
+
+        private void LogRingColliderBounds()
+        {
+            if (!ScaleDebug.Enabled || !meshes.Exists(r => r.ringColliders.Count != 0)) return;
+            // Do not make stock populate its collider cache during flight startup.
+            Collider[] stock = HighLogic.LoadedSceneIsEditor ? part.GetPartColliders() : null;
+            foreach (MeshRecord r in meshes)
+            {
+                if (r.ringColliders.Count == 0) continue;
+                LogRingColliderBounds(r.collider, stock, 1);
+                for (int i = 0; i < r.ringColliders.Count; ++i)
+                    LogRingColliderBounds(r.ringColliders[i], stock, i + 2);
+            }
+        }
+
+        private void LogRingColliderBounds(MeshCollider c, Collider[] stock, int section)
+        {
+            if (c == null || c.sharedMesh == null) return;
+            Vector3 lo = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+            Vector3 hi = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+            Matrix4x4 toPart = MeshToPart(c.transform);
+            foreach (Vector3 v in c.sharedMesh.vertices)
+            {
+                Vector3 p = toPart.MultiplyPoint3x4(v);
+                lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
+            }
+            ScaleDebug.Write("PG ring section bounds: " + part.name + "; section=" + section +
+                "; path=" + CollisionPath(c.transform) + "; partMin=" + lo.ToString("F5") +
+                "; partMax=" + hi.ToString("F5") + "; physicsBounds=" + c.bounds +
+                "; enabled=" + c.enabled + "; active=" + c.gameObject.activeInHierarchy +
+                "; trigger=" + c.isTrigger + "; layer=" + c.gameObject.layer +
+                "; stockListed=" + (stock == null ? "not queried" :
+                    (Array.IndexOf(stock, (Collider)c) >= 0).ToString()));
+        }
+
         private void ApplyPreparedSurface(PreparedSurface shape, bool identity, bool individual)
         {
             MeshRecord r = shape.Record;
@@ -1590,14 +1937,22 @@ namespace PartSculptor
             r.instance.vertices = shape.LocalVertices;
             r.instance.RecalculateNormals();
             r.instance.RecalculateBounds();
-            if (r.filter != null) ApplyGeneratedCollision(shape);
+            if (r.filter != null)
+            {
+                // Topology may be unchanged even if stock replaced the mesh.
+                if (r.filter.sharedMesh != r.instance) r.filter.sharedMesh = r.instance;
+                ApplyGeneratedCollision(shape);
+            }
             if (r.collider == null) return;
             Mesh previous = r.vertexCollider;
             r.vertexCollider = null;
-            if (individual && (shape.Surface.Base.Count != shape.LocalVertices.Length ||
+            if (shape.RingSections != null)
+                ApplyRingColliders(shape);
+            else RemoveRingColliders(r);
+            if (shape.RingSections == null && individual && (shape.Surface.Base.Count != shape.LocalVertices.Length ||
                 HasCollisionDisplacement(shape.Surface)))
             {
-                Matrix4x4 fromPart = r.transform.worldToLocalMatrix * part.transform.localToWorldMatrix;
+                Matrix4x4 fromPart = MeshToPart(r.transform).inverse;
                 IList<Vector3> collisionPoints = shape.CookedCollision != null ?
                     shape.CookedCollision.Vertices : shape.Surface.Edited;
                 List<int> collisionTriangles = shape.CookedCollision != null ?
@@ -1624,10 +1979,117 @@ namespace PartSculptor
             if (previous != null) UnityEngine.Object.Destroy(previous);
         }
 
+        // A surface attachment has no corresponding parent AttachNode. Map
+        // its contact point through the immutable mesh-local coordinates so
+        // even a ring insertion/removal or vertex subdivision can change the
+        // triangle indices without losing the attachment's location.
+        internal sealed class SurfaceAttachmentMotion
+        {
+            internal Part Child;
+            internal MeshFilter Filter;
+            internal Vector3 NativePoint, BeforeSurface;
+        }
+
+        private bool IsSurfaceChild(Part child)
+        {
+            if (child == null || child.parent != part || child.srfAttachNode == null ||
+                child.srfAttachNode.attachedPart != part) return false;
+            // Do not also translate a child that is being moved by a stack node.
+            foreach (AttachNode node in part.attachNodes)
+                if (node != null && node.attachedPart == child) return false;
+            return true;
+        }
+
+        // Capture both sides of the mapping from one consistent topology.
+        // The old surface uses the rendered vertices, never the convex hull.
+        // The native side is in mesh-local space, independent of model scale.
+        private ProceduralSurfacePhysics AttachmentSurface(MeshRecord r, bool before)
+        {
+            if (!Visible(r) || r.filter.sharedMesh != r.instance || r.vertices == null)
+                return null;
+            Vector3[] live = r.instance.vertices;
+            if (live.Length != r.vertices.Length) return null;
+            Matrix4x4 toPart = MeshToPart(r.transform);
+            var surface = new ProceduralSurfacePhysics();
+            for (int i = 0; i < live.Length; ++i)
+            {
+                Vector3 p = toPart.MultiplyPoint3x4(live[i]);
+                surface.Base.Add(before ? p : r.vertices[i]);
+                surface.Edited.Add(before ? r.vertices[i] : p);
+            }
+            for (int sub = 0; sub < r.instance.subMeshCount; ++sub)
+                surface.Triangles.AddRange(r.instance.GetTriangles(sub));
+            return surface;
+        }
+
+        internal List<SurfaceAttachmentMotion> CaptureSurfaceAttachments(Part stationaryChild = null)
+        {
+            var motions = new List<SurfaceAttachmentMotion>();
+            if (!valid || !HighLogic.LoadedSceneIsEditor || part.children == null) return motions;
+            var anchors = new Dictionary<Part, Vector3>();
+            foreach (Part child in part.children)
+                if (IsSurfaceChild(child) && child != stationaryChild)
+                    anchors[child] = part.transform.InverseTransformPoint(
+                        child.transform.TransformPoint(child.srfAttachNode.position));
+            if (anchors.Count == 0) return motions;
+            var distances = new Dictionary<Part, float>();
+            var best = new Dictionary<Part, SurfaceAttachmentMotion>();
+            foreach (MeshRecord r in meshes)
+            {
+                ProceduralSurfacePhysics surface = AttachmentSurface(r, true);
+                if (surface == null) continue;
+                foreach (var anchor in anchors)
+                {
+                    ProceduralSurfacePhysics.Hit hit;
+                    float prior;
+                    if (!surface.TryClosest(anchor.Value, out hit) ||
+                        (distances.TryGetValue(anchor.Key, out prior) && hit.DistanceSquared >= prior)) continue;
+                    distances[anchor.Key] = hit.DistanceSquared;
+                    best[anchor.Key] = new SurfaceAttachmentMotion {
+                        Child = anchor.Key, Filter = r.filter,
+                        NativePoint = hit.Point + hit.Delta, BeforeSurface = hit.Point
+                    };
+                }
+            }
+            motions.AddRange(best.Values);
+            return motions;
+        }
+
+        // Return parent-local deltas. Applying them after any parent-node
+        // translation carries the child subtree exactly once and preserves
+        // intentional offsets and the child's editor rotation.
+        internal Dictionary<Part, Vector3> SurfaceAttachmentDeltas(List<SurfaceAttachmentMotion> motions)
+        {
+            var deltas = new Dictionary<Part, Vector3>();
+            if (!valid || !HighLogic.LoadedSceneIsEditor || motions == null ||
+                motions.Count == 0 || !string.IsNullOrEmpty(Error)) return deltas;
+            foreach (MeshRecord r in meshes)
+            {
+                ProceduralSurfacePhysics surface = null;
+                foreach (SurfaceAttachmentMotion motion in motions)
+                {
+                    if (motion.Filter != r.filter || !IsSurfaceChild(motion.Child)) continue;
+                    if (surface == null) surface = AttachmentSurface(r, false);
+                    if (surface == null) break;
+                    ProceduralSurfacePhysics.Hit hit;
+                    if (!surface.TryClosest(motion.NativePoint, out hit)) continue;
+                    // A missing/replaced native surface is not a reason to
+                    // snap the child to some unrelated distant triangle.
+                    if (hit.DistanceSquared > 1e-6f) continue;
+                    Vector3 delta = hit.Point + hit.Delta - motion.BeforeSurface;
+                    deltas[motion.Child] = delta;
+                }
+            }
+            return deltas;
+        }
+
         internal void Apply(MorphFace bottom, MorphFace top, bool moveAttachments,
-            Part stationaryConnectedChild = null)
+            Part stationaryConnectedChild = null, bool geometryOnly = false,
+            List<SurfaceAttachmentMotion> surfaceMotions = null)
         {
             if (!valid) return;
+            if (moveAttachments && !geometryOnly && surfaceMotions == null)
+                surfaceMotions = CaptureSurfaceAttachments(stationaryConnectedChild);
             // Base geometry reflects current regular PartSculptor dimensions.
             RecalculateBounds();
             if (proceduralRings.Count != 0 || proceduralVertices.Count != 0)
@@ -1641,7 +2103,7 @@ namespace PartSculptor
             }
             bool individual = proceduralVertices.Count != 0;
             bool identity = FaceMorphMath.IsIdentity(bottom) &&
-                FaceMorphMath.IsIdentity(top) && proceduralRings.Count == 0;
+                FaceMorphMath.IsIdentity(top) && NeutralRingProfile(proceduralRings);
             var surfaces = new List<PreparedSurface>();
             foreach (MeshRecord r in meshes)
             {
@@ -1650,12 +2112,20 @@ namespace PartSculptor
                     proceduralVertices, r.vertexBindings, bottom, top));
             }
             double volume; string physicsError;
-            if (!PrepareVertexPhysics(surfaces, proceduralVertices, out volume, out physicsError))
-            { Error = physicsError; Log.Warning("Cannot apply individual vertex physics: " + physicsError); return; }
+            if (!PrepareVertexPhysics(surfaces, proceduralVertices, proceduralRings, out volume, out physicsError))
+            { Error = physicsError; ScaleDebug.RestoreWarning("Cannot apply procedural collision physics on " + part.name + ": " + physicsError); return; }
             VertexVolumeFactor = volume;
             Error = "";
             foreach (PreparedSurface shape in surfaces)
                 ApplyPreparedSurface(shape, identity, individual);
+            SyncRingColliderStates();
+            if (proceduralRings.Count != 0)
+            {
+                Physics.SyncTransforms();
+                LogRingColliderBounds();
+            }
+            // Early flight placement needs final mesh/collider bounds only.
+            if (geometryOnly) return;
             // Calculate the new node poses first, then move the connected
             // subtrees. This ensures a part attached through our parent node
             // can translate the owner before the child connection pivots are
@@ -1679,11 +2149,31 @@ namespace PartSculptor
                 // Absolute original baselines prevent repeated-drag drift.
                 node.orientation = FaceMorphMath.TransformNormal(original.position,
                     original.orientation, min, max, bottom, top);
+                ProceduralProfileSample cap = new ProceduralProfileSample(1f, 1f, 0f, 0f);
+                int endFace;
+                if (proceduralRings.Count != 0 && TryGetEndFace(node, out endFace))
+                {
+                    cap = ProceduralMeshBuilder.EndProfile(proceduralRings, endFace == 1);
+                    if (cap.Width != 1f || cap.Depth != 1f || cap.TiltX != 0f || cap.TiltZ != 0f)
+                    {
+                        Vector3 ringPosition = ApplyRingProfile(original.position, cap);
+                        node.position = FaceMorphMath.Transform(ringPosition, min, max, bottom, top);
+                        node.originalPosition = FaceMorphMath.Transform(
+                            ApplyRingProfile(original.originalPosition, cap), min, max, bottom, top);
+                        // Inverse transpose of the cap's scale/shear: an axial
+                        // normal tilts with the cap, not with the side taper.
+                        Vector3 n = original.orientation;
+                        Vector3 capNormal = new Vector3(n.x / cap.Width - cap.TiltX * n.y,
+                            n.y, n.z / cap.Depth - cap.TiltZ * n.y).normalized;
+                        node.orientation = FaceMorphMath.TransformNormal(ringPosition,
+                            capNormal, min, max, bottom, top);
+                    }
+                }
                 if (individual) MoveNodeWithVertices(surfaces, node);
                 float t = Mathf.Clamp01((original.position.y - min.y) /
                     Mathf.Max(0.001f, max.y - min.y));
-                float width = Mathf.Lerp(bottom.Width, top.Width, t);
-                float depth = Mathf.Lerp(bottom.Depth, top.Depth, t);
+                float width = Mathf.Lerp(bottom.Width, top.Width, t) * cap.Width;
+                float depth = Mathf.Lerp(bottom.Depth, top.Depth, t) * cap.Depth;
                 node.size = ScaleMath.NodeSizeTier(original.size,
                     original.orientation.x, original.orientation.y, original.orientation.z,
                     width, 1f, depth);
@@ -1706,6 +2196,7 @@ namespace PartSculptor
                 }
             }
             if (!moveAttachments) return;
+            var surfaceDeltas = SurfaceAttachmentDeltas(surfaceMotions);
             if (selfMove.sqrMagnitude > 1e-12f)
                 part.transform.position += part.transform.TransformVector(selfMove);
 
@@ -1733,6 +2224,14 @@ namespace PartSculptor
                 child.transform.rotation = turn * previousRotation;
                 child.transform.position = afterAnchor + turn * offsetFromNode;
             }
+            foreach (var motion in surfaceDeltas)
+            {
+                if (!IsSurfaceChild(motion.Key) || motion.Key == stationaryConnectedChild ||
+                    motion.Value.sqrMagnitude <= 1e-12f) continue;
+                motion.Key.transform.position += part.transform.TransformVector(motion.Value);
+                ScaleDebug.Info(part, "surface attachment", "moved " + motion.Key.name +
+                    "; delta=" + ScaleDebug.Format(motion.Value));
+            }
         }
 
         internal void Dispose()
@@ -1741,6 +2240,7 @@ namespace PartSculptor
             foreach (MeshRecord r in meshes)
             {
                 RemoveGeneratedCollision(r);
+                RemoveRingColliders(r);
                 if (r.filter != null && r.filter.sharedMesh == r.instance)
                     r.filter.sharedMesh = r.native;
                 if (r.primitive != null)
@@ -1866,8 +2366,11 @@ namespace PartSculptor
                     if (!MakeFace(p,e.A,e.B,i,inside,eps,out f)) return false;
                     faces.Add(f);
                 }
-                if (faces.Count>FaceLimit) return false;
+                // Intermediate hulls can have more faces than the final hull.
+                // Allow bounded temporary growth before resorting to sampling.
+                if (faces.Count > FaceLimit * 4) return false;
             }
+            if (faces.Count > FaceLimit) return false;
             // Verify closure and convexity rather than passing a damaged hull
             // to PhysX or using its volume for resource scaling.
             var closure = new Dictionary<long, Edge>();
@@ -1914,18 +2417,55 @@ namespace PartSculptor
             }
         }
 
+        // A very thin end band can contain nearly collinear triangles in
+        // metre coordinates. Convexity is invariant under a positive affine
+        // scale, so retry in a unit box before discarding extreme points.
+        // Return the exact original point for each retained vertex.
+        private static bool BuildConditioned(IList<Vector3> points, bool condition,
+            out ProceduralConvexHull hull)
+        {
+            if (Build(points, out hull)) return true;
+            if (!condition || points.Count < 4) return false;
+            Vector3 lo = points[0], hi = points[0];
+            foreach (Vector3 p in points)
+            {
+                if (!ProceduralMeshBuilder.Finite(p)) return false;
+                lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p);
+            }
+            Vector3 span = hi - lo;
+            if (span.x <= 1e-8f || span.y <= 1e-8f || span.z <= 1e-8f) return false;
+            var normalized = new List<Vector3>(points.Count);
+            var originals = new Dictionary<Vector3, Vector3>();
+            foreach (Vector3 p in points)
+            {
+                Vector3 q = p - lo;
+                q = new Vector3(q.x / span.x, q.y / span.y, q.z / span.z);
+                normalized.Add(q);
+                if (!originals.ContainsKey(q)) originals.Add(q, p);
+            }
+            ProceduralConvexHull candidate;
+            if (!Build(normalized, out candidate)) return false;
+            for (int i = 0; i < candidate.Vertices.Count; ++i)
+                candidate.Vertices[i] = originals[candidate.Vertices[i]];
+            if (!(candidate.Volume() > 0d)) return false;
+            hull = candidate;
+            return true;
+        }
+
         internal static bool TryPair(IList<Vector3> before, IList<Vector3> after,
-            out ProceduralConvexHull original, out ProceduralConvexHull edited)
+            out ProceduralConvexHull original, out ProceduralConvexHull edited, bool condition = false)
         {
             original=edited=null;
             if (before.Count!=after.Count || before.Count<4) return false;
-            if (Build(before,out original) && Build(after,out edited)) return true;
+            if (BuildConditioned(before, condition, out original) &&
+                BuildConditioned(after, condition, out edited)) return true;
             var indices=new HashSet<int>();
             Sample(before,indices); Sample(after,indices); // at most 120 points
             var low=new List<Vector3>(); var high=new List<Vector3>();
             for (int i=0;i<before.Count;++i)
                 if (indices.Contains(i)) { low.Add(before[i]); high.Add(after[i]); }
-            return Build(low,out original) && Build(high,out edited);
+            return BuildConditioned(low, condition, out original) &&
+                BuildConditioned(high, condition, out edited);
         }
 
         internal double Volume()

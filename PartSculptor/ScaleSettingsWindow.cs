@@ -26,7 +26,7 @@ namespace PartSculptor
         static float morphSnapIncrement = 0.05f;
         static float morphTipOpacity = 1f;
         static bool useAlternateSkin;
-        // Opacity applies only to Morph tip backgrounds; text stays fully readable.
+        // Opacity applies only to gizmo help backgrounds; text stays fully readable.
         internal static float MorphTipOpacity { get { return morphTipOpacity; } }
         internal static bool UseAlternateSkin { get { return useAlternateSkin; } }
         internal static bool IsValidMorphTipOpacity(float value)
@@ -711,7 +711,7 @@ namespace PartSculptor
                     "Used by new parts; saved craft part settings are preserved."));
             morphLockDefault = GUILayout.Toggle(morphLockDefault,
                 new GUIContent("Lock X/Z by default",
-                    "New parts preserve the selected face's X/Z proportions during ordinary Morph corner drags. " +
+                    "New parts link X/Z during ordinary scaling and Morph resizing. " +
                     "Existing saved part choices are preserved."));
             GUILayout.Space(8f);
             GUILayout.Label(new GUIContent("Face morph snap increment",
@@ -721,7 +721,7 @@ namespace PartSculptor
             GUILayout.Space(8f);
             GUILayout.Label(new GUIContent("Morph tip opacity: " +
                 Mathf.RoundToInt(tipOpacity * 100f) + "%",
-                "Opacity of Morph tip backgrounds; the text remains fully opaque."));
+                "Opacity of Stretch, Face Morph and Procedural Geometry help backgrounds; the text remains fully opaque."));
             tipOpacity = GUILayout.HorizontalSlider(tipOpacity, 0.1f, 1f);
             // Clamp/round slider precision before saving to make repeat saves stable.
             tipOpacity = Mathf.Round(Mathf.Clamp(tipOpacity, 0.1f, 1f) * 100f) / 100f;

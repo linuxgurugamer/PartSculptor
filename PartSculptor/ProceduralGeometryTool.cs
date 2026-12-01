@@ -23,6 +23,7 @@ namespace PartSculptor
         private int dragRingIndex;
         private bool dragVertical;
         private bool dragTilt;
+        private bool dragUniform;
         private const float HandleRadius = 9f;
         private const string HelpTooltipPrefix = "PartSculptor.PG.Help:";
 
@@ -73,6 +74,9 @@ namespace PartSculptor
 
         private static bool AltHeld()
         { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); }
+
+        private static bool ShiftHeld()
+        { return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift); }
 
         internal static bool IsDragging { get { return instance.dragging >= 0 || instance.draggingVertex >= 0; } }
         internal static bool UpdateHandles(ModulePartSculptor module)
@@ -127,7 +131,13 @@ namespace PartSculptor
             if (selectedModule == null) return;
             string error;
             if (!selectedModule.TrySetProceduralRings(rings, out error))
+            {
                 status = "Cannot modify geometry: " + error;
+                // Include the exact reason in KSP.log even when the user only
+                // sees the PG panel (no debug setting required).
+                PartSculptorScreenMessages.Post(selectedModule.part, status,
+                    Settings.screenMessageTime, ScreenMessageStyle.UPPER_CENTER, "ProceduralGeometryTool.Commit");
+            }
             else { status = "Geometry updated"; SyncFields(); }
         }
 
@@ -185,16 +195,10 @@ namespace PartSculptor
 
         private static void FieldRow(string label, ref string value)
         {
-            using (new GUILayout.HorizontalScope())
-            {
-                GUILayout.Label(label, GUILayout.Width(106f));
-                value = GUILayout.TextField(value, GUILayout.Width(125f));
-            }
-            using (new GUILayout.HorizontalScope())
-            {
-                GUILayout.Label(label, GUILayout.Width(106f));
-                value = GUILayout.TextField(value, GUILayout.Width(125f));
-            }
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(label, GUILayout.Width(106f));
+            value = GUILayout.TextField(value, GUILayout.Width(125f));
+            GUILayout.EndHorizontal();
         }
 
         // The preview uses the same local geometry mapping as the existing
@@ -255,6 +259,18 @@ namespace PartSculptor
             if (handle < 2) ring.Width += delta;
             else if (handle < 4) ring.Depth += delta;
             else if (handle == 4) ring.Height += delta;
+            return ring;
+        }
+
+        // Apply one common factor, stopping both dimensions at the first limit.
+        // This preserves the aspect ratio even for non-square or tilted rings.
+        private static ProceduralRing ScaleRingUniform(ProceduralRing ring, float factor)
+        {
+            float minimum = Mathf.Max(0.1f / ring.Width, 0.1f / ring.Depth);
+            float maximum = Mathf.Min(4f / ring.Width, 4f / ring.Depth);
+            factor = Mathf.Clamp(factor, minimum, maximum);
+            ring.Width *= factor;
+            ring.Depth *= factor;
             return ring;
         }
 
@@ -783,39 +799,36 @@ namespace PartSculptor
             }
             else
             {
-                using (new GUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("Add vertex"))
-                    { addingVertex = true; addingEdgeVertex = false; status = "Click a visible surface triangle"; }
-                    if (GUILayout.Button("Add edge/ring vertex"))
-                    { addingVertex = true; addingEdgeVertex = true; status = "Click near a visible triangle or ring edge"; }
-                }
+                GUILayout.BeginHorizontal();
+                if (GUILayout.Button("Add vertex"))
+                { addingVertex = true; addingEdgeVertex = false; status = "Click a visible surface triangle"; }
+                if (GUILayout.Button("Add edge/ring vertex"))
+                { addingVertex = true; addingEdgeVertex = true; status = "Click near a visible triangle or ring edge"; }
+                GUILayout.EndHorizontal();
             }
             GUI.enabled = enabled && count > 0 && !addingVertex;
-            using (new GUILayout.HorizontalScope())
-            {
-                GUI.enabled = enabled && selectedVertex >= 0 && selectedVertex < count && !addingVertex;
-                if (GUILayout.Button("Delete selected")) DeleteSelectedVertex(module);
-                GUI.enabled = enabled && count > 0 && !addingVertex;
-                if (GUILayout.Button("Clear vertices") && CommitVertices(new List<ProceduralVertex>()))
-                { ChooseVertex(module.ProceduralVertices, -1, false); status = "Original ring-only topology restored"; }
-            }
+            GUILayout.BeginHorizontal();
+            GUI.enabled = enabled && selectedVertex >= 0 && selectedVertex < count && !addingVertex;
+            if (GUILayout.Button("Delete selected")) DeleteSelectedVertex(module);
+            GUI.enabled = enabled && count > 0 && !addingVertex;
+            if (GUILayout.Button("Clear vertices") && CommitVertices(new List<ProceduralVertex>()))
+            { ChooseVertex(module.ProceduralVertices, -1, false); status = "Original ring-only topology restored"; }
+            GUILayout.EndHorizontal();
             GUI.enabled = enabled && !addingVertex && count > 0;
-            using (new GUILayout.HorizontalScope())
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Select all visible"))
             {
-                if (GUILayout.Button("Select all visible"))
+                selectedVertices.Clear();
+                for (int i = 0; i < count; ++i)
                 {
-                    selectedVertices.Clear();
-                    for (int i = 0; i < count; ++i)
-                    {
-                        Vector3 world; Transform mesh;
-                        if (module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh)) selectedVertices.Add(i);
-                    }
-                    selectionIdentity = new List<ProceduralVertex>(module.ProceduralVertices);
-                    SelectVertex(module.ProceduralVertices, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
+                    Vector3 world; Transform mesh;
+                    if (module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh)) selectedVertices.Add(i);
                 }
-                if (GUILayout.Button("Deselect all")) ChooseVertex(module.ProceduralVertices, -1, false);
+                selectionIdentity = new List<ProceduralVertex>(module.ProceduralVertices);
+                SelectVertex(module.ProceduralVertices, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
             }
+            if (GUILayout.Button("Deselect all")) ChooseVertex(module.ProceduralVertices, -1, false);
+            GUILayout.EndHorizontal();
             GUI.enabled = enabled;
             if (selectedVertex >= 0 && selectedVertex < count)
             {
@@ -827,31 +840,30 @@ namespace PartSculptor
                 if (module.FaceMorph != null)
                     radiusSliderLimit = Mathf.Max(radiusSliderLimit,
                         (module.FaceMorph.Max - module.FaceMorph.Min).magnitude);
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUILayout.Label(HelpContent("Radius (m)", "Influence distance in part-local metres. Zero affects only the selected vertex."),
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(HelpContent("Radius (m)", "Influence distance in part-local metres. Zero affects only the selected vertex."),
                     GUILayout.ExpandWidth(false));
-                    float slid = GUILayout.HorizontalSlider(radiusSlider, 0f, radiusSliderLimit, GUILayout.ExpandWidth(true));
-                    if (slid != radiusSlider)
-                    {
-                        radiusSlider = RoundRadius(slid);
-                        radiusText = FormatRadius(radiusSlider);
-                        radiusSliderLimit = Mathf.Max(radiusSliderLimit, radiusSlider);
-                    }
-                    // Size to one leading digit, decimal point and three decimals in the active skin.
-                    // Larger values remain valid and can scroll within the text field.
-                    float radiusFieldWidth = GUI.skin.textField.CalcSize(new GUIContent("0.000")).x + 4f;
-                    string oldText = radiusText;
-                    radiusText = GUILayout.TextField(radiusText, GUILayout.Width(radiusFieldWidth), GUILayout.ExpandWidth(false));
-                    radiusText = LimitRadiusText(radiusText, oldText);
-                    float typed;
-                    if (radiusText != oldText && float.TryParse(radiusText, NumberStyles.Float,
-                        CultureInfo.InvariantCulture, out typed) && ProceduralMeshBuilder.ValidInfluenceRadius(typed))
-                    {
-                        radiusSlider = typed;
-                        radiusSliderLimit = Mathf.Max(radiusSliderLimit, typed);
-                    }
+                float slid = GUILayout.HorizontalSlider(radiusSlider, 0f, radiusSliderLimit, GUILayout.ExpandWidth(true));
+                if (slid != radiusSlider)
+                {
+                    radiusSlider = RoundRadius(slid);
+                    radiusText = FormatRadius(radiusSlider);
+                    radiusSliderLimit = Mathf.Max(radiusSliderLimit, radiusSlider);
                 }
+                // Size to one leading digit, decimal point and three decimals in the active skin.
+                // Larger values remain valid and can scroll within the text field.
+                float radiusFieldWidth = GUI.skin.textField.CalcSize(new GUIContent("0.000")).x + 4f;
+                string oldText = radiusText;
+                radiusText = GUILayout.TextField(radiusText, GUILayout.Width(radiusFieldWidth), GUILayout.ExpandWidth(false));
+                radiusText = LimitRadiusText(radiusText, oldText);
+                float typed;
+                if (radiusText != oldText && float.TryParse(radiusText, NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out typed) && ProceduralMeshBuilder.ValidInfluenceRadius(typed))
+                {
+                    radiusSlider = typed;
+                    radiusSliderLimit = Mathf.Max(radiusSliderLimit, typed);
+                }
+                GUILayout.EndHorizontal();
                 GUILayout.Label("Slider range: 0 – " + radiusSliderLimit.ToString("0.###", CultureInfo.InvariantCulture) + " m");
                 GUI.enabled = enabled && !addingVertex;
                 float radius = 0f;
@@ -930,6 +942,11 @@ namespace PartSculptor
                     previewRing = OffsetRingTilt(originalRing, dragging, delta,
                         Mathf.Abs(size.x) * 0.5f, Mathf.Abs(size.z) * 0.5f);
                 }
+                else if (dragUniform)
+                {
+                    float delta = Vector2.Dot(pointer - dragStart, dragAxis) / dragAxis.sqrMagnitude;
+                    previewRing = ScaleRingUniform(originalRing, 1f + delta);
+                }
                 else if (!dragVertical && dragging >= 5)
                 {
                     Vector2 displacement = pointer - dragStart;
@@ -947,18 +964,27 @@ namespace PartSculptor
                 previewRing.Depth = Mathf.Clamp(previewRing.Depth, 0.1f, 4f);
                 previewRing.TiltX = Mathf.Clamp(previewRing.TiltX, -Settings.MaxFaceTilt, Settings.MaxFaceTilt);
                 previewRing.TiltZ = Mathf.Clamp(previewRing.TiltZ, -Settings.MaxFaceTilt, Settings.MaxFaceTilt);
-                float min = dragRingIndex == 0 ? 0.01501f :
+                float min = dragRingIndex == 0 ? 0f :
                     module.ProceduralRings[dragRingIndex - 1].Height + 0.01501f;
-                float max = dragRingIndex == module.ProceduralRings.Count - 1 ? 0.99f :
+                float max = dragRingIndex == module.ProceduralRings.Count - 1 ? 1f :
                     module.ProceduralRings[dragRingIndex + 1].Height - 0.01501f;
                 if (dragging == 4)
+                {
                     previewRing.Height = Mathf.Clamp(previewRing.Height, Mathf.Min(min, originalRing.Height),
                         Mathf.Max(max, originalRing.Height));
+                    // Snap only at the actual end when within floating-point
+                    // drag tolerance. Numeric height entry remains exact.
+                    if (min == 0f && previewRing.Height < 0.00001f) previewRing.Height = 0f;
+                    if (max == 1f && previewRing.Height > 0.99999f) previewRing.Height = 1f;
+                }
                 if (!Input.GetMouseButton(0))
                 {
                     var rings = new List<ProceduralRing>(module.ProceduralRings);
                     rings[dragRingIndex] = previewRing;
                     bool changed = Mathf.Abs(previewRing.Height - originalRing.Height) > 0.00001f ||
+                        (previewRing.Height != originalRing.Height &&
+                            (previewRing.Height == 0f || previewRing.Height == 1f ||
+                             originalRing.Height == 0f || originalRing.Height == 1f)) ||
                         Mathf.Abs(previewRing.Width - originalRing.Width) > 0.00001f ||
                         Mathf.Abs(previewRing.Depth - originalRing.Depth) > 0.00001f ||
                         Mathf.Abs(previewRing.TiltX - originalRing.TiltX) > 0.00001f ||
@@ -975,57 +1001,78 @@ namespace PartSculptor
             Camera camera = EditorCamera();
             if (camera == null) return false;
             bool vertical = AltHeld();
-            int nearest = -1;
+            bool uniform = ShiftHeld() && !vertical;
+            int nearest = -1, nearestRing = -1;
             float best = HandleRadius * HandleRadius;
             Vector2 axis = Vector2.zero, depthAxis = Vector2.zero;
-            for (int i = 0; i < HandleCount; ++i)
+            for (int ringIndex = 0; ringIndex < module.ProceduralRings.Count; ++ringIndex)
             {
-                Vector2 pos, shifted;
-                const float step = 0.01f;
-                if (!ProjectHandle(module, camera, ring, i, out pos)) continue;
-                Vector2 direction, depthDirection = Vector2.zero;
-                if (vertical && i != 4)
+                ring = module.ProceduralRings[ringIndex];
+                for (int i = 0; i < HandleCount; ++i)
                 {
-                    Vector3 size = module.FaceMorph.Max - module.FaceMorph.Min;
-                    if (!ProjectHandle(module, camera,
-                            OffsetRingTilt(ring, i, step, Mathf.Abs(size.x) * 0.5f, Mathf.Abs(size.z) * 0.5f),
-                            i, out shifted)) continue;
-                    direction = (shifted - pos) / step;
-                    if (direction.sqrMagnitude < 16f) continue;
+                    Vector2 pos, shifted;
+                    const float step = 0.01f;
+                    if (!ProjectHandle(module, camera, ring, i, out pos)) continue;
+                    Vector2 direction, depthDirection = Vector2.zero;
+                    if (vertical && i != 4)
+                    {
+                        Vector3 size = module.FaceMorph.Max - module.FaceMorph.Min;
+                        if (!ProjectHandle(module, camera,
+                                OffsetRingTilt(ring, i, step, Mathf.Abs(size.x) * 0.5f, Mathf.Abs(size.z) * 0.5f),
+                                i, out shifted)) continue;
+                        direction = (shifted - pos) / step;
+                        if (direction.sqrMagnitude < 16f) continue;
+                    }
+                    else if (vertical)
+                    {
+                        // The green center handle still moves the entire ring in Y.
+                        if (!ProjectHandle(module, camera, OffsetRing(ring, 4, step), i, out shifted)) continue;
+                        direction = (shifted - pos) / step;
+                        if (direction.sqrMagnitude < 16f) continue;
+                    }
+                    else if (uniform && i != 4)
+                    {
+                        // Project a small *unclamped* proportional expansion so
+                        // dragging inward still works at the maximum size.
+                        ProceduralRing expanded = ring;
+                        expanded.Width *= 1f + step;
+                        expanded.Depth *= 1f + step;
+                        if (!ProjectHandle(module, camera, expanded, i, out shifted)) continue;
+                        direction = (shifted - pos) / step;
+                        if (direction.sqrMagnitude < 16f) continue;
+                    }
+                    else if (i >= 5)
+                    {
+                        ProceduralRing xRing = ring, zRing = ring;
+                        xRing.Width += step;
+                        zRing.Depth += step;
+                        Vector2 shiftedDepth;
+                        if (!ProjectHandle(module, camera, xRing, i, out shifted) ||
+                            !ProjectHandle(module, camera, zRing, i, out shiftedDepth)) continue;
+                        direction = (shifted - pos) / step;
+                        depthDirection = (shiftedDepth - pos) / step;
+                        if (!CornerAxesUsable(direction, depthDirection)) continue;
+                    }
+                    else
+                    {
+                        if (!ProjectHandle(module, camera, OffsetRing(ring, i, step), i, out shifted)) continue;
+                        direction = (shifted - pos) / step;
+                        if (direction.sqrMagnitude < 16f) continue; // axis nearly end-on
+                    }
+                    float distance = (pointer - pos).sqrMagnitude;
+                    if (distance < best || (distance == best &&
+                        (nearest < 0 || ringIndex == selectedRing)))
+                    { best = distance; nearest = i; nearestRing = ringIndex; axis = direction; depthAxis = depthDirection; }
                 }
-                else if (vertical)
-                {
-                    // The green center handle still moves the entire ring in Y.
-                    if (!ProjectHandle(module, camera, OffsetRing(ring, 4, step), i, out shifted)) continue;
-                    direction = (shifted - pos) / step;
-                    if (direction.sqrMagnitude < 16f) continue;
-                }
-                else if (i >= 5)
-                {
-                    ProceduralRing xRing = ring, zRing = ring;
-                    xRing.Width += step;
-                    zRing.Depth += step;
-                    Vector2 shiftedDepth;
-                    if (!ProjectHandle(module, camera, xRing, i, out shifted) ||
-                        !ProjectHandle(module, camera, zRing, i, out shiftedDepth)) continue;
-                    direction = (shifted - pos) / step;
-                    depthDirection = (shiftedDepth - pos) / step;
-                    if (!CornerAxesUsable(direction, depthDirection)) continue;
-                }
-                else
-                {
-                    if (!ProjectHandle(module, camera, OffsetRing(ring, i, step), i, out shifted)) continue;
-                    direction = (shifted - pos) / step;
-                    if (direction.sqrMagnitude < 16f) continue; // axis nearly end-on
-                }
-                float distance = (pointer - pos).sqrMagnitude;
-                if (distance <= best)
-                { best = distance; nearest = i; axis = direction; depthAxis = depthDirection; }
             }
             if (nearest < 0) return false;
+            selectedRing = nearestRing;
+            SyncFields();
+            ring = module.ProceduralRings[selectedRing];
             dragging = nearest;
             dragVertical = vertical;
             dragTilt = vertical && nearest != 4; // Alt-drag on side/corner handles tilts the planar ring.
+            dragUniform = uniform && nearest != 4;
             dragRingIndex = selectedRing;
             originalRing = previewRing = ring;
             dragStart = pointer;
@@ -1040,6 +1087,17 @@ namespace PartSculptor
             if (Event.current.type != EventType.Repaint || !TryGetRing(module, out ring)) return;
             Camera camera = EditorCamera();
             if (camera == null) return;
+            // Draw inactive rings first and the selected ring last, so its
+            // handles stay prominent even when rings overlap on screen.
+            for (int i = 0; i < module.ProceduralRings.Count; ++i)
+                if (i != selectedRing)
+                    DrawSingleRing(module, camera, module.ProceduralRings[i], false);
+            DrawSingleRing(module, camera, ring, true);
+        }
+
+        private void DrawSingleRing(ModulePartSculptor module, Camera camera,
+            ProceduralRing ring, bool active)
+        {
             Vector2[] screen = new Vector2[4];
             for (int i = 0; i < 4; ++i)
                 if (!Project(module, camera, ring, (i & 1) == 0 ? -1f : 1f,
@@ -1047,7 +1105,8 @@ namespace PartSculptor
             Color oldColor = GUI.color;
             try
             {
-                GUI.color = new Color(0.9f, 1f, 0.15f, 0.9f);
+                GUI.color = active ? new Color(0.9f, 1f, 0.15f, 0.9f) :
+                    new Color(0.65f, 0.85f, 1f, 0.65f);
                 DrawLine(screen[0], screen[1]);
                 DrawLine(screen[1], screen[3]);
                 DrawLine(screen[3], screen[2]);
@@ -1056,9 +1115,13 @@ namespace PartSculptor
                 {
                     Vector2 pos;
                     if (!ProjectHandle(module, camera, ring, i, out pos)) continue;
-                    GUI.color = i == dragging ? Color.white : i < 2 ? Color.red :
+                    Color color = active && i == dragging ? Color.white : i < 2 ? Color.red :
                         i < 4 ? new Color(0.25f, 0.6f, 1f) : i == 4 ? Color.green : Color.yellow;
-                    GUI.DrawTexture(new Rect(pos.x - 6f, pos.y - 6f, 12f, 12f), Texture2D.whiteTexture);
+                    color.a = active ? 1f : 0.65f;
+                    GUI.color = color;
+                    float halfSize = active ? 6f : 4f;
+                    GUI.DrawTexture(new Rect(pos.x - halfSize, pos.y - halfSize,
+                        halfSize * 2f, halfSize * 2f), Texture2D.whiteTexture);
                 }
             }
             finally { GUI.color = oldColor; }
@@ -1075,9 +1138,10 @@ namespace PartSculptor
             if (vertexMode) DrawVertexHandles(module); else DrawRingOutline(module);
             panel = new Rect(Mathf.Clamp(anchor.x, 0f, Mathf.Max(0f, Screen.width - 290f)),
                 anchor.y, Mathf.Min(290f, Screen.width),
-                Mathf.Min(vertexMode ? 460f : 345f, Mathf.Max(0f, Screen.height - anchor.y)));
+                Mathf.Min(vertexMode ? 460f : 375f, Mathf.Max(0f, Screen.height - anchor.y)));
             if (panel.height < 60f) return;
-            GUILayout.BeginArea(panel, GUI.skin.box);
+            FaceMorphGizmo.DrawHelpBackground(panel, FaceMorphGizmo.HelpLabelStyle());
+            GUILayout.BeginArea(panel, FaceMorphGizmo.WithoutHelpBackground(GUI.skin.box));
             GUILayout.Label("Procedural Geometry — cross-section rings");
             if (module == null)
             {
@@ -1087,13 +1151,12 @@ namespace PartSculptor
             }
             bool panelEnabled = GUI.enabled;
             GUI.enabled = panelEnabled && !IsDragging && module.FaceMorph != null && module.FaceMorph.Valid;
-            using (new GUILayout.HorizontalScope())
-            {
-                if (GUILayout.Toggle(!vertexMode, HelpContent("Rings", "Edit cross-section rings with resize, height and Alt-tilt handles."), GUI.skin.button) && vertexMode)
-                { vertexMode = false; addingVertex = false; status = ""; }
-                if (GUILayout.Toggle(vertexMode, HelpContent("Vertices", "Insert, select, move or delete individual vertices; use soft selection and mirroring."), GUI.skin.button) && !vertexMode)
-                { vertexMode = true; status = ""; }
-            }
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Toggle(!vertexMode, HelpContent("Rings", "Edit cross-section rings with resize, Shift proportional resize, height and Alt-tilt handles."), GUI.skin.button) && vertexMode)
+            { vertexMode = false; addingVertex = false; status = ""; }
+            if (GUILayout.Toggle(vertexMode, HelpContent("Vertices", "Insert, select, move or delete individual vertices; use soft selection and mirroring."), GUI.skin.button) && !vertexMode)
+            { vertexMode = true; status = ""; }
+            GUILayout.EndHorizontal();
             string tooltip = HoveredHelpTooltip();
             if (vertexMode)
             {
@@ -1112,50 +1175,62 @@ namespace PartSculptor
             int count = module.ProceduralRings.Count;
             GUILayout.Label("Rings: " + count + " / " + ProceduralMeshBuilder.MaxRings +
                 "     Added visual vertices: " + module.ProceduralAddedVertices);
-            bool oldEnabled;
-            using (new GUILayout.HorizontalScope())
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Add ring")) AddRing();
+            bool oldEnabled = GUI.enabled;
+            GUI.enabled = oldEnabled && count > 0;
+            if (GUILayout.Button("Remove ring"))
             {
-                if (GUILayout.Button("Add ring")) AddRing();
-                 oldEnabled = GUI.enabled;
-                GUI.enabled = oldEnabled && count > 0;
-                if (GUILayout.Button("Remove ring"))
-                {
-                    var rings = new List<ProceduralRing>(module.ProceduralRings);
-                    rings.RemoveAt(selectedRing);
-                    Commit(rings);
-                }
-                if (GUILayout.Button("Clear all")) Commit(new List<ProceduralRing>());
-                GUI.enabled = oldEnabled;
+                var rings = new List<ProceduralRing>(module.ProceduralRings);
+                rings.RemoveAt(selectedRing);
+                Commit(rings);
             }
+            if (GUILayout.Button("Clear all")) Commit(new List<ProceduralRing>());
+            GUI.enabled = oldEnabled;
+            GUILayout.EndHorizontal();
             count = module.ProceduralRings.Count;
             if (count > 0)
             {
-                using (new GUILayout.HorizontalScope())
-                {
-                    GUI.enabled = oldEnabled && selectedRing > 0;
-                    if (GUILayout.Button("<", GUILayout.Width(32f)))
-                    { --selectedRing; SyncFields(); }
-                    GUI.enabled = oldEnabled;
-                    GUILayout.Label("Ring " + (selectedRing + 1) + " of " + count);
-                    GUI.enabled = oldEnabled && selectedRing < count - 1;
-                    if (GUILayout.Button(">", GUILayout.Width(32f)))
-                    { ++selectedRing; SyncFields(); }
-                    GUI.enabled = oldEnabled;
-                }
+                GUILayout.BeginHorizontal();
+                GUI.enabled = oldEnabled && selectedRing > 0;
+                if (GUILayout.Button("<", GUILayout.Width(32f)))
+                { --selectedRing; SyncFields(); }
+                GUI.enabled = oldEnabled;
+                GUILayout.Label("Ring " + (selectedRing + 1) + " of " + count);
+                GUI.enabled = oldEnabled && selectedRing < count - 1;
+                if (GUILayout.Button(">", GUILayout.Width(32f)))
+                { ++selectedRing; SyncFields(); }
+                GUI.enabled = oldEnabled;
+                GUILayout.EndHorizontal();
                 FieldRow("Height (%)", ref heightText);
                 FieldRow("X multiplier", ref widthText);
                 FieldRow("Z multiplier", ref depthText);
                 if (GUILayout.Button("Apply ring changes")) ApplyRing();
             }
-            GUILayout.Label("Red X, blue Z, green Y, yellow X/Z corners. Alt-drag side/corner handles to tilt the ring. Green moves the whole ring in Y. Esc/right-click cancels.",
-                new GUIStyle(GUI.skin.label) { wordWrap = true });
+            GUILayout.Label("All rings shown; drag any handle to select its ring.\nRed <color=#FF0000>X</color>, blue <color=#4099FF>Z</color>, green <color=#00FF00>Y</color>, yellow <color=#FFFF00>X/Z</color> corners.\nShift-drag side/corner handles to resize proportionally.\nAlt-drag to tilt the ring.\nGreen moves the whole ring in <color=#00FF00>Y</color>.\nEsc/right-click cancels.",
+                FaceMorphGizmo.HelpLabelStyle());
             GUI.enabled = panelEnabled;
             if (dragging >= 0) GUILayout.Label(string.Format(CultureInfo.InvariantCulture,
                 "Preview: Y {0:0.0}%   X {1:0.00}   Z {2:0.00}   TiltX {3:0.00}   TiltZ {4:0.00}",
                 previewRing.Height * 100f, previewRing.Width, previewRing.Depth,
                 previewRing.TiltX, previewRing.TiltZ));
-            GUILayout.Label("End faces and attachment nodes stay in place.");
-            if (!string.IsNullOrEmpty(status)) GUILayout.Label(status);
+            GUILayout.Label("Height 0% / 100% reshapes the actual end face; interior rings leave the ends unchanged.",
+                new GUIStyle(GUI.skin.label) { wordWrap = true });
+            if (!string.IsNullOrEmpty(status))
+            {
+                bool ringError = status == "Maximum of six cross-sections" ||
+                    status.StartsWith("Cannot modify geometry:", StringComparison.Ordinal) ||
+                    status == "Enter numeric height, X scale and Z scale";
+                if (ringError)
+                {
+                    // Clone the active skin's label: do not change shared GUI styles.
+                    var errorStyle = new GUIStyle(GUI.skin.label)
+                    { fontStyle = FontStyle.Bold, wordWrap = true };
+                    errorStyle.normal.textColor = Color.red;
+                    GUILayout.Label(status, errorStyle);
+                }
+                else GUILayout.Label(status);
+            }
             GUILayout.EndArea();
             DrawHelpTooltip(tooltip);
         }

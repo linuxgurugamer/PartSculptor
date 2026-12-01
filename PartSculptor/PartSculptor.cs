@@ -164,9 +164,9 @@ namespace PartSculptor
             affectSymCounterparts = UI_Scene.None, suppressEditorShipModified = true)]
         public bool copyAttachedMorphSteps = false;
 
-        // Per-part face-morph control: ordinary corner drags preserve the
-        // selected face's X/Z aspect ratio when enabled. Does not affect
-        // the three-axis Stretch gizmo or Alt-modified morph operations.
+        // Per-part X/Z lock for ordinary axis edits and face-morph drags.
+        // Preserve the existing aspect ratio, not necessarily equal axes.
+        // All-axis Lock proportions takes priority for ordinary scaling.
         [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Lock X/Z",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
@@ -325,7 +325,23 @@ namespace PartSculptor
         // Source (pre-stretch), scaled (pre-morph), and final node poses.
         // Persisted independently from B9 subtype-specific native baselines.
         readonly NodeGeometryHistory nodeHistory = new NodeGeometryHistory();
+        // Stock Breaking Ground servo nodes are pose-dependent, not foreign
+        // native baselines. Discover the DLC type without a hard dependency.
+        PartModule stockServo;
+        FieldInfo servoNodesField;
+        readonly HashSet<string> servoConfiguredMovingIds = new HashSet<string>(StringComparer.Ordinal);
+        string servoConfiguredTransformName;
+        MethodInfo servoMovingObjectMethod;
+        Transform prefabServoMoving;
+        Transform liveServoConfiguredTransform;
+        bool servoMappingWarning;
+        readonly HashSet<string> servoPrefabNodeIds = new HashSet<string>(StringComparer.Ordinal);
+        readonly HashSet<string> servoRestoredNodeIds = new HashSet<string>(StringComparer.Ordinal);
         int geometryInitializedFrame;
+        private bool flightProceduralRestorePending;
+        private bool flightStaticGeometryPrepared;
+        private int flightGeometryRetries;
+        private const int MaxFlightGeometryRetries = 4;
         bool initialized;
         private bool ignoredKerbalOrFlag;
 
@@ -781,6 +797,9 @@ namespace PartSculptor
             proceduralRings.Clear();
             proceduralVertices.Clear();
             proceduralVertexVolumeFactor = 1d;
+            flightStaticGeometryPrepared = false;
+            flightProceduralRestorePending = false;
+            flightGeometryRetries = 0;
             if (node == null) return;
             loadedPresetDisplay = node.GetValue("scalePreset");
             presetRestorePending = true;
@@ -838,6 +857,10 @@ namespace PartSculptor
             if (proceduralVertices.Count != 0 && double.TryParse(node.GetValue("proceduralVertexVolumeFactor"),
                 NumberStyles.Float, CultureInfo.InvariantCulture, out savedVertexVolume) && Valid(savedVertexVolume))
                 proceduralVertexVolumeFactor = savedVertexVolume;
+            if (HasProceduralGeometry && HighLogic.LoadedSceneIsFlight)
+                ScaleDebug.Info(part, "launch geometry", "OnLoad rings=" + proceduralRings.Count +
+                    "; vertices=" + proceduralVertices.Count + "; saved vertex volume=" +
+                    ScaleDebug.Format(proceduralVertexVolumeFactor));
             double volume;
             if (double.TryParse(node.GetValue("lastAppliedResourceVolume"),
                 NumberStyles.Float, CultureInfo.InvariantCulture, out volume) && Valid(volume))
@@ -952,6 +975,8 @@ namespace PartSculptor
             node.SetValue("lastAppliedPreset", lastAppliedPreset ??
                 (savedDisplay == "Custom" ? "1x uniform" : savedDisplay), true);
             node.SetValue("lastAppliedRelative", lastAppliedRelative.ToString(), true);
+            if (initialized && HighLogic.LoadedSceneIsEditor && stockServo != null)
+                RepairStockServoNodes();
             attachmentFix.Save(node, part, initialized);
             node.RemoveNodes(PROCEDURAL_RING_NODE);
             foreach (ProceduralRing ring in proceduralRings)
@@ -1154,23 +1179,227 @@ namespace PartSculptor
             return n > 0d && !double.IsNaN(n) && !double.IsInfinity(n);
         }
 
-        public override void OnStart(StartState state)
+        // A stock robotic chain can contain unscaled intermediate servos.
+        // Their moving nodes are still relevant when a preceding servo was
+        // stretched, even before OnStartFinished sets initialized.
+        private static bool HasStockServo(Part owner)
         {
-            base.OnStart(state);
-            if (SkipKerbalOrFlagStartup()) return;
+            if (owner == null || owner.Modules == null) return false;
+            foreach (PartModule module in owner.Modules)
+                if (module != null)
+                    for (Type t = module.GetType(); t != null; t = t.BaseType)
+                        if (t.FullName == "Expansions.Serenity.BaseServo") return true;
+            return false;
+        }
 
-            model = part.transform.Find("model");
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
-            if (model == null || prefab == null)
+        private bool HasRequestedStretch
+        {
+            get { return (Target - Vector3.one).sqrMagnitude > 1e-10f; }
+        }
+
+        internal bool NeedsStockServoRecovery
+        {
+            get
             {
-                Log.Warning("No 'model' transform or prefab on " + part.name + "; disabling.");
-                HideFields();
-                return;
+                if (part == null || (stockServo == null && !HasStockServo(part))) return false;
+                if (HasRequestedStretch) return true;
+                // Restrict the extension to consecutive stock servo parents,
+                // not arbitrary unscaled parts elsewhere on the vessel.
+                for (Part ancestor = part.parent; ancestor != null && HasStockServo(ancestor);
+                    ancestor = ancestor.parent)
+                {
+                    ModulePartSculptor scaler = ancestor.FindModuleImplementing<ModulePartSculptor>();
+                    if (scaler != null && scaler.HasRequestedStretch) return true;
+                }
+                return false;
             }
+        }
 
-            Transform prefabModel = prefab.transform.Find("model");
-            prefabModelScale = prefabModel != null ? prefabModel.localScale : Vector3.one;
+        private bool PrepareFlightServoModel()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null ||
+                IsKerbalOrFlagPart(part) || !NeedsStockServoRecovery) return false;
+            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            if (prefab == null || prefab == part) return false;
+            Transform liveModel = part.transform.Find("model");
+            Transform nativeModel = prefab.transform.Find("model");
+            if (liveModel == null || nativeModel == null) return false;
+            Settings.Load();
+            Vector3 requested = new Vector3(Clamp(scaleX), Clamp(scaleY), Clamp(scaleZ));
+            model = liveModel;
+            prefabModelScale = nativeModel.localScale;
+            FindTweakScale();
+            // An unscaled downstream rotor needs node recovery, not a new
+            // model scale. Leave its stock/TweakScale model untouched.
+            if ((requested - Vector3.one).sqrMagnitude > 1e-10f)
+                model.localScale = Vector3.Scale(prefabModelScale, requested * BaseFactor);
+            return true;
+        }
 
+        public override void OnInitialize()
+        {
+            base.OnInitialize();
+            // Apply saved scale before stock separates the moving body.
+            PrepareFlightServoModel();
+            PrepareFlightStaticGeometry();
+        }
+
+        public override void OnStartBeforePartAttachJoint(StartState state)
+        {
+            base.OnStartBeforePartAttachJoint(state);
+            if (!HighLogic.LoadedSceneIsFlight || part == null || IsKerbalOrFlagPart(part)) return;
+            // OnInitialize may run before saved module data is present or
+            // before stock has activated the model. Recheck before joints.
+            PrepareFlightStaticGeometry();
+            // Resolve the upstream servo first, then this part. An unscaled
+            // probe's callback also refreshes its immediate rotor parent.
+            if (part.parent != null)
+            {
+                ModulePartSculptor parentModule = part.parent.FindModuleImplementing<ModulePartSculptor>();
+                if (parentModule != null)
+                {
+                    parentModule.PrepareFlightStaticGeometry();
+                    parentModule.RestoreFlightServoNodesBeforeJoint();
+                }
+            }
+            RestoreFlightServoNodesBeforeJoint();
+            if (part.parent != null)
+            {
+                // Correct the actual child placement before KSP binds the joint,
+                // not just the node metadata. Never repeat this in LateUpdate.
+                AttachmentLoadFix.RestoreFlightServoChildBeforeJoint(part, part.parent);
+                AttachmentLoadFix.LogFlightServoJoin(part, part.parent);
+            }
+        }
+
+        internal bool FlightServoNodeReady(AttachNode node)
+        {
+            return node != null && NeedsStockServoRecovery && servoRestoredNodeIds.Contains(node.id);
+        }
+
+        // Non-servo children with untouched PartSculptor geometry can use their
+        // current stock node pose before OnStartFinished. Do not guess at a
+        // resized/morphed child's not-yet-restored attachment coordinates.
+        internal bool FlightPlainChildReady
+        {
+            get { return !HasStockServo(part) && !HasRequestedStretch &&
+                !HasFaceMorph && !HasProceduralGeometry; }
+        }
+
+        internal bool IsStockServoPart { get { return HasStockServo(part); } }
+
+        private void RestoreFlightServoNodesBeforeJoint()
+        {
+            if (!PrepareFlightServoModel()) return;
+            if (stockServo == null)
+            {
+                CapturePrefabNodes(part.partInfo.partPrefab);
+                InitializeStockServo();
+            }
+            RepairStockServoNodes(true);
+        }
+
+        // Restore static geometry before stock launch placement queries its
+        // colliders. OnStartFinished remains authoritative for node, resource,
+        // effect and third-party integration. Do not move the vessel here.
+        private void PrepareFlightStaticGeometry()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || initialized ||
+                IsKerbalOrFlagPart(part) || HasStockServo(part) ||
+                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry)) return;
+            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            if (prefab == null || prefab == part) return;
+            Transform liveModel = part.transform.Find("model");
+            Transform nativeModel = prefab.transform.Find("model");
+            if (liveModel == null || nativeModel == null) return;
+            Settings.Load();
+            // Do not capture a geometry-switching module's intermediate model
+            // or collider baselines. Those parts retain normal startup order.
+            foreach (PartModule other in part.Modules)
+            {
+                if (other == null || other == this) continue;
+                string name = other.moduleName ?? other.GetType().Name;
+                if (B9FaceMorphCompatibility.IsB9(other) ||
+                    name.IndexOf("TweakScale", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Robotic", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.IndexOf("Procedural", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    name.StartsWith("ModuleWheel", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("KSPWheel", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("ModuleDeployable", StringComparison.OrdinalIgnoreCase) ||
+                    name == "ModuleAnimateGeneric" ||
+                    name == "LaunchClamp")
+                {
+                    ScaleDebug.Info(part, "launch geometry", "early restore deferred for " + name);
+                    return;
+                }
+            }
+            model = liveModel;
+            prefabModelScale = nativeModel.localScale;
+            Vector3 requested = new Vector3(Clamp(scaleX), Clamp(scaleY), Clamp(scaleZ));
+            if (flightStaticGeometryPrepared &&
+                (!HasFaceMorph && !HasProceduralGeometry ||
+                 faceMorph != null && !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count)) &&
+                (model.localScale - Vector3.Scale(prefabModelScale, requested)).sqrMagnitude < 1e-10f) return;
+            LogLaunchGeometryBounds("before early restore");
+            // Always use the prefab scale, not a relative multiplier.
+            model.localScale = Vector3.Scale(prefabModelScale, requested);
+            if (HasFaceMorph || HasProceduralGeometry)
+            {
+                string error = "";
+                double vertexVolume;
+                if (EnsureFaceMorph() &&
+                    faceMorph.TryEvaluateVertexVolume(proceduralRings, proceduralVertices,
+                        GetMorphFace(0), GetMorphFace(1), out vertexVolume, out error) &&
+                    faceMorph.SetProceduralGeometry(proceduralRings, proceduralVertices, out error))
+                {
+                    // Reuse the private native mesh snapshots at normal startup.
+                    // No attach nodes or connected part positions are changed.
+                    faceMorph.Apply(GetMorphFace(0), GetMorphFace(1), false, geometryOnly: true);
+                    error = faceMorph.Error;
+                }
+                else if (string.IsNullOrEmpty(error)) error = morphFailure;
+                flightProceduralRestorePending = !string.IsNullOrEmpty(error) || faceMorph == null ||
+                    faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
+                if (flightProceduralRestorePending)
+                    ScaleDebug.RestoreWarning("[launch geometry] early restore failed on " + part.name + ": " + error);
+                else
+                    ScaleDebug.Info(part, "launch geometry", "early restore complete; rings=" + proceduralRings.Count +
+                        "; vertices=" + proceduralVertices.Count);
+            }
+            flightStaticGeometryPrepared = !flightProceduralRestorePending;
+            // Do not mark a failed preparation complete.
+            Physics.SyncTransforms();
+            LogLaunchGeometryBounds("after early restore");
+        }
+
+        // Read-only launch diagnostics. Bounds are expressed relative to the
+        // part origin, so a floating-origin shift cannot look like a huge mesh.
+        private void LogLaunchGeometryBounds(string phase)
+        {
+            if (!ScaleDebug.Enabled || !HighLogic.LoadedSceneIsFlight || part == null ||
+                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry)) return;
+            // Avoid asking stock to enumerate/cache its collider list during early loading.
+            ScaleDebug.Info(part, "launch geometry", "phase=" + phase +
+                "; scale=" + ScaleDebug.Format(model != null ? model.localScale : Vector3.one) +
+                "; altitude=" + (part.vessel != null ? ScaleDebug.Format(part.vessel.altitude) : "no vessel") +
+                "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
+                "; fallback=" + Settings.GenerateVertexCollisionFallback +
+                "; pending=" + flightProceduralRestorePending +
+                "; error=" + (faceMorph != null ? faceMorph.Error : morphFailure));
+            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || c.GetComponentInParent<Part>() != part) continue;
+                Bounds b = c.bounds;
+                ScaleDebug.Info(part, "launch geometry", "phase=" + phase +
+                    "; collider=" + c.name + "; type=" + c.GetType().Name +
+                    "; centerRelative=" + ScaleDebug.Format(b.center - part.transform.position) +
+                    "; size=" + ScaleDebug.Format(b.size) + "; active=" + c.gameObject.activeInHierarchy +
+                    "; enabled=" + c.enabled + "; trigger=" + c.isTrigger);
+            }
+        }
+
+        private void CapturePrefabNodes(Part prefab)
+        {
             prefabNodePos.Clear();
             prefabNodeOrigPos.Clear();
             prefabNodeOrientation.Clear();
@@ -1190,11 +1419,33 @@ namespace PartSculptor
                 prefabSrfOrientation = prefab.srfAttachNode.orientation;
                 prefabSrfSize = prefab.srfAttachNode.size;
             }
+        }
+
+        public override void OnStart(StartState state)
+        {
+            base.OnStart(state);
+            if (SkipKerbalOrFlagStartup()) return;
+
+            model = part.transform.Find("model");
+            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            if (model == null || prefab == null)
+            {
+                ScaleDebug.RestoreWarning("No 'model' transform or prefab on " + part.name + "; disabling.");
+                HideFields();
+                return;
+            }
+
+            Transform prefabModel = prefab.transform.Find("model");
+            prefabModelScale = prefabModel != null ? prefabModel.localScale : Vector3.one;
+
+            CapturePrefabNodes(prefab);
 
             Settings.Load();
             ScalePresetRegistry.EnsureLoaded();
             if (ScaleDebug.Enabled)
                 ScaleDebug.Info(part, "load", "axes=" + ScaleDebug.Format(Target) +
+                    "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
+                    "; fallback=" + Settings.GenerateVertexCollisionFallback +
                     "; saved resource baselines=" + savedResourceBases.Count +
                     "; saved exponent baselines=" + savedExponentBaselines.Count +
                     "; last resource volume=" + ScaleDebug.Format(lastAppliedResourceVolume));
@@ -1279,6 +1530,9 @@ namespace PartSculptor
             restrictedReason = FindRestriction();
 
             FindTweakScale();
+            // OnInitialize may not run for all flight construction paths.
+            PrepareFlightServoModel();
+            PrepareFlightStaticGeometry();
             mftVolumeSupport = MFTVolumeSupport.Create(part, mftNativeVolumes,
                 StretchVolumeFactor * Math.Pow(BaseFactor, 3d));
             nextMFTVolumeCheck = Time.realtimeSinceStartup + 1f;
@@ -1334,6 +1588,7 @@ namespace PartSculptor
             // unrelated part-prefab nodes, whenever they differ.
             if (b9Support != null)
                 RefreshB9NodeBaselines(true);
+            InitializeStockServo();
             InitializeNodeHistory();
             // Capture stock and optional Waterfall effect trees after every
             // PartModule has initialized. Effects under the model are scaled
@@ -1354,7 +1609,11 @@ namespace PartSculptor
             // copied part its own FaceMorphSupport so future source edits cannot
             // leak into its geometry or collision mesh.
             bool inheritedMorphMeshes = FaceMorphSupport.ContainsMorphMeshes(part);
-            if (HasFaceMorph || HasProceduralGeometry || inheritedMorphMeshes)
+            if (HighLogic.LoadedSceneIsFlight && (HasFaceMorph || HasProceduralGeometry))
+            {
+                RestoreFlightProceduralState("post-start preflight");
+            }
+            else if (HasFaceMorph || HasProceduralGeometry || inheritedMorphMeshes)
             {
                 if (EnsureFaceMorph())
                 {
@@ -1381,11 +1640,29 @@ namespace PartSculptor
                 }
             }
             Apply(false, false, false, NodeApplyReason.Load);
+            if (HighLogic.LoadedSceneIsFlight && (HasRequestedStretch || HasFaceMorph || HasProceduralGeometry))
+            {
+                Physics.SyncTransforms();
+                if (HasFaceMorph || HasProceduralGeometry)
+                {
+                    flightProceduralRestorePending |= faceMorph == null ||
+                        faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
+                    if (flightProceduralRestorePending)
+                        ScaleDebug.RestoreWarning("[launch geometry] post-start incomplete on " + part.name +
+                            "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
+                            "; error=" + (faceMorph == null ? morphFailure : faceMorph.Error));
+                }
+                LogLaunchGeometryBounds("post-start");
+            }
             nodeHistory.RecordFinal(part);
             geometryInitializedFrame = Time.frameCount;
             FaceMorphSupport.ReleaseDetachedMorphMeshes(part, copiedMorphMeshInstances);
             lastAcceptedScale = Target;
             initialized = true;
+            if (HighLogic.LoadedSceneIsFlight && part.parent != null)
+                AttachmentLoadFix.LogFlightServoJoin(part, part.parent, "post-start");
+            if (HighLogic.LoadedSceneIsEditor && NeedsStockServoRecovery)
+                RepairStockServoNodes();
             UpdateCalculatedValues();
             ApplyPAWControlsVisibility();
             // A craft launched from the editor can already contain the correct
@@ -1406,8 +1683,49 @@ namespace PartSculptor
             // KSP may reconstruct craft stack joins from prefab node positions
             // before this module restores scaled attachment nodes. Once the
             // complete editor craft is initialized, align each stack join once.
-            if ((HasStretchedGeometry || HasFaceMorph) && HighLogic.LoadedSceneIsEditor)
+            if ((HasStretchedGeometry || HasFaceMorph || NeedsStockServoRecovery) && HighLogic.LoadedSceneIsEditor)
                 AttachmentLoadFix.Schedule();
+        }
+
+        // Keep the requested ring and vertex lists intact. If startup collision
+        // validation fails, leave a visible error and retry the complete shape.
+        // Never overwrite a saved craft with an empty vertex list.
+        private bool RestoreFlightProceduralState(string phase)
+        {
+            string error = "";
+            double volume;
+            bool restored = EnsureFaceMorph() &&
+                faceMorph.TryEvaluateVertexVolume(proceduralRings, proceduralVertices,
+                    GetMorphFace(0), GetMorphFace(1), out volume, out error) &&
+                faceMorph.SetProceduralGeometry(proceduralRings, proceduralVertices, out error);
+            flightProceduralRestorePending = !restored;
+            if (!restored)
+                ScaleDebug.RestoreWarning("[launch geometry] " + phase + " failed on " + part.name +
+                    "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
+                    "; fallback=" + Settings.GenerateVertexCollisionFallback + "; error=" +
+                    (string.IsNullOrEmpty(error) ? morphFailure : error));
+            else
+                ScaleDebug.Info(part, "launch geometry", phase + " complete; rings=" + proceduralRings.Count +
+                    "; vertices=" + proceduralVertices.Count);
+            return restored;
+        }
+
+        private void RetryFlightProceduralState()
+        {
+            if ((!HasFaceMorph && !HasProceduralGeometry) || flightGeometryRetries >= MaxFlightGeometryRetries ||
+                (!flightProceduralRestorePending && faceMorph != null &&
+                 !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count))) return;
+            ++flightGeometryRetries;
+            if (RestoreFlightProceduralState("retry " + flightGeometryRetries))
+            {
+                Apply(false, false, false, NodeApplyReason.Load);
+                Physics.SyncTransforms();
+                flightProceduralRestorePending = faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
+            }
+            if (flightProceduralRestorePending && flightGeometryRetries == MaxFlightGeometryRetries)
+                ScaleDebug.RestoreWarning("[launch geometry] retries exhausted on " + part.name +
+                    "; saved geometry retained; error=" + (faceMorph == null ? morphFailure : faceMorph.Error));
+            LogLaunchGeometryBounds("retry " + flightGeometryRetries);
         }
 
         void HideFields()
@@ -1470,8 +1788,10 @@ namespace PartSculptor
             ScaleDebug.Info(part, "ui", "axis edit " + field.name +
                 " requested=" + ScaleDebug.Format(uiValue) +
                 "; old=" + ScaleDebug.Format(oldValue) +
-                "; lock proportions=" + lockAxes);
+                "; lock proportions=" + lockAxes + "; lock X/Z=" + lockMorphXZ);
             Vector3 before = new Vector3(lastX, lastY, lastZ);
+            bool linkedXZ = !lockAxes && lockMorphXZ &&
+                (field.name == "scaleX" || field.name == "scaleZ");
             if (lockAxes)
             {
                 float oldV, newV;
@@ -1497,9 +1817,17 @@ namespace PartSculptor
                     scaleZ = Clamp(lastZ * k);
                 }
             }
+            else if (linkedXZ)
+            {
+                ScaleMath.Axes target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
+                    field.name == "scaleX" ? 0 : 2, uiValue, Settings.MinScale, Settings.MaxScale);
+                scaleX = (float)target.X;
+                scaleY = before.y;
+                scaleZ = (float)target.Z;
+            }
             lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
             bool altered = !Mathf.Approximately((float)field.GetValue(this), uiValue);
-            CommitChange(before, altered ? null : field.name);
+            CommitChange(before, altered || linkedXZ ? null : field.name, linkedXZ);
         }
 
         void OnSymAxisChanged(BaseField field, object oldValue)
@@ -1554,11 +1882,11 @@ namespace PartSculptor
 
         // A user-driven change: update this part and its symmetry counterparts, and
         // if "Scale children" is on, stretch every descendant by the same ratio.
-        void CommitChange(Vector3 before, string skipLocal)
+        void CommitChange(Vector3 before, string skipLocal, bool linkedXZ = false)
         {
             ScaleDebug.Change(part, "axes", "requested", before, Target,
                 "proportions locked=" + lockAxes + "; children=" + scaleChildren);
-            if (!ValidateScaleChange(before, skipLocal))
+            if (!ValidateScaleChange(before, skipLocal, linkedXZ))
             {
                 ScaleDebug.Info(part, "axes", "edit rejected; reason=" + limitWarning);
                 RefreshDisplays();
@@ -1671,6 +1999,24 @@ namespace PartSculptor
         public void LateUpdate()
         {
             if (ignoredKerbalOrFlag) return;
+            // Stock can rewrite moving nodes later in the frame, after a
+            // scale edit. Resolve from the actual posed model after Update,
+            // even after the initial reload-recovery window has expired.
+            if (initialized && stockServo != null && HighLogic.LoadedSceneIsEditor && NeedsStockServoRecovery)
+                RepairStockServoNodes();
+            else if (initialized && stockServo != null && HighLogic.LoadedSceneIsFlight &&
+                NeedsStockServoRecovery && part.vessel != null && !part.vessel.packed)
+                RepairStockServoNodes();
+            // Bounded diagnostics only: stock may pose the servo after this
+            // part's startup callback. Never move the child in live physics.
+            if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled && part.parent != null &&
+                (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
+                AttachmentLoadFix.LogFlightServoJoin(part, part.parent,
+                    "frame+" + (Time.frameCount - geometryInitializedFrame));
+            if (faceMorph != null) faceMorph.SyncRingColliderStates();
+            if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled &&
+                (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
+                LogLaunchGeometryBounds("frame+" + (Time.frameCount - geometryInitializedFrame));
             RefreshPartVolumeDisplay(); // after Update and the live geometry edits
             if (!shipNotificationPending || dispatchingShipNotification ||
                 !HighLogic.LoadedSceneIsEditor ||
@@ -1801,7 +2147,7 @@ namespace PartSculptor
             if (individual.Count > ProceduralMeshBuilder.MaxIndividualVertices)
             { error = "Maximum of 64 individual vertices"; return false; }
             if (!ProceduralMeshBuilder.Valid(ordered))
-            { error = "Invalid ring positions or sizes (1%-99%, X/Z 0.1-4.0)"; return false; }
+            { error = "Invalid ring positions or sizes (0%-100%, minimum separation 1.5%, X/Z 0.1-4.0)"; return false; }
             var targets = new List<ModulePartSculptor> { this };
             if (part != null && part.symmetryCounterparts != null)
                 foreach (Part counterpart in part.symmetryCounterparts)
@@ -1840,11 +2186,15 @@ namespace PartSculptor
             EditorUndoSupport.RecordBeforeChange();
             foreach (ModulePartSculptor module in targets)
             {
+                // SetProceduralGeometry can replace the old mesh topology.
+                // Capture the surface contacts before that happens.
+                var surfaceMotions = module.faceMorph.CaptureSurfaceAttachments();
                 if (!module.faceMorph.SetProceduralGeometry(ordered, individual, out error))
                     return false; // prevalidated for every target above
                 module.proceduralRings = new List<ProceduralRing>(ordered);
                 module.proceduralVertices = new List<ProceduralVertex>(individual);
-                module.faceMorph.Apply(module.GetMorphFace(0), module.GetMorphFace(1), true);
+                module.faceMorph.Apply(module.GetMorphFace(0), module.GetMorphFace(1), true,
+                    surfaceMotions: surfaceMotions);
                 module.proceduralVertexVolumeFactor = module.faceMorph.VertexVolumeFactor;
                 module.nodeHistory.RecordFinal(module.part);
                 module.RefreshProceduralResources();
@@ -2678,13 +3028,18 @@ namespace PartSculptor
             else if (temporaryLockXZ)
                 target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
                     axis, value, Settings.MinScale, Settings.MaxScale);
+            else if (!lockAxes && lockMorphXZ && axis != 1)
+                target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
+                    axis, value, Settings.MinScale, Settings.MaxScale);
             else
                 target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     axis, value, lockAxes, Settings.MinScale, Settings.MaxScale);
-            SetGizmoScale(new Vector3((float)target.X, (float)target.Y, (float)target.Z));
+            bool linkedXZ = axis != 1 && !temporaryLockProportions &&
+                (temporaryLockXZ || (!lockAxes && lockMorphXZ));
+            SetGizmoScale(new Vector3((float)target.X, (float)target.Y, (float)target.Z), linkedXZ);
         }
 
-        internal void SetGizmoScale(Vector3 target)
+        internal void SetGizmoScale(Vector3 target, bool linkedXZ = false)
         {
             if (!CanUseScaleGizmo) return;
             Vector3 before = Target;
@@ -2692,7 +3047,7 @@ namespace PartSculptor
             scaleY = Clamp(target.y);
             scaleZ = Clamp(target.z);
             if ((Target - before).sqrMagnitude < 1e-10f) return;
-            CommitChange(before, null);
+            CommitChange(before, null, linkedXZ);
         }
 
         internal void UpdateGizmoPAWLabel()
@@ -3129,7 +3484,10 @@ namespace PartSculptor
                     Time.frameCount >= nextGeometryCheckFrame)
                 {
                     nextGeometryCheckFrame = Time.frameCount + 8;
-                    if (nodeHistory.ChangedExternally(part) ||
+                    RetryFlightProceduralState();
+                    if (stockServo != null)
+                        RepairStockServoNodes();
+                    if ((stockServo == null && nodeHistory.ChangedExternally(part)) ||
                         (((Target - Vector3.one).sqrMagnitude > 1e-10f || HasFaceMorph) &&
                          (CurrentScale() - Target).sqrMagnitude > 1e-10f))
                         Apply(false, false, false, NodeApplyReason.Foreign);
@@ -3137,6 +3495,10 @@ namespace PartSculptor
                 return;
             }
             if (!HighLogic.LoadedSceneIsEditor) return;
+            if (stockServo != null && NeedsStockServoRecovery &&
+                Time.frameCount >= nextGeometryCheckFrame &&
+                (Time.frameCount - geometryInitializedFrame < 150 || nodeHistory.ChangedExternally(part)))
+                RepairStockServoNodes();
             AttachmentLoadFix.Poll();
             if (lockAxes != lastLoggedLockAxes)
             {
@@ -3190,7 +3552,7 @@ namespace PartSculptor
                 nextGeometryCheckFrame = Time.frameCount + 12 + (part.GetInstanceID() & 7);
                 if (!Mathf.Approximately(BaseFactor, lastBase))
                     AfterTweakScale();
-                else if (nodeHistory.ChangedExternally(part))
+                else if (stockServo == null && nodeHistory.ChangedExternally(part))
                 {
                     // Check foreign nodes BEFORE model-scale recovery: a
                     // variant may replace the model and nodes together.
@@ -4492,7 +4854,7 @@ namespace PartSculptor
         // All axis sources (manual edit, preset, child, symmetry, undo) use
         // one volume/mass gate. For a single-axis edit, preserve the other
         // axes if possible; for presets, reduce all three proportionally.
-        bool ValidateScaleChange(Vector3 before, string preferredAxis)
+        bool ValidateScaleChange(Vector3 before, string preferredAxis, bool linkedXZ = false)
         {
             if ((Target - before).sqrMagnitude < 1e-10f) return true;
             limitWarning = "";
@@ -4505,6 +4867,7 @@ namespace PartSculptor
                 return false;
             }
 
+            Vector3 linkedRequested = Target;
             // TweakScale Science's allowGrow=false is meaningful for the
             // PartSculptor UI too. Do not alter already-saved craft dimensions;
             // simply block further growth past their existing value or 1x.
@@ -4550,7 +4913,30 @@ namespace PartSculptor
             if (oldVolume > allowed) allowed = oldVolume;
             if (!(allowed > 0d) || double.IsNaN(allowed)) allowed = 0d;
             double targetVolume = StretchVolumeFactor;
-            if (targetVolume > allowed * (1d + 1e-8d))
+            if (linkedXZ)
+            {
+                // Independent career/behavior clamps must not break the linked
+                // aspect ratio. Limit both axes by the stricter common factor.
+                // Y is fixed; volume increases as the square of that factor.
+                double requestedFactor = linkedRequested.x / (double)before.x;
+                // Include sculpted volume as well as the ordinary XYZ scales.
+                double linkedOldVolume = oldVolume * FaceMorphMath.VolumeFactor(GetMorphFace(0), GetMorphFace(1)) *
+                    ProceduralMeshBuilder.VolumeFactor(proceduralRings) * proceduralVertexVolumeFactor;
+                double factor = ScaleMath.LimitLinkedXZFactor(requestedFactor,
+                    scaleX / (double)before.x, scaleZ / (double)before.z,
+                    linkedOldVolume, Math.Max(allowed, linkedOldVolume));
+                scaleX = (float)(before.x * factor);
+                scaleY = before.y;
+                scaleZ = (float)(before.z * factor);
+                if (factor < requestedFactor - 1e-7d && string.IsNullOrEmpty(limitWarning))
+                {
+                    limitWarning = careerActive && allowed <= career.maxVolume * (1d + 1e-7d)
+                        ? "Limited by " + career.facility + " Career level " + career.level + " volume"
+                        : "Limited by maximum mass/volume multiplier";
+                    WarnOnce(limitWarning);
+                }
+            }
+            else if (targetVolume > allowed * (1d + 1e-8d))
             {
                 // Use the Career minimum for new edits, but do not force a
                 // previously undersized saved axis upward just to clamp volume.
@@ -4669,6 +5055,289 @@ namespace PartSculptor
                 totalScale.x, totalScale.y, totalScale.z);
         }
 
+        // Stock BaseServo maintains a list of nodes on its moving object.
+        // Match its actual model transform to the prefab, not a guessed node
+        // ID or a previously written (possibly already scaled) coordinate.
+        void InitializeStockServo()
+        {
+            stockServo = null;
+            servoNodesField = null;
+            servoMovingObjectMethod = null;
+            prefabServoMoving = null;
+            liveServoConfiguredTransform = null;
+            servoMappingWarning = false;
+            servoPrefabNodeIds.Clear();
+            servoConfiguredMovingIds.Clear();
+            servoConfiguredTransformName = null;
+            foreach (PartModule module in part.Modules)
+            {
+                if (module == null) continue;
+                for (Type t = module.GetType(); t != null; t = t.BaseType)
+                {
+                    if (t.FullName != "Expansions.Serenity.BaseServo") continue;
+                    stockServo = module;
+                    servoNodesField = t.GetField("attachNodes", BindingFlags.Instance |
+                        BindingFlags.Public | BindingFlags.NonPublic);
+                    servoMovingObjectMethod = t.GetMethod("MovingObject", BindingFlags.Instance |
+                        BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
+                    // Stock's runtime list is populated lazily, but the
+                    // configured list identifies moving nodes even during load.
+                    FieldInfo idsField = t.GetField("servoAttachNodes", BindingFlags.Instance |
+                        BindingFlags.Public | BindingFlags.NonPublic);
+                    FieldInfo transformField = t.GetField("servoTransformName", BindingFlags.Instance |
+                        BindingFlags.Public | BindingFlags.NonPublic);
+                    string ids = idsField != null ? idsField.GetValue(module) as string : null;
+                    if (!string.IsNullOrEmpty(ids))
+                        foreach (string id in ids.Split(','))
+                            if (!string.IsNullOrEmpty(id.Trim())) servoConfiguredMovingIds.Add(id.Trim());
+                    servoConfiguredTransformName = transformField != null ?
+                        transformField.GetValue(module) as string : null;
+                    foreach (string id in prefabNodePos.Keys) servoPrefabNodeIds.Add(id);
+                    return;
+                }
+            }
+        }
+
+        // Resolve lazily: the stock servo may finish initialization after us.
+        // Refuse ambiguous transform names; never guess by proximity.
+        bool TryGetServoGeometry(out Transform live, out List<AttachNode> movingNodes)
+        {
+            live = null;
+            movingNodes = null;
+            if (stockServo == null || servoNodesField == null || servoMovingObjectMethod == null)
+                return false;
+            try
+            {
+                GameObject moving = servoMovingObjectMethod.Invoke(stockServo, null) as GameObject;
+                movingNodes = servoNodesField.GetValue(stockServo) as List<AttachNode>;
+                live = moving != null ? moving.transform : null;
+                // If stock has not created its moving object yet, resolve a
+                // unique named transform under this part's own model. In
+                // flight this fallback is only for an uninitialized relevant servo;
+                // never replace a live detached moving object with it.
+                if ((HighLogic.LoadedSceneIsEditor ||
+                    (HighLogic.LoadedSceneIsFlight && NeedsStockServoRecovery && live == null)) &&
+                    (live == null || live.name != servoConfiguredTransformName ||
+                        (live != model && !live.IsChildOf(model))) &&
+                    !string.IsNullOrEmpty(servoConfiguredTransformName))
+                {
+                    if (liveServoConfiguredTransform == null ||
+                        (liveServoConfiguredTransform != model && !liveServoConfiguredTransform.IsChildOf(model)))
+                    {
+                        Transform named = null;
+                        foreach (Transform candidate in model.GetComponentsInChildren<Transform>(true))
+                        {
+                            if (candidate.name != servoConfiguredTransformName) continue;
+                            if (named != null) return false;
+                            named = candidate;
+                        }
+                        liveServoConfiguredTransform = named;
+                    }
+                    if (liveServoConfiguredTransform != null) live = liveServoConfiguredTransform;
+                }
+                if (live == null) return false;
+                // In flight stock can detach the moving servo body. Trust
+                // only the configured transform from this servo's own
+                // MovingObject(), not an unrelated same-named vessel object.
+                if (HighLogic.LoadedSceneIsFlight && NeedsStockServoRecovery &&
+                    !string.IsNullOrEmpty(servoConfiguredTransformName) &&
+                    live.name != servoConfiguredTransformName)
+                {
+                    Transform named = null;
+                    foreach (Transform candidate in live.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (candidate.name != servoConfiguredTransformName) continue;
+                        if (named != null) return false;
+                        named = candidate;
+                    }
+                    if (named == null) return false;
+                    live = named;
+                }
+                if (live != model && !live.IsChildOf(model) &&
+                    !IsFlightServoMovingTransform(live)) return false;
+                if (prefabServoMoving == null || prefabServoMoving.name != live.name)
+                {
+                    Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+                    Transform root = prefab != null ? prefab.transform.Find("model") : null;
+                    if (root == null) return false;
+                    Transform match = null;
+                    foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (candidate.name != live.name) continue;
+                        if (match != null) return false;
+                        match = candidate;
+                    }
+                    prefabServoMoving = match;
+                }
+                return prefabServoMoving != null;
+            }
+            catch (Exception e)
+            {
+                if (!servoMappingWarning)
+                    Log.Warning("Robotic node mapping unavailable on " + part.name + ": " + e.Message);
+                servoMappingWarning = true;
+                return false;
+            }
+        }
+
+        // Callers only pass a transform obtained from the stock servo's own
+        // MovingObject() (or its unique configured child). The editor still
+        // requires the ordinary model hierarchy.
+        private bool IsFlightServoMovingTransform(Transform moving)
+        {
+            return HighLogic.LoadedSceneIsFlight && stockServo != null &&
+                moving != null && NeedsStockServoRecovery &&
+                !string.IsNullOrEmpty(servoConfiguredTransformName) &&
+                moving.name == servoConfiguredTransformName;
+        }
+
+        bool IsServoMovingNode(AttachNode node, List<AttachNode> movingNodes)
+        {
+            if (servoConfiguredMovingIds.Contains(node.id)) return true;
+            if (movingNodes != null)
+                foreach (AttachNode item in movingNodes)
+                    if (item != null && item.id == node.id) return true;
+            return false;
+        }
+
+        // Stock uses the original anchor when posing moving nodes. Keep it
+        // native, rather than feeding an already stretched anchor back into
+        // the servo's own model-space transform. Fixed nodes use normal scale.
+        Vector3 ServoOriginalPosition(AttachNode node, Vector3 total, List<AttachNode> movingNodes)
+        {
+            return IsServoMovingNode(node, movingNodes) ? prefabNodeOrigPos[node.id] :
+                Vector3.Scale(prefabNodeOrigPos[node.id], total);
+        }
+
+        bool TryServoNodePose(AttachNode node, Vector3 total, Transform moving,
+            List<AttachNode> movingNodes, out Vector3 position, out Vector3 orientation)
+        {
+            position = node.position;
+            orientation = node.orientation;
+            if (!servoPrefabNodeIds.Contains(node.id)) return false;
+            if (servoConfiguredMovingIds.Count == 0 &&
+                (movingNodes == null || movingNodes.Count == 0)) return false;
+            bool isMoving = IsServoMovingNode(node, movingNodes);
+            if (!isMoving)
+            {
+                position = Vector3.Scale(prefabNodePos[node.id], total);
+                orientation = prefabNodeOrientation[node.id];
+                return true;
+            }
+            if (moving == null || prefabServoMoving == null ||
+                (moving != model && !moving.IsChildOf(model) &&
+                    !IsFlightServoMovingTransform(moving))) return false;
+            Part prefab = part.partInfo.partPrefab;
+            Vector3 nativeWorld = prefab.transform.TransformPoint(prefabNodePos[node.id]);
+            Vector3 local = prefabServoMoving.InverseTransformPoint(nativeWorld);
+            // A transform-defined node can follow a piston tip or a slave
+            // segment more accurately than the generic servo pivot. Require
+            // the matching prefab marker and the actual moving hierarchy.
+            Transform nativeMarker = null;
+            foreach (AttachNode nativeNode in prefab.attachNodes)
+                if (nativeNode != null && nativeNode.id == node.id)
+                { nativeMarker = nativeNode.nodeTransform; break; }
+            Transform liveMarker = node.nodeTransform;
+            if (nativeMarker != null && liveMarker != null &&
+                nativeMarker.name == liveMarker.name &&
+                nativeMarker.IsChildOf(prefabServoMoving) && liveMarker.IsChildOf(moving))
+            {
+                position = part.transform.InverseTransformPoint(liveMarker.TransformPoint(
+                    nativeMarker.InverseTransformPoint(nativeWorld)));
+                Vector3 markerNormal = nativeMarker.InverseTransformDirection(
+                    prefab.transform.TransformDirection(prefabNodeOrientation[node.id]));
+                orientation = part.transform.InverseTransformDirection(liveMarker.TransformDirection(markerNormal));
+                return true;
+            }
+            // The live transform already includes the scaled model. Do not
+            // multiply the result by Target (or TweakScale) a second time.
+            position = part.transform.InverseTransformPoint(moving.TransformPoint(local));
+            Vector3 normal = prefabServoMoving.InverseTransformDirection(
+                prefab.transform.TransformDirection(prefabNodeOrientation[node.id]));
+            orientation = part.transform.InverseTransformDirection(moving.TransformDirection(normal));
+            return true;
+        }
+
+        // Called for stock servo writes only. Never adopt their posed values
+        // as native, and never move live vessel transforms during recovery.
+        void RepairStockServoNodes()
+        {
+            RepairStockServoNodes(false);
+        }
+
+        void RepairStockServoNodes(bool beforeJoint)
+        {
+            servoRestoredNodeIds.Clear();
+            if (stockServo == null || model == null || (!initialized && !beforeJoint)) return;
+            if (!beforeJoint && HighLogic.LoadedSceneIsFlight &&
+                (part.vessel == null || part.vessel.packed)) return;
+            if (!NeedsStockServoRecovery)
+            {
+                if (!beforeJoint) nodeHistory.RecordFinal(part);
+                return;
+            }
+            if ((CurrentScale() - Target).sqrMagnitude > 1e-10f) return;
+            Transform moving;
+            List<AttachNode> movingNodes;
+            bool mapped = TryGetServoGeometry(out moving, out movingNodes);
+            if (!mapped) moving = null; // fixed nodes may still be identified
+            if (beforeJoint)
+                ScaleDebug.Info(part, "robotics", "flight pre-joint servo restore; mapped=" + mapped +
+                    "; model scale=" + ScaleDebug.Format(model.localScale) +
+                    "; moving transform=" + (moving != null ? moving.name : "unavailable") +
+                    "; detached=" + (moving != null && moving != model && !moving.IsChildOf(model)));
+            Vector3 total = Target * BaseFactor;
+            foreach (AttachNode node in part.attachNodes)
+            {
+                if (node == null || string.IsNullOrEmpty(node.id) ||
+                    !servoPrefabNodeIds.Contains(node.id)) continue;
+                // An unscaled downstream servo retains its stock fixed
+                // nodes; only its moving nodes need to be reconstructed.
+                if (!HasRequestedStretch && !IsServoMovingNode(node, movingNodes))
+                {
+                    if (servoConfiguredMovingIds.Count != 0 ||
+                        (movingNodes != null && movingNodes.Count != 0))
+                        servoRestoredNodeIds.Add(node.id);
+                    continue;
+                }
+                Vector3 position, orientation;
+                if (TryServoNodePose(node, total, moving, movingNodes,
+                    out position, out orientation))
+                {
+                    ScaleDebug.Change(part, "robotics", node.id + ".position", node.position, position);
+                    if (beforeJoint)
+                        ScaleDebug.Info(part, "robotics", "pre-joint node " + node.id +
+                            "; old=" + ScaleDebug.Format(node.position) + "; restored=" + ScaleDebug.Format(position));
+                    node.position = position;
+                    node.orientation = orientation;
+                    servoRestoredNodeIds.Add(node.id);
+                }
+                else
+                {
+                    if (IsServoMovingNode(node, movingNodes))
+                        node.originalPosition = prefabNodeOrigPos[node.id];
+                    continue;
+                }
+                // Restore the neutral anchor from the immutable prefab even
+                // if stock has rewritten it during servo initialization.
+                node.originalPosition = ServoOriginalPosition(node, total, movingNodes);
+                node.size = ScaledNodeSize(prefabNodeSize[node.id], prefabNodeOrientation[node.id], total);
+                nodeHistory.RecordStretched(node.id, node.position);
+            }
+            if (mapped) nodeHistory.RecordFinal(part);
+        }
+
+        // Called immediately before a stack join is measured, including
+        // after an upstream subtree translation in the editor. Do not use a
+        // stale node if the stock moving transform is not yet available.
+        internal bool RefreshServoJoinForLoad(AttachNode node)
+        {
+            if (!NeedsStockServoRecovery) return true;
+            if (node == null || !initialized) return false;
+            RepairStockServoNodes();
+            return servoRestoredNodeIds.Contains(node.id);
+        }
+
         // Keep saved native baselines (including older B9 ones) instead of
         // learning a loaded craft's already-stretched or morphed node as native.
         void InitializeNodeHistory()
@@ -4696,7 +5365,15 @@ namespace PartSculptor
                     pos, orig, direction, size);
                 // A new-format saved craft has a stronger baseline than the
                 // prefab because B9 or a stock variant may have modified it.
-                if (record.HasWritten)
+                if (stockServo != null && servoPrefabNodeIds.Contains(n.id))
+                {
+                    // Recover even craft saved after the old adoption bug.
+                    record.NativePosition = pos;
+                    record.NativeOriginal = orig;
+                    record.NativeOrientation = direction;
+                    record.NativeSize = size;
+                }
+                else if (record.HasWritten && stockServo == null)
                 {
                     prefabNodePos[n.id] = record.NativePosition;
                     prefabNodeOrigPos[n.id] = record.NativeOriginal;
@@ -4709,7 +5386,14 @@ namespace PartSculptor
                 NodeGeometryHistory.Record record = nodeHistory.Seed(
                     NodeGeometryHistory.SurfaceId, prefabSrfPos, prefabSrfPos,
                     prefabSrfOrientation, prefabSrfSize);
-                if (record.HasWritten)
+                if (stockServo != null)
+                {
+                    record.NativePosition = prefabSrfPos;
+                    record.NativeOriginal = prefabSrfPos;
+                    record.NativeOrientation = prefabSrfOrientation;
+                    record.NativeSize = prefabSrfSize;
+                }
+                else if (record.HasWritten)
                 {
                     prefabSrfPos = record.NativePosition;
                     prefabSrfOrientation = record.NativeOrientation;
@@ -4804,6 +5488,36 @@ namespace PartSculptor
             // Work out every move in this part's local space first.
             Vector3 selfMove = Vector3.zero;
             var childMoves = new List<KeyValuePair<Part, Vector3>>();
+            // For sculpted surfaces, the existing XYZ ratio is not enough:
+            // vertex offsets and face/ring deformation can move nonlinearly.
+            // Capture before model scaling or any topology replacement.
+            var surfaceMotions = editor && moveChildren && !preserveNativeForeignNodes &&
+                faceMorph != null && faceMorph.Valid && (HasFaceMorph || HasProceduralGeometry)
+                ? faceMorph.CaptureSurfaceAttachments() : null;
+            var surfaceFallback = new Dictionary<Part, Vector3>();
+
+            // Stock servo moving transforms must have their final scale before
+            // their attachment coordinates are read. Other parts keep the
+            // existing order and foreign-node behavior.
+            Vector3 priorModelScale = model.localScale;
+            bool servoOwned = stockServo != null;
+            bool servoScaled = servoOwned && ((newScale - Vector3.one).sqrMagnitude > 1e-10f ||
+                (oldScale - Vector3.one).sqrMagnitude > 1e-10f ||
+                (lastAcceptedScale - Vector3.one).sqrMagnitude > 1e-10f);
+            Transform servoMoving = null;
+            List<AttachNode> servoMovingNodes = null;
+            bool servoMapped = false;
+            if (servoScaled)
+            {
+                model.localScale = Vector3.Scale(prefabModelScale, total);
+                servoMapped = TryGetServoGeometry(out servoMoving, out servoMovingNodes);
+                if (!servoMapped && !servoMappingWarning)
+                {
+                    Log.Warning("Robotic node transform mapping unavailable on " + part.name +
+                        "; retaining live moving-node positions until mapping is available");
+                    servoMappingWarning = true;
+                }
+            }
 
             // Stack nodes: distinguish last-written morphed positions from
             // writes by stock variants, B9, or another node-owning module.
@@ -4811,6 +5525,39 @@ namespace PartSculptor
             {
                 Vector3 basePos, baseOrig;
                 if (node == null || string.IsNullOrEmpty(node.id)) continue;
+                if (servoOwned)
+                {
+                    if (!servoScaled || !servoPrefabNodeIds.Contains(node.id)) continue;
+                    Vector3 servoOld = node.position;
+                    Vector3 servoPosition, servoOrientation;
+                    if (TryServoNodePose(node, total, servoMapped ? servoMoving : null,
+                        servoMovingNodes, out servoPosition, out servoOrientation))
+                    {
+                        node.position = servoPosition;
+                        node.orientation = servoOrientation;
+                    }
+                    // A live node may already include stock's new scale.
+                    // Never scale it relatively when mapping is unavailable.
+                    else
+                    {
+                        if (IsServoMovingNode(node, servoMovingNodes))
+                            node.originalPosition = prefabNodeOrigPos[node.id];
+                        continue;
+                    }
+                    node.originalPosition = ServoOriginalPosition(node, total, servoMovingNodes);
+                    node.size = ScaledNodeSize(prefabNodeSize[node.id], prefabNodeOrientation[node.id], total);
+                    nodeHistory.RecordStretched(node.id, node.position);
+                    ScaleDebug.Change(part, "robotics", node.id + ".position", servoOld, node.position);
+                    Vector3 servoDelta = node.position - servoOld;
+                    if (editor && reason == NodeApplyReason.User && node.attachedPart != null &&
+                        servoDelta.sqrMagnitude > 1e-12f)
+                    {
+                        if (node.attachedPart == part.parent) selfMove -= servoDelta;
+                        else if (moveChildren && node.attachedPart.parent == part)
+                            childMoves.Add(new KeyValuePair<Part, Vector3>(node.attachedPart, servoDelta));
+                    }
+                    continue;
+                }
                 if (!prefabNodePos.TryGetValue(node.id, out basePos))
                 {
                     // New dynamic node, introduced after module startup.
@@ -4869,16 +5616,16 @@ namespace PartSculptor
             }
 
             // Our own surface-attach node
-            if (hasSrfNode && part.srfAttachNode != null)
+            if (hasSrfNode && part.srfAttachNode != null && (!servoOwned || servoScaled))
             {
                 AttachNode surface = part.srfAttachNode;
                 nodeHistory.Seed(NodeGeometryHistory.SurfaceId,
                     prefabSrfPos, prefabSrfPos, prefabSrfOrientation, prefabSrfSize);
-                bool foreign = reason == NodeApplyReason.Foreign &&
+                bool foreign = !servoOwned && reason == NodeApplyReason.Foreign &&
                     !nodeHistory.WasWritten(NodeGeometryHistory.SurfaceId, surface);
                 Vector3 oldReference = PreviousNodeAnchor(
                     NodeGeometryHistory.SurfaceId, surface, f, foreign);
-                if (foreign) AdoptExternalNode(NodeGeometryHistory.SurfaceId, surface, f);
+                if (foreign && !servoOwned) AdoptExternalNode(NodeGeometryHistory.SurfaceId, surface, f);
                 if (preserveNativeForeignNodes)
                     nodeHistory.RecordStretched(NodeGeometryHistory.SurfaceId, surface.position);
                 else
@@ -4907,16 +5654,22 @@ namespace PartSculptor
                 foreach (Part child in part.children)
                 {
                     if (child == null || child.srfAttachNode == null || child.srfAttachNode.attachedPart != part) continue;
+                    // Stack connections already have their own motion above.
+                    bool stackAttached = false;
+                    foreach (AttachNode stackNode in part.attachNodes)
+                        if (stackNode != null && stackNode.attachedPart == child)
+                        { stackAttached = true; break; }
+                    if (stackAttached) continue;
                     Vector3 attachWorld = child.transform.TransformPoint(child.srfAttachNode.position);
                     Vector3 local = part.transform.InverseTransformPoint(attachWorld);
                     Vector3 delta = Vector3.Scale(local, ratio) - local;
-                    if (delta.sqrMagnitude > 1e-12f)
-                        childMoves.Add(new KeyValuePair<Part, Vector3>(child, delta));
+                    // Defer this move until the mesh mapping is available,
+                    // so the child is not moved by both the ratio and the mesh.
+                    surfaceFallback[child] = delta;
                 }
             }
 
             // Scale the model (meshes + colliders).
-            Vector3 priorModelScale = model.localScale;
             if (!preserveNativeForeignNodes)
                 model.localScale = Vector3.Scale(prefabModelScale, total);
             ScaleDebug.Change(part, "geometry", "model.localScale", priorModelScale,
@@ -4940,7 +5693,10 @@ namespace PartSculptor
                 }
                 faceMorph.RebaseNodes();
                 faceMorph.Apply(GetMorphFace(0), GetMorphFace(1), false);
-                proceduralVertexVolumeFactor = faceMorph.VertexVolumeFactor;
+                if (!HighLogic.LoadedSceneIsFlight ||
+                    (!flightProceduralRestorePending && string.IsNullOrEmpty(faceMorph.Error) &&
+                     !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count)))
+                    proceduralVertexVolumeFactor = faceMorph.VertexVolumeFactor;
                 if (editor)
                 {
                     foreach (KeyValuePair<AttachNode, Vector3> node in unMorphed)
@@ -4955,6 +5711,17 @@ namespace PartSculptor
                                 node.Key.attachedPart, delta));
                     }
                 }
+            }
+
+            var surfaceDeltas = surfaceMotions != null ?
+                faceMorph.SurfaceAttachmentDeltas(surfaceMotions) : null;
+            foreach (var fallback in surfaceFallback)
+            {
+                Vector3 delta;
+                if (surfaceDeltas == null || !surfaceDeltas.TryGetValue(fallback.Key, out delta))
+                    delta = fallback.Value;
+                if (delta.sqrMagnitude > 1e-12f)
+                    childMoves.Add(new KeyValuePair<Part, Vector3>(fallback.Key, delta));
             }
 
             // Update B9 baseVolume from its immutable native value, before

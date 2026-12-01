@@ -8,6 +8,7 @@ namespace PartSculptor
 {
     internal sealed class ProceduralSurfacePhysics
     {
+        internal readonly List<float> NativeY = new List<float>();
         internal readonly List<Vector3> Base = new List<Vector3>();
         internal readonly List<Vector3> Edited = new List<Vector3>();
         internal readonly List<int> Triangles = new List<int>();
@@ -108,6 +109,10 @@ namespace PartSculptor
             }
             Vector3 point = Weighted(Base[a], Base[b], Base[c], w);
             int index = Base.Count;
+            // Retain the undeformed height even when ring tilt or vertex motion
+            // has moved this support point into a different world-space band.
+            if (NativeY.Count == Base.Count)
+                NativeY.Add(NativeY[a] * w.x + NativeY[b] * w.y + NativeY[c] * w.z);
             Base.Add(point); Edited.Add(point + displacement);
             Triangles[i + 2] = index;
             Triangles.InsertRange(i + 3, new[] { b, c, index, c, a, index });

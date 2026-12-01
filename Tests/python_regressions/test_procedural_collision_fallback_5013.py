@@ -62,7 +62,7 @@ class CollisionFallback5013(unittest.TestCase):
         self.assertIn('f.GetComponentInParent<Part>() != part', MORPH)
 
     def test_primitive_and_disabled_trigger_eligibility(self):
-        self.assertIn('!r.collider.isTrigger && r.originalEnabled', MORPH)
+        self.assertIn('(!r.collider.isTrigger || r.bodyMeshCollider) && r.originalEnabled', MORPH)
         self.assertIn('r.collider.enabled || (r.primitive != null && r.primitive.enabled)', MORPH)
         self.assertIn('UsableCollisionBaseline(collision)', MORPH)
 
@@ -79,7 +79,8 @@ class CollisionFallback5013(unittest.TestCase):
         self.assertNotIn('sharedMesh =', prep)
 
     def test_generation_commit_and_cleanup(self):
-        self.assertIn('if (r.filter != null) ApplyGeneratedCollision(shape);', MORPH)
+        self.assertIn('ApplyGeneratedCollision(shape);', MORPH)
+        self.assertIn('if (r.filter.sharedMesh != r.instance) r.filter.sharedMesh = r.instance;', MORPH)
         self.assertIn('if (shape.GeneratedCollision == null)\n            { RemoveGeneratedCollision(r); return; }', MORPH)
         self.assertIn('r.generatedCollider.convex = true;', MORPH)
         self.assertIn('r.generatedCollider.sharedMesh = null;', MORPH)

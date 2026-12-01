@@ -240,6 +240,21 @@ namespace PartSculptor
             return new Axes(x * factor, y, z * factor);
         }
 
+        // Reconcile independently constrained X and Z targets with the original
+        // linked edit. Previously saved out-of-range values may move toward the
+        // limits, but the edit must not jump past its starting proportions.
+        internal static double LimitLinkedXZFactor(double requested, double allowedX,
+            double allowedZ, double oldVolume, double allowedVolume)
+        {
+            if (!PositiveFinite(requested) || !PositiveFinite(allowedX) ||
+                !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume)) return 1d;
+            if (requested < 1d)
+                return Math.Min(1d, Math.Max(requested, Math.Max(allowedX, allowedZ)));
+            double volumeFactor = Math.Sqrt(Math.Max(1d, allowedVolume / oldVolume));
+            return Math.Max(1d, Math.Min(requested,
+                Math.Min(volumeFactor, Math.Min(allowedX, allowedZ))));
+        }
+
         // Absolute post-load correction for a pair of connected stack nodes.
         // After applying it once the resulting correction is exactly zero;
         // never compound the previous position delta.

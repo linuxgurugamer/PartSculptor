@@ -12,7 +12,7 @@ class TestAttachmentLoad(unittest.TestCase):
     def test_calls_schedule_only_after_initial_scale_is_restored(self):
         start_finished = CODE.split('public override void OnStartFinished(', 1)[1].split('void HideFields()', 1)[0]
         self.assertLess(start_finished.index('Apply(false, false, false, NodeApplyReason.Load);'), start_finished.index('AttachmentLoadFix.Schedule();'))
-        self.assertIn('if ((HasStretchedGeometry || HasFaceMorph) && HighLogic.LoadedSceneIsEditor)', start_finished)
+        self.assertIn('if ((HasStretchedGeometry || HasFaceMorph || NeedsStockServoRecovery) && HighLogic.LoadedSceneIsEditor)', start_finished)
         self.assertIn('AttachmentLoadFix.Poll();', CODE)
         self.assertIn('if (scheduledFrame < 0 || !HighLogic.LoadedSceneIsEditor', FIX)
     def test_does_not_move_on_each_scale_edit(self):

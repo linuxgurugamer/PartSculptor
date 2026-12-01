@@ -25,8 +25,9 @@ class ProceduralVertices507(unittest.TestCase):
                   'GUI.color = Color.yellow;', 'vertexVertical = AltHeld();',
                   'existing.TiltX, existing.TiltZ'):
             self.assertIn(x,UI)
-        self.assertNotIn('KeyCode.LeftShift',UI)
-        self.assertNotIn('KeyCode.RightShift',UI)
+        vertex_input = UI.split('private bool UpdateVertexHandles',1)[1].split('private bool UpdateHandlesInternal',1)[0]
+        self.assertNotIn('ShiftHeld()', vertex_input)
+        self.assertIn('bool uniform = ShiftHeld() && !vertical;', UI)
     def test_surface_selection_and_safety(self):
         for x in ('TryPickProceduralVertex(camera.ScreenPointToRay(mouse)',
                   'if (addingVertex)', 'Input.GetKeyDown(KeyCode.Escape)',

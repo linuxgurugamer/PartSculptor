@@ -1,5 +1,81 @@
 Changelog
 
+0.0.5.46
+	Rewrite obsolete editor/flight resource PAW and callback regression contracts for the current deferred stock refresh; add a manual acceptance plan; no runtime logic changes
+
+0.0.5.45
+	Point Stretch Y handle toward the mouse in projected local Y; anchor the opposite axial end during resizing and cancellation while preserving connected joints
+
+0.0.5.44
+	Move surface-attached child subtrees with face morphs, procedural rings and vertex edits using old-to-new visual surface mapping across topology changes; preserve offsets and rotation, including scaling sculpted parts
+
+0.0.5.43
+	Use the PG label font for Stretch and Face Morph help, color local axis letters, and share the solid help background and opacity setting across all three gizmos
+
+0.0.5.42
+	Honor the PAW Lock X/Z in ordinary axis scaling and Stretch controls; preserve the X/Z ratio and independent Y through career and volume limits
+
+0.0.5.41
+	Color procedural ring help axis letters to match their handles; preserve sentence breaks and wrapping
+
+0.0.5.40
+	Display each sentence of the procedural ring help text on its own line
+
+0.0.5.39
+	Use the shared KSP_Log Info and Warning methods for ScaleDebug and settings diagnostics, as requested
+
+0.0.5.38
+	Restore complete saved procedural geometry in flight, retry incomplete or overwritten meshes during bounded startup; recheck early restoration before attachment joints
+	Use part-relative hierarchy matrices for ring/vertex mesh and collision calculations to avoid world-coordinate precision loss; rebind owned visual meshes if stock replaces them
+	Write enabled diagnostic logging directly to Unity/KSP.log and log effective settings and failed flight restoration regardless of diagnostic level; avoid querying stock collider cache during early flight
+
+0.0.5.37
+	Restore supported static-part scale and sculpted colliders before flight initialization finishes; synchronize physics bounds and keep attachment/resource initialization separate
+	Log launch collider bounds and altitude before/after early restoration and during bounded flight startup diagnostics
+
+0.0.5.36
+	Allow procedural rings at exact 0% and 100% height; endpoint profiles resize and tilt the actual caps, update axial attach nodes and volume, and do not introduce zero-height collision bands
+
+0.0.5.35
+	Keep neutral ring insertion and movement independent of collider subdivision; rebuild collision sections when the ring profile actually changes
+	Retry thin end-band hulls in normalized coordinates before sampling; log detailed ring commit failures
+
+0.0.5.34
+	Put each additional procedural ring collider on its own child GameObject; synchronize layer, tag and collision state; clean up generated objects on copy/reset
+	Synchronize physics transforms and log section bounds and stock collider enumeration; avoid premature convex-hull simplification
+
+0.0.5.33
+	Build separate closed convex collision sections between procedural rings; validate each section before commit and rebuild private colliders on reload, copy and reset
+	Apply the convex triangle budget per cooked section instead of the full raw subdivided body mesh
+
+0.0.5.32
+	Shift-drag any procedural ring perimeter handle to resize the entire ring proportionally, preserving aspect ratio and tilt
+
+0.0.5.31
+	Show procedural ring errors in bold bright red with word wrapping
+
+0.0.5.30
+	Recognize native model-body mesh colliders temporarily marked as triggers; exclude interaction and surface-attach helpers from individual vertex physics
+
+0.0.5.29
+	Restore saved downstream servo child placement before flight attachment joint creation; preserve root-relative position and log pre/post-start alignment
+
+0.0.5.28
+	Recover downstream stock servo joins after loading resized robotic chains, including unscaled rotors; refresh both ends before saving and before flight joint creation
+
+0.0.5.27
+	Restore resized stock piston model scale before flight joint creation and resolve moving nodes from stock-owned detached servo transforms; retain editor behavior
+
+0.0.5.26
+	Show all procedural rings and allow direct selection/dragging of any ring handle
+	Keep moving servo anchors native; resolve piston node positions from the posed model and repair late stock writes without relative rescaling
+
+0.0.5.25
+	Fix robotic surface-node guard scope; restore original B9 baseline condition
+
+0.0.5.24
+	Restore stock robotic attach nodes from their scaled moving transform and immutable prefab geometry; avoid adopting servo poses as unscaled baselines
+
 0.0.5.23
 	Persist and restore selected scale preset and repeat command; recover matching absolute presets from older craft without rescaling
 

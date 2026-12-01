@@ -1,13 +1,14 @@
-"""v142: ScaleDebug calls Log.Debug and logger level reflects Settings.cfg."""
+"""v142: ScaleDebug calls Log.Info and logger level reflects Settings.cfg."""
 import unittest
 from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parents[2] / 'PartSculptor'
 
 class DebugLogger4142(unittest.TestCase):
-    def test_all_scoped_debug_methods_use_debug_level(self):
+    def test_all_scoped_debug_methods_use_info_level(self):
         code = (SOURCE / 'ScaleDebug.cs').read_text()
-        self.assertEqual(code.count('Log.Debug('), 3)
+        self.assertEqual(code.count('Write(PartLabel(part)'), 3)
+        self.assertIn('Log.Info("PartSculptor: " + message);', code)
         self.assertNotIn('Log.Info("[DEBUG] " +', code)
         for name in ['Change(', 'Info(', 'Computed(']:
             self.assertIn(name, code)
@@ -31,7 +32,7 @@ class DebugLogger4142(unittest.TestCase):
         self.assertIn('n.TryGetValue("debugLogChanges", ref DebugLogChanges);', settings)
 
     def test_version(self):
-        self.assertIn('AssemblyVersion("0.0.5.23")', (SOURCE/'AssemblyVersion.cs').read_text())
+        self.assertIn('AssemblyVersion("0.0.5.46")', (SOURCE/'AssemblyVersion.cs').read_text())
 
 if __name__ == '__main__':
     unittest.main()

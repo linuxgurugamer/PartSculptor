@@ -142,7 +142,7 @@ namespace PartSculptor
         {
             if (rings == null) return true;
             if (rings.Count > MaxRings) return false;
-            float last = 0f;
+            float last = -1f;
             for (int i = 0; i < rings.Count; ++i)
             {
                 ProceduralRing r = rings[i];
@@ -150,8 +150,8 @@ namespace PartSculptor
                     float.IsNaN(r.TiltX) || float.IsNaN(r.TiltZ) ||
                     float.IsInfinity(r.Height) || float.IsInfinity(r.Width) || float.IsInfinity(r.Depth) ||
                     float.IsInfinity(r.TiltX) || float.IsInfinity(r.TiltZ) ||
-                    r.Height < 0.01f || r.Height > 0.99f ||
-                    r.Height - last < 0.015f ||
+                    r.Height < 0f || r.Height > 1f ||
+                    (i > 0 && r.Height - last < 0.015f) ||
                     r.Width < 0.1f || r.Width > 4f || r.Depth < 0.1f || r.Depth > 4f ||
                     Mathf.Abs(r.TiltX) > Settings.MaxFaceTilt ||
                     Mathf.Abs(r.TiltZ) > Settings.MaxFaceTilt)
@@ -161,18 +161,32 @@ namespace PartSculptor
             return true;
         }
 
+        // An explicit ring at either endpoint replaces that implicit unit
+        // cross-section. Interior rings leave unspecified end faces fixed.
+        internal static ProceduralProfileSample EndProfile(IList<ProceduralRing> rings, bool top)
+        {
+            if (rings != null && rings.Count != 0)
+            {
+                ProceduralRing ring = rings[top ? rings.Count - 1 : 0];
+                if (ring.Height == (top ? 1f : 0f))
+                    return new ProceduralProfileSample(ring.Width, ring.Depth, ring.TiltX, ring.TiltZ);
+            }
+            return new ProceduralProfileSample(1f, 1f, 0f, 0f);
+        }
+
         // Exact integral of a piecewise-linear width*depth cross-section.
-        // End faces retain unit multiplier so the attachment nodes do not move.
         internal static double VolumeFactor(IList<ProceduralRing> rings)
         {
             if (rings == null || rings.Count == 0) return 1d;
-            float y0 = 0f, w0 = 1f, d0 = 1f;
+            ProceduralProfileSample lower = EndProfile(rings, false);
+            ProceduralProfileSample upper = EndProfile(rings, true);
+            float y0 = 0f, w0 = lower.Width, d0 = lower.Depth;
             double volume = 0d;
             for (int i = 0; i <= rings.Count; ++i)
             {
                 float y1 = i == rings.Count ? 1f : rings[i].Height;
-                float w1 = i == rings.Count ? 1f : rings[i].Width;
-                float d1 = i == rings.Count ? 1f : rings[i].Depth;
+                float w1 = i == rings.Count ? upper.Width : rings[i].Width;
+                float d1 = i == rings.Count ? upper.Depth : rings[i].Depth;
                 volume += (y1 - y0) * (2d * w0 * d0 + w0 * d1 + w1 * d0 + 2d * w1 * d1) / 6d;
                 y0 = y1; w0 = w1; d0 = d1;
             }
@@ -185,24 +199,30 @@ namespace PartSculptor
             if (rings == null || rings.Count == 0 || maxY <= minY)
                 return new ProceduralProfileSample(1f, 1f, 0f, 0f);
             float t = Mathf.Clamp01((y - minY) / (maxY - minY));
-            float start = 0f, x = 1f, z = 1f, tiltX = 0f, tiltZ = 0f;
+            ProceduralProfileSample lower = EndProfile(rings, false);
+            ProceduralProfileSample upper = EndProfile(rings, true);
+            if (t <= 0f) return lower;
+            if (t >= 1f) return upper;
+            float start = 0f, x = lower.Width, z = lower.Depth,
+                tiltX = lower.TiltX, tiltZ = lower.TiltZ;
             for (int i = 0; i <= rings.Count; ++i)
             {
                 float end = i == rings.Count ? 1f : rings[i].Height;
-                float nextX = i == rings.Count ? 1f : rings[i].Width;
-                float nextZ = i == rings.Count ? 1f : rings[i].Depth;
-                float nextTiltX = i == rings.Count ? 0f : rings[i].TiltX;
-                float nextTiltZ = i == rings.Count ? 0f : rings[i].TiltZ;
+                float nextX = i == rings.Count ? upper.Width : rings[i].Width;
+                float nextZ = i == rings.Count ? upper.Depth : rings[i].Depth;
+                float nextTiltX = i == rings.Count ? upper.TiltX : rings[i].TiltX;
+                float nextTiltZ = i == rings.Count ? upper.TiltZ : rings[i].TiltZ;
+                if (end <= start) continue; // endpoint already represented
                 if (t <= end || i == rings.Count)
                 {
-                    float u = Mathf.Clamp01((t - start) / Mathf.Max(0.00001f, end - start));
+                    float u = Mathf.Clamp01((t - start) / (end - start));
                     return new ProceduralProfileSample(
                         Mathf.Lerp(x, nextX, u), Mathf.Lerp(z, nextZ, u),
                         Mathf.Lerp(tiltX, nextTiltX, u), Mathf.Lerp(tiltZ, nextTiltZ, u));
                 }
                 start = end; x = nextX; z = nextZ; tiltX = nextTiltX; tiltZ = nextTiltZ;
             }
-            return new ProceduralProfileSample(1f, 1f, 0f, 0f);
+            return upper;
         }
 
         // Mutable vertex attributes during a succession of polygon cuts.
@@ -404,6 +424,9 @@ namespace PartSculptor
             if (rings != null)
                 foreach (ProceduralRing ring in rings)
                 {
+                    // End rings reshape existing cap vertices; do not split
+                    // triangles or collider overhangs at the native cap.
+                    if (ring.Height == 0f || ring.Height == 1f) continue;
                     float plane = Mathf.Lerp(minY, maxY, ring.Height);
                     var cache = new Dictionary<long, int>();
                     for (int s = 0; s < submeshes.Count; ++s)

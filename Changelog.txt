@@ -1,5 +1,41 @@
 Changelog
 
+0.0.5.43
+	Use the PG label font for Stretch and Face Morph help, color local axis letters, and share the solid help background and opacity setting across all three gizmos
+	Honor the PAW Lock X/Z in ordinary axis scaling and Stretch controls; preserve the X/Z ratio and independent Y through career and volume limits
+	Color procedural ring help axis letters to match their handles; preserve sentence breaks and wrapping
+	Display each sentence of the procedural ring help text on its own line
+	Use the shared KSP_Log Info and Warning methods for ScaleDebug and settings diagnostics, as requested
+	Restore complete saved procedural geometry in flight, retry incomplete or overwritten meshes during bounded startup; recheck early restoration before attachment joints
+	Use part-relative hierarchy matrices for ring/vertex mesh and collision calculations to avoid world-coordinate precision loss; rebind owned visual meshes if stock replaces them
+	Write enabled diagnostic logging directly to Unity/KSP.log and log effective settings and failed flight restoration regardless of diagnostic level; avoid querying stock collider cache during early flight
+	Restore supported static-part scale and sculpted colliders before flight initialization finishes; synchronize physics bounds and keep attachment/resource initialization separate
+	Log launch collider bounds and altitude before/after early restoration and during bounded flight startup diagnostics
+	Allow procedural rings at exact 0% and 100% height; endpoint profiles resize and tilt the actual caps, update axial attach nodes and volume, and do not introduce zero-height collision bands
+	Keep neutral ring insertion and movement independent of collider subdivision; rebuild collision sections when the ring profile actually changes
+	Retry thin end-band hulls in normalized coordinates before sampling; log detailed ring commit failures
+	Put each additional procedural ring collider on its own child GameObject; synchronize layer, tag and collision state; clean up generated objects on copy/reset
+	Synchronize physics transforms and log section bounds and stock collider enumeration; avoid premature convex-hull simplification
+	Build separate closed convex collision sections between procedural rings; validate each section before commit and rebuild private colliders on reload, copy and reset
+	Apply the convex triangle budget per cooked section instead of the full raw subdivided body mesh
+	Shift-drag any procedural ring perimeter handle to resize the entire ring proportionally, preserving aspect ratio and tilt
+	Show procedural ring errors in bold bright red with word wrapping
+	Recognize native model-body mesh colliders temporarily marked as triggers; exclude interaction and surface-attach helpers from individual vertex physics
+	Restore saved downstream servo child placement before flight attachment joint creation; preserve root-relative position and log pre/post-start alignment
+	Recover downstream stock servo joins after loading resized robotic chains, including unscaled rotors; refresh both ends before saving and before flight joint creation
+	Restore resized stock piston model scale before flight joint creation and resolve moving nodes from stock-owned detached servo transforms; retain editor behavior
+	Show all procedural rings and allow direct selection/dragging of any ring handle
+	Keep moving servo anchors native; resolve piston node positions from the posed model and repair late stock writes without relative rescaling
+	Fix robotic surface-node guard scope; restore original B9 baseline condition
+	Restore stock robotic attach nodes from their scaled moving transform and immutable prefab geometry; avoid adopting servo poses as unscaled baselines
+	Persist and restore selected scale preset and repeat command; recover matching absolute presets from older craft without rescaling
+	Move PartVolumeCore and PartVolumeResult into existing FaceMorphCore.cs to avoid missing new source-file references
+	Add read-only Part volume PAW field in editor and flight, measured from live visual mesh shells rather than collider hulls or resource multipliers
+	Subtract modeled hollow interiors, identify open/non-manifold geometry and refresh visible PAWs after geometry changes
+
+
+
+
 0.0.5.20
 	Updated to exclude flags and kerbal models
 
