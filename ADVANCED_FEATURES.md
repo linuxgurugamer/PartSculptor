@@ -10,19 +10,73 @@
 
 ## Quick Navigation
 
-- #face-matching-systems
-- #copy-attached-morph-steps
-- #advanced-face-morphing
-- #procedural-geometry
-- #procedural-part-generator
-- #fuel-switch-integrations
-- #b9-part-switch-integration
-- #attachment-handling
-- #export-morphed-parts
-- #weld-parts
-- #logging-and-diagnostics
-- #configuration-reference
-- #compatibility-notes
+## Table of Contents
+
+- [Face Matching Systems](#face-matching-systems)
+  - [Match Attached Faces](#match-attached-faces)
+  - [Match Face To Parent Now](#match-face-to-parent-now)
+  - [Face Matching Limitations](#face-matching-limitations)
+
+- [Copy Attached Morph Steps](#copy-attached-morph-steps)
+  - [Mirrored Behavior](#mirrored-behavior)
+  - [Skip Conditions](#skip-conditions)
+
+- [Advanced Face Morphing](#advanced-face-morphing)
+  - [Numeric Face Tilt](#numeric-face-tilt)
+  - [Face Tilt Displays](#face-tilt-displays)
+  - [Maximum Face Tilt](#maximum-face-tilt)
+  - [Lock X/Z](#lock-xz)
+
+- [Procedural Geometry](#procedural-geometry)
+  - [Ring Editing](#ring-editing)
+  - [Vertex Editing](#vertex-editing)
+  - [Soft Selection](#soft-selection)
+  - [Vertex Mirroring](#vertex-mirroring)
+  - [Collision Handling](#collision-handling)
+  - [Surface Attachment Tracking](#surface-attachment-tracking)
+
+- [Procedural Part Generator](#procedural-part-generator)
+  - [Shape Categories](#shape-categories)
+  - [Generated Doors](#generated-doors)
+  - [Resource Generation](#resource-generation)
+  - [EngineRatioScanner Integration](#engineratioscanner-integration)
+
+- [Fuel-Switch Integrations](#fuel-switch-integrations)
+  - [RealFuels / ModularFuelTanks](#realfuels--modularfueltanks)
+
+- [B9 Part Switch Integration](#b9-part-switch-integration)
+  - [B9 Attachment Node Modifiers](#b9-attachment-node-modifiers)
+  - [Volume Scaling](#volume-scaling)
+
+- [TweakScale Integration](#tweakscale-integration)
+
+- [Attachment Handling](#attachment-handling)
+  - [External Attachment Node Updates](#external-attachment-node-updates)
+
+- [Export Morphed Parts](#export-morphed-parts)
+  - [Export Capabilities](#export-capabilities)
+  - [Configuration Preview](#configuration-preview)
+  - [Export Limitations](#export-limitations)
+
+- [Weld Parts](#weld-parts)
+  - [Supports](#supports)
+  - [Not Weldable](#not-weldable)
+  - [Welding Notes](#welding-notes)
+
+- [Configuration Reference](#configuration-reference)
+  - [maxFaceTilt](#maxfacetilt)
+  - [debugLogChanges](#debuglogchanges)
+
+- [Logging and Diagnostics](#logging-and-diagnostics)
+  - [Launch Placement Diagnostics](#launch-placement-diagnostics)
+
+- [Advanced Troubleshooting](#advanced-troubleshooting)
+
+- [Technical Limitations](#technical-limitations)
+
+- [Compatibility Notes](#compatibility-notes)
+
+- [Return to README](#return-to-readme)
 
 ---
 
