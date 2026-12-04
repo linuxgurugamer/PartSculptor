@@ -1,0 +1,11 @@
+# Procedural hemispheres — KSP acceptance checklist
+
+These checks require KSP 1.12 and a compiled PartSculptor plugin. The Python tests use independent geometric reference calculations and source contracts, not the Unity mesh or physics runtime.
+
+1. Open the generator in VAB/SPH. Verify eight shape choices in four rows, a matching thumbnail, and live wireframe below the grid. Select each hemisphere and verify that other primitive-specific parameters are disabled. Height is the outer radius, not independently configurable.
+2. Generate a solid hemisphere with outer radius 1 m. Verify the flat equator is at Y=-0.5 m and the tip at Y=+0.5 m. The mesh-based material volume should approach 2.094395 m³ at high resolution. Try smooth and faceted shading and inspect the pole/seam.
+3. Select hollow hemisphere, outer radius 1 m and inner radius 0.8 m (or wall thickness 0.2 m). The bottom must be open with a flat annular rim; the inner curved surface must be visible. At high resolution the material volume approaches 1.022065 m³; at the allowed 32×8 resolution it is slightly smaller. The solid and hollow geometry must not fill the bore with a flat cap.
+4. Instantiate the hollow hemisphere and use small structural pieces or collider visualization to inspect its open cavity, walls, rim and pole. In particular, the interior should not be filled by a single convex hull. Try the minimum and default resolutions, and verify more than 256 angular×latitude cells is rejected with a descriptive error. Thin walls may require lower resolution or greater thickness for Unity collider cooking.
+5. Check stack nodes at the equator center and tip, and a radial surface node on the outer shell. The equator center is intentionally in the opening of a hollow hemisphere; this makes axial alignment possible without filling the hole.
+6. Export both shapes and inspect the .mu and cfg after restarting KSP; confirm the grey material, collider coverage, edited configuration and craft save/reload. Test immediate instantiation independently (experimental runtime compiler).
+7. Switch to every existing shape, verify its previous parameters, rendering and export paths remain usable. Check auto-rotation and manual angle controls.

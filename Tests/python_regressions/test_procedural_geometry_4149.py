@@ -1,4 +1,4 @@
-"""v0.0.5.46 source contract and independent geometric reference checks.
+"""v0.0.6.42 source contract and independent geometric reference checks.
 
 C# Unity mesh code must still be compiled and tested in KSP: these tests
 cannot execute Mesh.SetTriangles or PhysX collision cooking.
@@ -27,8 +27,8 @@ def volume(rings):
 class ProceduralGeometry4149(unittest.TestCase):
     def test_version_and_compilation_units(self):
         for name in ('PartSculptor.version','GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(46, json.loads((ROOT/name).read_text())['VERSION']['BUILD'])
-        self.assertIn('AssemblyVersion("0.0.5.46")',
+            self.assertEqual(41, json.loads((ROOT/name).read_text())['VERSION']['BUILD'])
+        self.assertIn('AssemblyVersion("0.0.6.42")',
             (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
         self.assertIn('<Compile Include="ProceduralMeshBuilder.cs" />', PROJECT)
         self.assertIn('<Compile Include="ProceduralGeometryTool.cs" />', PROJECT)

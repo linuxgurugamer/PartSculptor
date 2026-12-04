@@ -1,3 +1,83 @@
+### 0.0.6.36 - Equal Actions spacing
+
+Source checks verify three flexible gaps around each pair of equally sized action buttons. In KSP, open All Controls using each skin and verify equal left, center and right spacing in all four rows; the weld warning and button actions must be unchanged.
+
+### 0.0.6.35 — Compact All Controls layout
+
+Source contracts verify the middle-third tilt readout, single row of preset shortcuts, equal action button sizes and paired action rows. See `Tests/CONTROLS_LAYOUT_0.0.6.35.md` for visual checks.
+
+### 0.0.6.34 — Compact Morphing layout
+
+Source contracts verify the shared lock/readout row, compact face selector and vertically stretched Apply button beside the three inputs. See `Tests/MORPHING_LAYOUT_0.0.6.34.md` for in-game layout checks.
+
+### 0.0.6.32 — Weld skinned meshes
+
+Source contracts cover weld-only baking, shared static mesh serialization, visibility, transform placement, cleanup, and unchanged collider validation. See `Tests/WELD_SKINNED_MESH_0.0.6.32.md` for runtime verification.
+
+### 0.0.6.30 — Welding window performance
+
+Source contracts cover cache invalidation, idle rendering, selection changes, cleanup and live export validation. See `Tests/WELD_PERFORMANCE_0.0.6.30.md` for in-game checks.
+
+### 0.0.6.29 — Export without automatic opt-outs
+
+Source contracts cover both exporters, legacy marker filtering, and preview validation. See `Tests/EXPORT_WITHOUT_OPTOUT_0.0.6.29.md` for runtime verification.
+
+### 0.0.6.15 — Physical generated directory registration
+
+Contracts cover physical directory construction, normalized GameData path, duplicate prevention, detailed identity diagnostics, and reuse of scanned UrlFile/UrlConfig entries. See `Tests/PROCEDURAL_EDITOR_PLACEMENT_0.0.6.15.md` for runtime verification.
+
+### 0.0.6.14 — Generated editor directory registration
+
+Source contracts check physical GameData resolution, per-segment directory registration, path/URL validation and registration order. Actual KSP runtime loading remains a manual check (see `Tests/PROCEDURAL_EDITOR_PLACEMENT_0.0.6.14.md`).
+
+### 0.0.6.13 — Independent procedural editor placement
+
+Shape grid sizing, independent footer actions, persistent backing files, name collision checks and matching runtime model URLs; live KSP verification is still required (see `Tests/PROCEDURAL_EDITOR_PLACEMENT_0.0.6.13.md`).
+
+### 0.0.6.12 — Procedural generator preview and editor placement
+
+Six new source-contract tests; live compiler, asset registration and placement require the KSP acceptance checklist in `Tests/PROCEDURAL_EDITOR_PLACEMENT_0.0.6.12.md`.
+
+### 0.0.6.11 — Procedural structural part generator
+
+Nine new source-contract and independent geometry-reference checks. See `Tests/PROCEDURAL_PART_GENERATOR_0.0.6.11.md` for KSP import, visual mesh and collider acceptance checks.
+
+### 0.0.6.10 — Weld naming and combined config
+
+See `Tests/WELD_PARTS_0.0.6.10.md` for manual acceptance checks.
+
+### 0.0.6.9 — Connected selection and optional functional merge
+
+See `Tests/MERGE_PARTS_0.0.6.9.md` for functional-module and IVA merge acceptance checks.
+
+### 0.0.6.8 — Connected static part merge
+
+See `Tests/MERGE_PARTS_0.0.6.8.md` for in-game acceptance checks.
+
+### 0.0.6.7 — Editable export config preview
+
+See `Tests/EDIT_EXPORT_PREVIEW_0.0.6.7.md` for the preview, validation, Save/Cancel and exact file output manual checks.
+
+### 0.0.6.6 — Original CFG export UI and source path
+
+See `Tests/EXPORT_ORIGINAL_CFG_0.0.6.6.md` for manual checks.
+
+### 0.0.6.5 — Original CFG export basis
+
+See `Tests/EXPORT_ORIGINAL_CFG_0.0.6.5.md` for source-selection and in-game checks.
+
+### 0.0.6.4 — Export dialog footer
+
+See `Tests/EXPORT_DIALOG_0.0.6.4.md` for manual checks of the fixed buttons and scrollable form.
+
+### 0.0.6.2 — ExcludePartSculptor marker
+
+Verify the empty PartModule, universal patch exclusion, one marker in both export modes, and skipping pre-existing markers when copying modules.
+
+### 0.0.6.1 — Morphed part export
+
+See `Tests/MORPHED_PART_EXPORT_0.0.6.1.md` for manual export/reimport checks. Python tests verify source contracts; the actual native model must be tested in KSP.
+
 ### 0.0.5.46 — Resource PAW refresh
 
 See `Tests/PAW_RESOURCE_REFRESH_0.0.5.46.md` for the current source-contract scope and manual acceptance tests. The historical 479/480/481 Python suites now check the current deferred refresh path.

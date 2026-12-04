@@ -35,3 +35,5 @@ using System.Runtime.InteropServices;
 [assembly: KSPAssemblyDependency("ToolbarController", 1, 0)]
 
 [assembly: AssemblyMetadata("HotReload", "true")]
+
+[assembly: KSPAssemblyDependency("EngineRatioScanner", 1, 0)]

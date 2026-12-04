@@ -1,4 +1,4 @@
-// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
+﻿// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
 // Scales model, colliders, attach nodes, dry mass and stock resource capacity.
 // Dry mass and resource capacity scale with the non-uniform volume (X * Y * Z).
 // Other part/module stats follow TWEAKSCALEEXPONENTS rules loaded from GameData.
@@ -11,6 +11,8 @@ using System.Reflection;
 using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
+
+[assembly: KSPAssemblyDependency("EngineRatioScanner", 1, 0)]
 
 namespace PartSculptor
 {
@@ -25,6 +27,10 @@ namespace PartSculptor
         internal float minAxis;
         internal float maxAxis;
         internal float maxVolume;
+    }
+
+    public class ExcludePartSculptor : PartModule
+    {
     }
 
     public partial class ModulePartSculptor : PartModule, IPartMassModifier, IPartCostModifier
@@ -327,6 +333,16 @@ namespace PartSculptor
         readonly NodeGeometryHistory nodeHistory = new NodeGeometryHistory();
         // Stock Breaking Ground servo nodes are pose-dependent, not foreign
         // native baselines. Discover the DLC type without a hard dependency.
+        // Persist the units used by saved stock piston targets/soft limits.
+        // Old crafts did not scale these distances, so their baseline is 1.
+        [KSPField(isPersistant = true)] public float pistonTravelScale = 1f;
+        private float pistonHardLimitScale = -1f;
+        private bool pistonTravelWarning;
+        private ConfigurableJoint pistonReferenceCorrectedJoint;
+        private bool pistonReferenceWarning;
+        private float pistonDiagnosticNext;
+        private int pistonDiagnosticSamples;
+        private string pistonDiagnosticLast;
         PartModule stockServo;
         FieldInfo servoNodesField;
         readonly HashSet<string> servoConfiguredMovingIds = new HashSet<string>(StringComparer.Ordinal);
@@ -732,6 +748,7 @@ namespace PartSculptor
             ScaleGizmo.HideFor(this);
             FaceMorphGizmo.HideFor(this);
             ScalePresetEditor.CloseFor(this);
+            MorphedPartExportWindow.CloseFor(this);
             ScalePresetsWindow.CloseFor(this);
             scaledValuesWindow.Close();
             CloseControlsWindowFor(this);
@@ -1101,6 +1118,7 @@ namespace PartSculptor
 
         static void OnAnyEditorShipModified(ShipConstruct ship)
         {
+            MorphedPartExportWindow.MarkWeldDirty();
             if (dispatchingShipNotification) return;
             // Known resource switchers only. Stock tanks get a direct
             // OnPartResourceChanged callback; optionally include all tanks
@@ -1117,6 +1135,7 @@ namespace PartSculptor
         static void OnAnyEditorPartPlaced(Part placed)
         {
             if (!HighLogic.LoadedSceneIsEditor || placed == null) return;
+            MorphedPartExportWindow.MarkWeldDirty();
             ModulePartSculptor module = placed.FindModuleImplementing<ModulePartSculptor>();
             if (module != null)
             {
@@ -1197,6 +1216,18 @@ namespace PartSculptor
             get { return (Target - Vector3.one).sqrMagnitude > 1e-10f; }
         }
 
+        // Identity flight parts must not undo stock runtime mass allocation.
+        private bool UntouchedFlightPart
+        {
+            get { return HighLogic.LoadedSceneIsFlight && !HasRequestedStretch &&
+                !HasFaceMorph && !HasProceduralGeometry; }
+        }
+
+        private bool PassiveFlightServo
+        {
+            get { return UntouchedFlightPart && HasStockServo(part) && !NeedsStockServoRecovery; }
+        }
+
         internal bool NeedsStockServoRecovery
         {
             get
@@ -1233,6 +1264,7 @@ namespace PartSculptor
             // model scale. Leave its stock/TweakScale model untouched.
             if ((requested - Vector3.one).sqrMagnitude > 1e-10f)
                 model.localScale = Vector3.Scale(prefabModelScale, requested * BaseFactor);
+            ApplyStockPistonTravel(requested.y, false);
             return true;
         }
 
@@ -1439,6 +1471,7 @@ namespace PartSculptor
             prefabModelScale = prefabModel != null ? prefabModel.localScale : Vector3.one;
 
             CapturePrefabNodes(prefab);
+            if (PassiveFlightServo) return;
 
             Settings.Load();
             ScalePresetRegistry.EnsureLoaded();
@@ -1568,6 +1601,14 @@ namespace PartSculptor
             base.OnStartFinished(state);
             if (SkipKerbalOrFlagStartup()) return;
             if (model == null || prefabNodePos == null) return;
+            if (PassiveFlightServo)
+            {
+                // Keep stock servo transforms, nodes, resources and runtime fields intact.
+                InitializeStockServo();
+                geometryInitializedFrame = Time.frameCount;
+                Log.Info("PartSculptor [piston-passive] " + part.name + "; stock flight initialization retained");
+                return;
+            }
             lastBase = BaseFactor;
             // Bind AFTER all stock/third-party modules have completed OnStart.
             // The current runtime values provide the native baselines; prefab
@@ -1640,6 +1681,7 @@ namespace PartSculptor
                 }
             }
             Apply(false, false, false, NodeApplyReason.Load);
+            ApplyStockPistonTravel(Target.y, true);
             if (HighLogic.LoadedSceneIsFlight && (HasRequestedStretch || HasFaceMorph || HasProceduralGeometry))
             {
                 Physics.SyncTransforms();
@@ -2007,6 +2049,12 @@ namespace PartSculptor
             else if (initialized && stockServo != null && HighLogic.LoadedSceneIsFlight &&
                 NeedsStockServoRecovery && part.vessel != null && !part.vessel.packed)
                 RepairStockServoNodes();
+            if (HighLogic.LoadedSceneIsFlight && stockServo != null &&
+                (initialized || PassiveFlightServo))
+            {
+                if (initialized && !PassiveFlightServo) CorrectPistonFlightReference();
+                LogPistonFlightSample();
+            }
             // Bounded diagnostics only: stock may pose the servo after this
             // part's startup callback. Never move the child in live physics.
             if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled && part.parent != null &&
@@ -2977,6 +3025,123 @@ namespace PartSculptor
                 new MorphFace(1f, 1f, 0f, 0f));
         }
 
+        // Revert only PartSculptor-owned deformation. Other mods' native
+        // variants, TweakScale base size and fuel selections remain in place.
+        internal bool CanRevertToStock
+        {
+            get { return initialized && part != null && model != null &&
+                !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor; }
+        }
+
+        [KSPEvent(guiActiveEditor = true, guiName = "Revert to stock",
+            groupName = GROUP, groupDisplayName = GROUP_TITLE)]
+        public void RevertToStock()
+        {
+            if (!CanRevertToStock) return;
+            var targets = new List<ModulePartSculptor> { this };
+            foreach (Part counterpart in part.symmetryCounterparts)
+            {
+                ModulePartSculptor other = counterpart != null ?
+                    counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
+                if (other == null || !other.CanRevertToStock)
+                {
+                    ReportStockRevert("Cannot revert: symmetry counterpart unavailable");
+                    return;
+                }
+                if (!targets.Contains(other)) targets.Add(other);
+            }
+
+            var emptyRings = new List<ProceduralRing>();
+            var emptyVertices = new List<ProceduralVertex>();
+            // Check every target before modifying the craft. Purely scaled
+            // parts need not support face morphing (e.g. animated parts).
+            foreach (ModulePartSculptor m in targets)
+            {
+                if (!m.HasFaceMorph && !m.HasProceduralGeometry) continue;
+                if (!m.EnsureFaceMorph())
+                {
+                    ReportStockRevert("Cannot revert " + m.part.name + ": " + m.FaceMorphFailure);
+                    return;
+                }
+                string error;
+                if (!m.faceMorph.CanSetProceduralGeometry(emptyRings, emptyVertices, out error))
+                {
+                    ReportStockRevert("Cannot revert " + m.part.name + ": " + error);
+                    return;
+                }
+            }
+
+            if (!EditorUndoSupport.RecordBeforeChange())
+            {
+                ReportStockRevert("Cannot revert: editor undo backup unavailable");
+                return;
+            }
+            var identity = new MorphFace(1f, 1f, 0f, 0f);
+            foreach (ModulePartSculptor m in targets)
+            {
+                if (m.HasFaceMorph || m.HasProceduralGeometry)
+                {
+                    // Preserve attachment contacts before restoring native topology.
+                    var contacts = m.faceMorph.CaptureSurfaceAttachments();
+                    string error;
+                    if (!m.faceMorph.SetProceduralGeometry(emptyRings, emptyVertices, out error))
+                    {
+                        ReportStockRevert("Revert interrupted on " + m.part.name + ": " + error + "; use Undo");
+                        FireEditorShipModified();
+                        return;
+                    }
+                    m.proceduralRings.Clear();
+                    m.proceduralVertices.Clear();
+                    m.morphBottomX = m.morphBottomZ = m.morphTopX = m.morphTopZ = 1f;
+                    m.morphBottomTiltX = m.morphBottomTiltZ = m.morphTopTiltX = m.morphTopTiltZ = 0f;
+                    m.morphBottomOffsetX = m.morphBottomOffsetZ = m.morphTopOffsetX = m.morphTopOffsetZ = 0f;
+                    m.faceMorph.Apply(identity, identity, true, surfaceMotions: contacts);
+                    if (!string.IsNullOrEmpty(m.faceMorph.Error))
+                    {
+                        ReportStockRevert("Revert interrupted on " + m.part.name + ": " + m.faceMorph.Error + "; use Undo");
+                        FireEditorShipModified();
+                        return;
+                    }
+                    m.proceduralVertexVolumeFactor = 1d;
+                    m.nodeHistory.RecordFinal(m.part);
+                }
+                // Restore the native 1x state directly, not a new resize
+                // subject to edit locks, career limits or attachment copying.
+                // Apply still re-seats attached parts and refreshes resources,
+                // mass, cost, effects, colliders and node sizes.
+                m.scaleX = m.scaleY = m.scaleZ = 1f;
+                m.lastX = m.lastY = m.lastZ = 1f;
+                m.changeAlreadyValidated = true;
+                m.limitWarning = "";
+                m.presetRestorePending = false;
+                m.loadedPresetDisplay = null;
+                m.Apply(true, true, false);
+                m.scalePreset = m.lastAppliedPreset = "1x uniform";
+                m.lastAppliedRelative = false;
+                m.RefreshPresetOptions();
+                m.RefreshDisplays();
+                m.numericTiltPending = false;
+                m.numericTiltStatus = "Select a face, enter X/Z angles, then Apply";
+                m.LoadNumericTiltFromFace(true);
+                m.UpdateCalculatedValues();
+                if (controlsWindowOwner == m)
+                {
+                    for (int axis = 0; axis < 3; ++axis) controlsScaleDirty[axis] = false;
+                    controlsPresetDirty = false;
+                    m.RefreshControlsWindowEdits(true);
+                }
+            }
+            FireEditorShipModified();
+            ReportStockRevert("Part reverted to stock");
+        }
+
+        private void ReportStockRevert(string message)
+        {
+            if (controlsWindowOwner == this) controlsStatus = message;
+            PartSculptorScreenMessages.Post(part, message, Settings.screenMessageTime,
+                ScreenMessageStyle.UPPER_CENTER, "RevertToStock");
+        }
+
         // A single editor gizmo is active at a time. PAW and gizmo both call
         // CommitChange, preserving the same safety, symmetry and child scaling.
         internal bool CanUseScaleGizmo
@@ -3084,12 +3249,14 @@ namespace PartSculptor
             if (!HighLogic.LoadedSceneIsEditor)
             {
                 scaledValuesWindow.Close();
+                MorphedPartExportWindow.CloseFor(this);
                 CloseControlsWindowFor(this);
                 return;
             }
             if (initialized && part != null)
                 scaledValuesWindow.Draw(this);
             ScalePresetEditor.DrawFor(this);
+            MorphedPartExportWindow.DrawFor(this);
             ScalePresetsWindow.DrawFor(this);
         }
 
@@ -4085,7 +4252,7 @@ namespace PartSculptor
 
         public float GetModuleMass(float defaultMass, ModifierStagingSituation sit)
         {
-            if (IgnoreKerbalOrFlag) return 0f;
+            if (IgnoreKerbalOrFlag || UntouchedFlightPart) return 0f;
             // KSP adds each IPartMassModifier delta to the base mass supplied
             // to THAT query (including VesselDeltaV staging snapshots). Reach
             // the prefab-anchored target without sampling the live part.mass.
@@ -4115,7 +4282,7 @@ namespace PartSculptor
 
         public float GetModuleCost(float defaultCost, ModifierStagingSituation sit)
         {
-            if (IgnoreKerbalOrFlag) return 0f;
+            if (IgnoreKerbalOrFlag || UntouchedFlightPart) return 0f;
             // Anchor dry cost to the prefab, not to a possibly already-scaled
             // value returned by KSP or a dynamic part-cost modifier. Leave
             // other modules' cost deltas additive, just as for dry mass.
@@ -5055,6 +5222,232 @@ namespace PartSculptor
                 totalScale.x, totalScale.y, totalScale.z);
         }
 
+        // Stock pistons extend along their part-local longitudinal (Y) axis.
+        // Only PartSculptor's contribution is applied, not an ancestor's scale
+        // or an external TweakScale factor. Rotational servos are untouched.
+        private void ApplyStockPistonTravel(float axialScale, bool refreshStock)
+        {
+            // Restore the editor's distance convention in flight as well.
+            // The native-unit experiment in 0.0.6.50 did not fix the symptom.
+            float travelScale = axialScale;
+            if (part == null || !ScaleMath.PositiveFinite(axialScale)) return;
+            PartModule piston = null;
+            foreach (PartModule module in part.Modules)
+                if (module != null && module.GetType().FullName ==
+                    "Expansions.Serenity.ModuleRoboticServoPiston") { piston = module; break; }
+            if (piston == null) return;
+            if (Mathf.Approximately(axialScale, 1f) &&
+                Mathf.Approximately(pistonTravelScale, 1f) && pistonHardLimitScale < 0f) return;
+            try
+            {
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public;
+                Type type = piston.GetType();
+                FieldInfo hard = type.GetField("hardMinMaxLimits", flags);
+                FieldInfo soft = type.GetField("softMinMaxExtension", flags);
+                FieldInfo target = type.GetField("targetExtension", flags);
+                FieldInfo launch = type.GetField("launchPosition", flags);
+                if (hard == null || soft == null || target == null || launch == null) return;
+                Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+                PartModule native = null;
+                if (prefab != null && prefab != part)
+                    foreach (PartModule module in prefab.Modules)
+                        if (module != null && module.GetType() == type) { native = module; break; }
+                if (native == null) return;
+                float prior = ScaleMath.PositiveFinite(pistonTravelScale) ? pistonTravelScale : 1f;
+                float ratio = travelScale / prior;
+                Vector2 limits = (Vector2)hard.GetValue(native) * travelScale;
+                bool changed = !Mathf.Approximately(prior, travelScale);
+                bool hardChanged = !Mathf.Approximately(pistonHardLimitScale, travelScale) ||
+                    ((Vector2)hard.GetValue(piston) - limits).sqrMagnitude > 1e-10f;
+                if (!changed && !hardChanged && !refreshStock) return;
+                Vector2 userLimits = (Vector2)soft.GetValue(piston) * ratio;
+                userLimits.x = Mathf.Clamp(userLimits.x, limits.x, limits.y);
+                userLimits.y = Mathf.Clamp(userLimits.y, userLimits.x, limits.y);
+                float extension = Mathf.Clamp((float)target.GetValue(piston) * ratio, userLimits.x, userLimits.y);
+                float launchPosition = Mathf.Clamp((float)launch.GetValue(piston) * ratio, limits.x, limits.y);
+                hard.SetValue(piston, limits);
+                soft.SetValue(piston, userLimits);
+                target.SetValue(piston, extension);
+                launch.SetValue(piston, launchPosition);
+                pistonTravelScale = travelScale;
+                pistonHardLimitScale = travelScale;
+                // After stock startup, also update the stock axis/PAW limits.
+                // Do not rebuild or move live flight joints here.
+                if (refreshStock)
+                {
+                    MethodInfo setHard = type.GetMethod("SetHardLimits", new[] { typeof(string), typeof(Vector2) });
+                    MethodInfo setSoft = type.GetMethod("SetSoftLimits", new[] { typeof(string), typeof(Vector2) });
+                    if (setHard != null) setHard.Invoke(piston, new object[] { "targetExtension", limits });
+                    if (setSoft != null) setSoft.Invoke(piston, new object[] { "targetExtension", userLimits });
+                    target.SetValue(piston, extension);
+                    if (HighLogic.LoadedSceneIsEditor && changed)
+                    {
+                        MethodInfo modify = type.GetMethod("OnPreModifyServo", Type.EmptyTypes);
+                        if (modify != null) modify.Invoke(piston, null);
+                        if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
+                    }
+                }
+                ScaleDebug.Info(part, "robotics", "piston travel scene=" + (HighLogic.LoadedSceneIsFlight ? "flight" : "editor") +
+                    "; model axial scale=" + axialScale + "; prior travel units=" + prior +
+                    "; travel units=" + travelScale + "; hard limits=" + limits +
+                    "; soft limits=" + userLimits + "; target=" + extension + "; launch=" + launchPosition);
+            }
+            catch (Exception e)
+            {
+                if (!pistonTravelWarning) Log.Warning("Piston travel scaling unavailable on " + part.name + ": " + e.Message);
+                pistonTravelWarning = true;
+            }
+        }
+
+        // Correct the double-scaled midpoint only with a constrained base.
+        private void CorrectPistonFlightReference()
+        {
+            if (PassiveFlightServo || stockServo.GetType().FullName != "Expansions.Serenity.ModuleRoboticServoPiston" ||
+                part.parent == null || part.rb == null || part.vessel == null || part.vessel.packed || part.packed ||
+                !ScaleMath.PositiveFinite(Target.y) || Mathf.Approximately(Target.y, 1f)) return;
+            try
+            {
+                // Do not push on a free base: wait for the actual parent joint.
+                bool attached = false;
+                foreach (ConfigurableJoint baseJoint in part.GetComponents<ConfigurableJoint>())
+                {
+                    if (baseJoint != null && baseJoint.connectedBody != null &&
+                        baseJoint.connectedBody == part.parent.rb &&
+                        baseJoint.xMotion != ConfigurableJointMotion.Free &&
+                        baseJoint.yMotion != ConfigurableJointMotion.Free &&
+                        baseJoint.zMotion != ConfigurableJointMotion.Free)
+                    { attached = true; break; }
+                }
+                if (!attached) return;
+                Transform moving;
+                List<AttachNode> nodes;
+                if (!TryGetServoGeometry(out moving, out nodes) || moving == null || prefabServoMoving == null) return;
+                ConfigurableJoint joint = null;
+                foreach (ConfigurableJoint candidate in moving.GetComponents<ConfigurableJoint>())
+                {
+                    if (candidate == null || candidate.connectedBody == null || candidate.connectedBody != part.rb ||
+                        candidate.xMotion != ConfigurableJointMotion.Limited ||
+                        candidate.yMotion != ConfigurableJointMotion.Locked ||
+                        candidate.zMotion != ConfigurableJointMotion.Locked) continue;
+                    if (joint != null) return;
+                    joint = candidate;
+                }
+                if (joint == null || joint == pistonReferenceCorrectedJoint || joint.autoConfigureConnectedAnchor ||
+                    joint.anchor.sqrMagnitude > 1e-8f) return;
+                FieldInfo field = stockServo.GetType().GetField("hardMinMaxLimits", BindingFlags.Instance | BindingFlags.Public);
+                if (field == null) return;
+                Vector2 limits = (Vector2)field.GetValue(stockServo);
+                float half = (limits.y - limits.x) * 0.5f;
+                float midpoint = (limits.x + limits.y) * 0.5f;
+                if (!ScaleMath.PositiveFinite(half) || Mathf.Abs(limits.x) > 0.001f ||
+                    Mathf.Abs(joint.linearLimit.limit - half) > Mathf.Max(0.025f, half * 0.03f)) return;
+                Vector3 axis = part.transform.up;
+                if (Mathf.Abs(Vector3.Dot(moving.TransformDirection(joint.axis).normalized, axis)) < 0.99f) return;
+                Part prefab = part.partInfo.partPrefab;
+                Vector3 nativePivot = prefab.transform.InverseTransformPoint(prefabServoMoving.position);
+                // Only handle the observed stock zero-reference geometry.
+                if (Mathf.Abs(nativePivot.y) > 0.001f) return;
+                Rigidbody body = joint.connectedBody;
+                Vector3 anchorWorld = body.position + body.rotation * joint.connectedAnchor;
+                float center = Vector3.Dot(anchorWorld - part.transform.position, axis);
+                float expectedDoubleScaled = midpoint * Target.y;
+                float tolerance = Mathf.Max(0.002f, half * 0.01f);
+                if (Mathf.Abs(center - midpoint) <= tolerance) return;
+                if (Mathf.Abs(center - expectedDoubleScaled) > tolerance) return;
+                Vector3 before = joint.connectedAnchor;
+                joint.connectedAnchor = before + Quaternion.Inverse(body.rotation) * (axis * (midpoint - center));
+                pistonReferenceCorrectedJoint = joint;
+                Log.Info("PartSculptor [piston-reference] " + part.name + "; scale=" + Target.y +
+                    "; center=" + center + " -> " + midpoint + "; connectedAnchor=" + before + " -> " + joint.connectedAnchor);
+            }
+            catch (Exception e)
+            {
+                if (!pistonReferenceWarning) Log.Warning("PartSculptor [piston-reference] correction unavailable: " + e.Message);
+                pistonReferenceWarning = true;
+            }
+        }
+
+        // Diagnostic-only: inspect the actual moving body and its joint after
+        // stock flight startup. Never write joint targets, limits or anchors.
+        private void LogPistonFlightSample()
+        {
+            if (stockServo.GetType().FullName != "Expansions.Serenity.ModuleRoboticServoPiston" ||
+                pistonDiagnosticSamples >= 120 || Time.realtimeSinceStartup < pistonDiagnosticNext ||
+                part.vessel == null || part.vessel.packed) return;
+            pistonDiagnosticNext = Time.realtimeSinceStartup + 0.5f;
+            ++pistonDiagnosticSamples;
+            try
+            {
+                var message = new System.Text.StringBuilder();
+                message.Append(" scale=").Append(Target).Append(" units=").Append(pistonTravelScale);
+                message.Append(" passive=").Append(PassiveFlightServo)
+                    .Append(" partMass=").Append(ScaleDebug.Format(part.mass))
+                    .Append(" prefabMass=").Append(ScaleDebug.Format(NativeDryMass(part.mass)));
+                Rigidbody baseBody = part.GetComponent<Rigidbody>();
+                if (baseBody != null) message.Append(" baseBodyMass=").Append(ScaleDebug.Format(baseBody.mass));
+                foreach (string name in new[] { "hardMinMaxLimits", "softMinMaxExtension", "targetExtension", "launchPosition", "currentExtension" })
+                {
+                    FieldInfo field = stockServo.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (field != null) message.Append(" ").Append(name).Append("=").Append(ScaleDebug.Format(field.GetValue(stockServo)));
+                }
+                Transform moving;
+                List<AttachNode> movingNodes;
+                TryGetServoGeometry(out moving, out movingNodes);
+                if (model != null) message.Append(" modelScale=").Append(model.lossyScale);
+                if (moving != null)
+                {
+                    Rigidbody movingBody = moving.GetComponent<Rigidbody>();
+                    if (movingBody != null) message.Append(" movingBodyMass=").Append(ScaleDebug.Format(movingBody.mass));
+                    message.Append(" moving=").Append(moving.name)
+                        .Append(" partLocal=").Append(part.transform.InverseTransformPoint(moving.position).ToString("F4"))
+                        .Append(" worldScale=").Append(moving.lossyScale);
+                }
+                // Observe the fixed base independently of the moving tip.
+                // Never adjust anchors or rigidbody positions in this diagnostic.
+                Part parent = part.parent;
+                AttachNode ownNode, parentNode;
+                if (parent != null && AttachmentLoadFix.TryConnection(part, parent, out ownNode, out parentNode))
+                {
+                    Vector3 gap = part.transform.TransformPoint(ownNode.position) -
+                        parent.transform.TransformPoint(parentNode.position);
+                    message.Append(" baseNode=").Append(ownNode.id)
+                        .Append(" baseNodeLocal=").Append(ownNode.position.ToString("F4"))
+                        .Append(" parentNode=").Append(parentNode.id)
+                        .Append(" baseGapParentLocal=").Append(parent.transform.InverseTransformDirection(gap).ToString("F4"))
+                        .Append(" basePoseParentLocal=").Append(parent.transform.InverseTransformPoint(part.transform.position).ToString("F4"));
+                }
+                var joints = new HashSet<ConfigurableJoint>();
+                foreach (ConfigurableJoint joint in part.GetComponentsInChildren<ConfigurableJoint>(true)) joints.Add(joint);
+                if (moving != null)
+                    foreach (ConfigurableJoint joint in moving.GetComponentsInChildren<ConfigurableJoint>(true)) joints.Add(joint);
+                message.Append(" jointCount=").Append(joints.Count);
+                foreach (ConfigurableJoint joint in joints)
+                {
+                    if (joint == null) continue;
+                    message.Append(" [joint ").Append(joint.name).Append("#").Append(joint.GetInstanceID())
+                        .Append(" connected=").Append(joint.connectedBody != null ? joint.connectedBody.name : "none")
+                        .Append(" axis=").Append(joint.axis).Append(" secondary=").Append(joint.secondaryAxis)
+                        .Append(" motion=").Append(joint.xMotion).Append("/").Append(joint.yMotion).Append("/").Append(joint.zMotion)
+                        .Append(" limit=").Append(joint.linearLimit.limit.ToString("R", CultureInfo.InvariantCulture))
+                        .Append(" target=").Append(joint.targetPosition.ToString("F4"))
+                        .Append(" anchor=").Append(joint.anchor.ToString("F4"))
+                        .Append(" connectedAnchor=").Append(joint.connectedAnchor.ToString("F4")).Append("]");
+                }
+                string sample = message.ToString();
+                if (sample != pistonDiagnosticLast || pistonDiagnosticSamples == 1 || pistonDiagnosticSamples % 20 == 0)
+                {
+                    Log.Info("PartSculptor [piston-flight] " + part.name + "#" + part.GetInstanceID() +
+                        " sample=" + pistonDiagnosticSamples + sample);
+                    pistonDiagnosticLast = sample;
+                }
+            }
+            catch (Exception e)
+            {
+                Log.Warning("PartSculptor [piston-flight] diagnostic failed: " + e.Message);
+                pistonDiagnosticSamples = 120;
+            }
+        }
+
         // Stock BaseServo maintains a list of nodes on its moving object.
         // Match its actual model transform to the prefab, not a guessed node
         // ID or a previously written (possibly already scaled) coordinate.
@@ -5798,6 +6191,8 @@ namespace PartSculptor
                     "moved by parent " + part.name);
             }
 
+            if (HighLogic.LoadedSceneIsEditor && !Mathf.Approximately(pistonTravelScale, newScale.y))
+                ApplyStockPistonTravel(newScale.y, true);
             if (fireModified || crewCapacityChanged) FireEditorShipModified();
         }
     }

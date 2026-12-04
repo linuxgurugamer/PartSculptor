@@ -32,7 +32,7 @@ class DebugLogger4142(unittest.TestCase):
         self.assertIn('n.TryGetValue("debugLogChanges", ref DebugLogChanges);', settings)
 
     def test_version(self):
-        self.assertIn('AssemblyVersion("0.0.5.46")', (SOURCE/'AssemblyVersion.cs').read_text())
+        self.assertIn('AssemblyVersion("0.0.6.42")', (SOURCE/'AssemblyVersion.cs').read_text())
 
 if __name__ == '__main__':
     unittest.main()

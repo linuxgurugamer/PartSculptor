@@ -16,6 +16,11 @@ set VERSIONFILE=%GAMEDIR%.version
 set DP0=r:\dp0\kspdev
 
 copy /Y "%1%2" "%GAMEDATA%\%GAMEDIR%\Plugins"
+if not exist "%1EngineRatioScanner.dll" (
+    echo Missing EngineRatioScanner.dll
+    exit /b 1
+)
+copy /Y "%1EngineRatioScanner.dll" "%GAMEDATA%\%GAMEDIR%\Plugins"
 copy /Y "%1%3".pdb "%GAMEDATA%\%GAMEDIR%\Plugins"
 
 copy /Y %VERSIONFILE% %GAMEDATA%\%GAMEDIR%

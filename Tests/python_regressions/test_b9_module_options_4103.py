@@ -48,8 +48,8 @@ class B9ModuleOptions4103(unittest.TestCase):
         for token in (b'affectFARVoxels', b'advancedTweakablesOnly'):
             self.assertIn(token, readme)
         for name in ('PartSculptor.version', 'GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 23)
-        self.assertIn('AssemblyVersion("0.0.5.23")',
+            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 42)
+        self.assertIn('AssemblyVersion("0.0.6.42")',
                       (ROOT / 'PartSculptor/AssemblyVersion.cs').read_text())
 
 

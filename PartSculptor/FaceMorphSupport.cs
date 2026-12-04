@@ -35,6 +35,7 @@ namespace PartSculptor
             // A primitive collider is kept intact and restored when the morph
             // is reset or this part is destroyed. Only the proxy deforms.
             internal Collider primitive;
+            internal bool primitiveProxyActive;
             internal bool originalEnabled;
             // A model-body MeshCollider can be a trigger in the editor.
             // Track its geometry without changing the stock trigger state.
@@ -243,6 +244,11 @@ namespace PartSculptor
         // so Transform.Find(path) alone is not sufficient.
         private Transform PrefabTransform(Transform live)
         {
+            return PrefabTransform(part, live);
+        }
+
+        internal static Transform PrefabTransform(Part part, Transform live)
+        {
             Part prefab = part != null && part.partInfo != null ?
                 part.partInfo.partPrefab : null;
             if (prefab == null || live == null) return null;
@@ -299,16 +305,63 @@ namespace PartSculptor
 
         // Exclude interaction volumes and the editor surface-attachment helper
         // from localized physical edits, even when stock temporarily enables them.
-        private static bool IsAuxiliaryCollision(Transform t)
+        internal static bool IsAuxiliaryCollision(Transform t)
         {
             for (; t != null && t.GetComponent<Part>() == null; t = t.parent)
             {
                 string name = t.name.ToLowerInvariant();
                 if (name.Contains("airlock") || name.Contains("ladder") ||
                     name.Contains("hatch") || name.Contains("trigger") ||
-                    name.Contains("surface attach collider")) return true;
+                    name.Contains("surface attach collider") ||
+                    string.Equals(t.tag, "Airlock", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(t.tag, "Ladder", StringComparison.OrdinalIgnoreCase)) return true;
             }
             return false;
+        }
+
+        // Export the physical body, not the temporary editor trigger state.
+        internal static bool IsConventionalExportBody(MeshCollider c)
+        {
+            if (c == null || c.sharedMesh == null || !c.convex || IsAuxiliaryCollision(c.transform)) return false;
+            string n = c.transform.name;
+            return string.Equals(n, "COL", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(n, "Collider", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(n, "Collision", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(n, "MeshCollider", StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal bool IsExportBodyCollider(MeshCollider c)
+        {
+            if (c == null || IsAuxiliaryCollision(c.transform)) return false;
+            if (IsBodyMeshCollider(c) || IsGeneratedVertexCollider(c)) return true;
+            foreach (MeshRecord r in meshes)
+                if ((r.collider == c || r.ringColliders.Contains(c)) &&
+                    (r.bodyMeshCollider || r.primitive != null && !r.primitive.isTrigger)) return true;
+            return false;
+        }
+
+        // A disabled native primitive is deliberately replaced by its deformed
+        // mesh proxy. Do not revive it just because the prefab is solid.
+        internal bool IsReplacedExportCollider(Collider c)
+        {
+            foreach (MeshRecord r in meshes)
+                if (r.primitive == c && r.collider != null &&
+                    r.primitiveProxyActive) return true;
+            return false;
+        }
+
+        internal Collider ExportProxyNative(MeshCollider c)
+        {
+            foreach (MeshRecord r in meshes)
+                if (r.collider == c && r.primitiveProxyActive) return r.primitive;
+            return null;
+        }
+
+        internal MeshCollider ExportRingParent(MeshCollider c)
+        {
+            foreach (MeshRecord r in meshes)
+                if (r.ringColliders.Contains(c)) return r.collider;
+            return null;
         }
 
         private bool IsBodyMeshCollider(MeshCollider live)
@@ -1972,6 +2025,7 @@ namespace PartSculptor
             {
                 r.collider.enabled = false;
                 r.primitive.enabled = identity && r.originalEnabled;
+                r.primitiveProxyActive = !identity && r.originalEnabled;
             }
             r.collider.sharedMesh = null;
             r.collider.sharedMesh = r.vertexCollider != null ? r.vertexCollider : r.instance;
@@ -2451,6 +2505,9 @@ namespace PartSculptor
             hull = candidate;
             return true;
         }
+
+        internal static bool TryExact(IList<Vector3> points, out ProceduralConvexHull hull)
+        { return BuildConditioned(points, true, out hull); }
 
         internal static bool TryPair(IList<Vector3> before, IList<Vector3> after,
             out ProceduralConvexHull original, out ProceduralConvexHull edited, bool condition = false)

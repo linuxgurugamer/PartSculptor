@@ -31,8 +31,8 @@ class MorphCompatibility466(unittest.TestCase):
         self.assertIn('Robotic / transform-switching geometry unsupported', MAIN)
 
     def test_versions(self):
-        self.assertIn('"BUILD": 23', (ROOT/'PartSculptor.version').read_text())
-        self.assertIn('"BUILD": 23', (ROOT/'GameData/PartSculptor/PartSculptor.version').read_text())
-        self.assertIn('0.0.5.23', (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
+        self.assertIn('"BUILD": 42', (ROOT/'PartSculptor.version').read_text())
+        self.assertIn('"BUILD": 42', (ROOT/'GameData/PartSculptor/PartSculptor.version').read_text())
+        self.assertIn('0.0.6.42', (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
 
 if __name__ == '__main__': unittest.main()

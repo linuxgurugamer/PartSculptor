@@ -392,6 +392,17 @@ namespace PartSculptor
             settingsWindow.Close();
         }
 
+        internal static void CloseForGenerator()
+        {
+            if (!HighLogic.LoadedSceneIsEditor) return;
+            EditorVesselInspector inspector = UnityEngine.Object.FindObjectOfType<EditorVesselInspector>();
+            if (inspector != null)
+            {
+                VesselInspectorHost host = inspector;
+                if (host.visible) host.CloseFromWindow();
+            }
+        }
+
         void CloseFromWindow()
         {
             Hide();
@@ -659,6 +670,25 @@ namespace PartSculptor
             bool detectHover = Event.current.type == EventType.Repaint;
             Part partUnderMouse = null;
             GUILayout.Space(TitleGap);
+
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                if (GUILayout.Button("Generate procedural part...", GUILayout.Width(250f)))
+                    ProceduralPartWindow.Open();
+
+                GUILayout.Space(3f);
+                Rect separator = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true));
+                if (Event.current.type == EventType.Repaint)
+                {
+                    Color previousColor = GUI.color;
+                    Color lineColor = GUI.skin.label.normal.textColor;
+                    lineColor.a *= 0.6f;
+                    GUI.color = lineColor;
+                    GUI.DrawTexture(separator, Texture2D.whiteTexture);
+                    GUI.color = previousColor;
+                }
+                GUILayout.Space(3f);
+            }
 
             using (new GUILayout.HorizontalScope())
             {

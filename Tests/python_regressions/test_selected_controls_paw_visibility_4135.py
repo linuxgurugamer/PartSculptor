@@ -38,7 +38,7 @@ class SelectedControlsWindow135(unittest.TestCase):
         sett=code('PartSculptor/Settings.cs')
         cfg=code('GameData/PartSculptor/PluginData/Settings.cfg')
         w=code('PartSculptor/PartSculptorControlsWindow.cs')
-        self.assertIn('hidePartSculptorPAWControls = false',cfg)
+        self.assertIn('hidePartSculptorPAWControls = true',cfg)
         self.assertIn('n.TryGetValue("hidePartSculptorPAWControls"',sett)
         self.assertIn('Settings.HidePartSculptorPAWControls = hidePartSculptorPAWControls.Value',sc)
         self.assertIn('node.AddValue("hidePartSculptorPAWControls", hidePawControls)',sc)
@@ -48,8 +48,8 @@ class SelectedControlsWindow135(unittest.TestCase):
 
     def test_versions_and_docs(self):
         for name in ('PartSculptor.version','GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(23,json.loads(code(name))['VERSION']['BUILD'])
-        self.assertIn('AssemblyVersion("0.0.5.23")',code('PartSculptor/AssemblyVersion.cs'))
+            self.assertEqual(41,json.loads(code(name))['VERSION']['BUILD'])
+        self.assertIn('AssemblyVersion("0.0.6.42")',code('PartSculptor/AssemblyVersion.cs'))
         self.assertEqual(code('README.md'),code('GameData/PartSculptor/README.md'))
         self.assertIn('0.0.4.137',code('Changelog.md'))
 

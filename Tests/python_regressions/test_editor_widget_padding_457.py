@@ -34,8 +34,8 @@ class EditorWidgetPadding457(unittest.TestCase):
                      ROOT / 'GameData/PartSculptor/PartSculptor.version']:
             self.assertGreaterEqual(json.loads(path.read_text())['VERSION']['BUILD'], 1)
         assembly = (ROOT / 'PartSculptor/AssemblyVersion.cs').read_text()
-        self.assertRegex(assembly, r'AssemblyVersion\("0\.0\.5\.\d+"\)')
-        self.assertRegex(assembly, r'AssemblyFileVersion\("0\.0\.5\.\d+"\)')
+        self.assertRegex(assembly, r'AssemblyVersion\("0\.0\.6\.\d+"\)')
+        self.assertRegex(assembly, r'AssemblyFileVersion\("0\.0\.6\.\d+"\)')
 
 
 if __name__ == '__main__':

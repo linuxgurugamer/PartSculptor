@@ -17,6 +17,27 @@ namespace PartSculptor
             return Math.Abs(a - b) <= Math.Max(1e-7, Math.Max(Math.Abs(a), Math.Abs(b)) * 1e-7);
         }
 
+        internal static double GeneratedBudget(double cubicMetres, double utilizationPercent)
+        {
+            if (!FinitePositive(cubicMetres) || !FinitePositive(utilizationPercent) || utilizationPercent > 100)
+                return double.NaN;
+            return cubicMetres * 1000 * utilizationPercent / 100;
+        }
+
+        internal static double GeneratedCapacity(double litres, double sharePercent, double litresPerUnit)
+        {
+            if (!FinitePositive(litres) || !FinitePositive(litresPerUnit) || !FinitePositive(sharePercent) || sharePercent > 100)
+                return double.NaN;
+            // Leave a small guard against float rounding in external switchers.
+            return litres * sharePercent / 100 / litresPerUnit * 0.99999;
+        }
+
+        internal static bool GeneratedSetupFits(double budget, double totalShare, double usedLitres)
+        {
+            return FinitePositive(budget) && FinitePositive(totalShare) && totalShare <= 100 &&
+                FinitePositive(usedLitres) && usedLitres <= budget;
+        }
+
         internal static double AbsoluteCapacity(double native, double tweak, double stretch)
         {
             return native * tweak * stretch;

@@ -1,5 +1,14 @@
 Changelog
 
+0.0.6.x (unreleased)
+	Added export of morphed part to a new part file.
+	Added welding of multiple parts
+	Added procedural generation of parts
+	Added support for fuel switchers to procedurally generated parts
+	Added support for the VABOrganizer mod
+	Updated README.md
+	Added ADVANCED_FEATURES.md
+
 0.0.5.43
 	Use the PG label font for Stretch and Face Morph help, color local axis letters, and share the solid help background and opacity setting across all three gizmos
 	Honor the PAW Lock X/Z in ordinary axis scaling and Stretch controls; preserve the X/Z ratio and independent Y through career and volume limits

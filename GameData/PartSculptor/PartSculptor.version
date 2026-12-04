@@ -10,8 +10,8 @@
     "VERSION": {
         "MAJOR": 0,
         "MINOR": 0,
-        "PATCH": 5,
-        "BUILD": 23
+        "PATCH": 6,
+        "BUILD": 59
     },
     "KSP_VERSION": {
         "MAJOR": 1,

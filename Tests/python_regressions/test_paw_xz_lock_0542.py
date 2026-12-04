@@ -26,7 +26,8 @@ class PawXZLock0542(unittest.TestCase):
     def test_gizmo_and_controls_share_saved_lock(self):
         self.assertIn('else if (!lockAxes && lockMorphXZ && axis != 1)', MOD)
         self.assertIn('(temporaryLockXZ || (!lockAxes && lockMorphXZ))', MOD)
-        self.assertIn('SetGizmoAxis(axis, requested);', CONTROLS)
+        self.assertIn('SetGizmoAxis(xz, requested[xz]);', CONTROLS)
+        self.assertIn('SetGizmoAxis(first, requested[first]);', CONTROLS)
         self.assertIn('SetGizmoScale(Vector3 target, bool linkedXZ = false)', MOD)
         self.assertIn('SetGizmoScale(dragStartScale);', (ROOT/'PartSculptor/ScaleGizmo.cs').read_text())
 

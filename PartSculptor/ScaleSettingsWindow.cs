@@ -26,6 +26,14 @@ namespace PartSculptor
         static float morphSnapIncrement = 0.05f;
         static float morphTipOpacity = 1f;
         static bool useAlternateSkin;
+        static string exportPartNamePrefix = "", weldPartNamePrefix = "";
+        internal static string ExportPartNamePrefix { get { return exportPartNamePrefix; } }
+        internal static string WeldPartNamePrefix { get { return weldPartNamePrefix; } }
+        internal static bool ValidPartNamePrefix(string value)
+        {
+            return value != null && value.Length <= 60 &&
+                System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[A-Za-z0-9_-]*\z");
+        }
         // Opacity applies only to gizmo help backgrounds; text stays fully readable.
         internal static float MorphTipOpacity { get { return morphTipOpacity; } }
         internal static bool UseAlternateSkin { get { return useAlternateSkin; } }
@@ -76,6 +84,10 @@ namespace PartSculptor
                                     root.GetNode("PARTSCULPTOR_USER_SETTINGS");
                             if (n != null)
                             {
+                                string exportPrefix = n.GetValue("exportPartNamePrefix") ?? "";
+                                string weldPrefix = n.GetValue("weldPartNamePrefix") ?? "";
+                                if (ValidPartNamePrefix(exportPrefix)) exportPartNamePrefix = exportPrefix;
+                                if (ValidPartNamePrefix(weldPrefix)) weldPartNamePrefix = weldPrefix;
                                 bool parsed;
                                 if (bool.TryParse(n.GetValue("matchNodeSizesDefault"), out parsed))
                                     matchNodeSizesDefault = parsed;
@@ -144,6 +156,7 @@ namespace PartSculptor
             internal bool? LockProportionsDefault, LockMorphXZDefault;
             internal float MorphSnapIncrement, MorphTipOpacity;
             internal bool UseAlternateSkin;
+            internal string ExportPartNamePrefix, WeldPartNamePrefix;
             internal bool FileExisted;
             internal byte[] FileContents;
         }
@@ -170,6 +183,8 @@ namespace PartSculptor
                     MorphSnapIncrement = morphSnapIncrement,
                     MorphTipOpacity = morphTipOpacity,
                     UseAlternateSkin = useAlternateSkin,
+                    ExportPartNamePrefix = exportPartNamePrefix,
+                    WeldPartNamePrefix = weldPartNamePrefix,
                     FileExisted = File.Exists(path)
                 };
                 if (captured.FileExisted)
@@ -228,6 +243,8 @@ namespace PartSculptor
                 morphSnapIncrement = snapshot.MorphSnapIncrement;
                 morphTipOpacity = snapshot.MorphTipOpacity;
                 useAlternateSkin = snapshot.UseAlternateSkin;
+                exportPartNamePrefix = snapshot.ExportPartNamePrefix;
+                weldPartNamePrefix = snapshot.WeldPartNamePrefix;
                 return true;
             }
             catch (Exception e)
@@ -305,6 +322,21 @@ namespace PartSculptor
             bool alternateSkinValue, bool faceMatchValue, bool copyStepsValue,
             bool hidePawControls, bool generateCollisionFallback, out string error)
         {
+            return SaveDefaults(matchValue, childrenValue, lockValue, morphLockValue,
+                snapValue, opacityValue, alternateSkinValue, faceMatchValue, copyStepsValue,
+                hidePawControls, generateCollisionFallback, exportPartNamePrefix, weldPartNamePrefix, out error);
+        }
+
+        internal static bool SaveDefaults(bool matchValue, bool childrenValue,
+            bool lockValue, bool morphLockValue, float snapValue, float opacityValue,
+            bool alternateSkinValue, bool faceMatchValue, bool copyStepsValue,
+            bool hidePawControls, bool generateCollisionFallback, string exportPrefix, string weldPrefix, out string error)
+        {
+            if (!ValidPartNamePrefix(exportPrefix) || !ValidPartNamePrefix(weldPrefix))
+            {
+                error = "Prefixes: up to 60 letters, numbers, underscores or dashes.";
+                return false;
+            }
             // Preserve the shipped cfg default unless the user changes the option.
             bool? fallbackPreference = generateVertexCollisionFallback;
             if (generateCollisionFallback != Settings.GenerateVertexCollisionFallback)
@@ -339,6 +371,8 @@ namespace PartSculptor
                 node.AddValue("morphSnapIncrement", snapValue.ToString("0.00", CultureInfo.InvariantCulture));
                 node.AddValue("morphTipOpacity", opacityValue.ToString("0.00", CultureInfo.InvariantCulture));
                 node.AddValue("useAlternateSkin", alternateSkinValue);
+                node.AddValue("exportPartNamePrefix", exportPrefix);
+                node.AddValue("weldPartNamePrefix", weldPrefix);
                 temporary = path + ".tmp";
                 root.Save(temporary);
                 if (File.Exists(path)) File.Replace(temporary, path, null);
@@ -357,6 +391,8 @@ namespace PartSculptor
                 morphSnapIncrement = snapValue;
                 morphTipOpacity = opacityValue;
                 useAlternateSkin = alternateSkinValue;
+                exportPartNamePrefix = exportPrefix;
+                weldPartNamePrefix = weldPrefix;
                 Settings.MatchNodeSizesDefault = matchValue;
                 Settings.MatchAttachedFacesDefault = faceMatchValue;
                 Settings.CopyAttachedMorphStepsDefault = copyStepsValue;
@@ -497,6 +533,7 @@ namespace PartSculptor
         int snapSelection;
         float tipOpacity;
         bool alternateSkin;
+        string exportPrefix = "", weldPrefix = "";
         bool savePending;
         bool applyPending;
         bool cancelPending;
@@ -512,6 +549,7 @@ namespace PartSculptor
             internal int SnapSelection;
             internal float TipOpacity;
             internal bool AlternateSkin;
+            internal string ExportPrefix, WeldPrefix;
             // Session-level PAW toggles can differ from the default settings.
             internal bool ActiveMatchNodes, ActiveMatchFaces, ActiveCopySteps, ActiveStretchChildren;
         }
@@ -532,6 +570,8 @@ namespace PartSculptor
             opened.SnapSelection = snapSelection;
             opened.TipOpacity = tipOpacity;
             opened.AlternateSkin = alternateSkin;
+            opened.ExportPrefix = exportPrefix;
+            opened.WeldPrefix = weldPrefix;
             opened.ActiveMatchNodes = ModulePartSculptor.MatchNodeSizesGlobal;
             opened.ActiveMatchFaces = ModulePartSculptor.MatchAttachedFacesGlobal;
             opened.ActiveCopySteps = ModulePartSculptor.CopyAttachedMorphStepsGlobal;
@@ -551,6 +591,8 @@ namespace PartSculptor
             snapSelection = opened.SnapSelection;
             tipOpacity = opened.TipOpacity;
             alternateSkin = opened.AlternateSkin;
+            exportPrefix = opened.ExportPrefix;
+            weldPrefix = opened.WeldPrefix;
 
             // Restore the original editor defaults and live PAW toggles,
             // including changes that Apply made while this dialog was open.
@@ -587,6 +629,8 @@ namespace PartSculptor
             morphLockDefault = Settings.LockMorphXZDefault;
             tipOpacity = ScaleUserSettings.MorphTipOpacity;
             alternateSkin = ScaleUserSettings.UseAlternateSkin;
+            exportPrefix = ScaleUserSettings.ExportPartNamePrefix;
+            weldPrefix = ScaleUserSettings.WeldPartNamePrefix;
             snapSelection = 1;
             for (int i = 0; i < ScaleUserSettings.MorphSnapChoices.Length; ++i)
                 if (Math.Abs(ScaleUserSettings.MorphSnapIncrement -
@@ -645,7 +689,7 @@ namespace PartSculptor
             if (ScaleUserSettings.SaveDefaults(matchNodeDefault, childrenDefault, lockDefault,
                 morphLockDefault, ScaleUserSettings.MorphSnapChoices[snapSelection],
                 tipOpacity, alternateSkin, matchFacesDefault, copyStepsDefault,
-                hidePawControls, generateCollisionFallback, out error))
+                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, out error))
             {
                 appliedSinceOpening = true;
                 if (closeAfterSaving) Close();
@@ -735,6 +779,13 @@ namespace PartSculptor
                     "Applies to subsequent geometry operations without restarting. " +
                     "Generated colliders can fill holes or overlap existing geometry."));
             GUILayout.Label("Keep this enabled for craft that rely on generated colliders.");
+            GUILayout.Space(8f);
+            GUILayout.Label("Part name prefixes");
+            GUILayout.Label("Exported part prefix (optional)");
+            exportPrefix = GUILayout.TextField(exportPrefix, 60);
+            GUILayout.Label("Welded part prefix (optional)");
+            weldPrefix = GUILayout.TextField(weldPrefix, 60);
+            GUILayout.Label("Letters, numbers, underscores and dashes only. Leave blank for existing naming behavior.");
             GUILayout.Label("Match node sizes, Match attached faces, Copy morph steps, and Stretch children update now; " +
                 "Lock proportions and Lock X/Z apply to new parts only.");
             GUILayout.EndScrollView();

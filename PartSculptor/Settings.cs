@@ -30,7 +30,7 @@ namespace PartSculptor
         public static bool MatchAttachedFacesDefault = false;
         public static bool CopyAttachedMorphStepsDefault = false;
         // Keep the PAW opener but put all other PartSculptor controls in its window.
-        public static bool HidePartSculptorPAWControls = false;
+        public static bool HidePartSculptorPAWControls = true;
 
         // These limits apply to the non-uniform mass factor and the final
         // geometric volume (including an optional TweakScale multiplier).

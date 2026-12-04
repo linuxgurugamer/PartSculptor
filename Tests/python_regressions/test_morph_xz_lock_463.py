@@ -64,7 +64,7 @@ class MorphXZLock463(unittest.TestCase):
             self.assertIsNotNone(match)
             self.assertGreaterEqual(int(match.group(1)), 1)
         assembly = (ROOT/'PartSculptor/AssemblyVersion.cs').read_text()
-        match = re.search(r'AssemblyVersion\("0\.0\.5\.(\d+)"\)', assembly)
+        match = re.search(r'AssemblyVersion\("0\.0\.6\.(\d+)"\)', assembly)
         self.assertIsNotNone(match)
         self.assertGreaterEqual(int(match.group(1)), 1)
 

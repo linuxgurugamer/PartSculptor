@@ -13,10 +13,11 @@ namespace PartSculptor
         private static ModulePartSculptor controlsWindowOwner;
         private static Part controlsWindowSelectedPart;
         private static bool controlsWindowVisible;
-        private static Rect controlsWindowRect = new Rect(180f, 105f, 560f, 655f);
+        private static Rect controlsWindowRect = new Rect(180f, 105f, 680f, 655f);
         private static Vector2 controlsWindowScroll;
         private static readonly string[] controlsScaleText = new string[3];
         private static readonly bool[] controlsScaleDirty = new bool[3];
+        private static int controlsScaleDriver = -1;
         private static string controlsTiltXText;
         private static string controlsTiltZText;
         private static bool controlsTiltDirty;
@@ -39,7 +40,7 @@ namespace PartSculptor
             }
             controlsWindowVisible = true;
             SelectControlsWindowPart(part);
-            controlsWindowRect.width = Mathf.Min(560f, Mathf.Max(280f, Screen.width - 16f));
+            controlsWindowRect.width = Mathf.Min(680f, Mathf.Max(280f, Screen.width - 16f));
             controlsWindowRect.height = Mathf.Min(655f, Mathf.Max(260f, Screen.height - 24f));
             InspectorWindowPosition.KeepPartiallyVisible(ref controlsWindowRect);
             EditorPartSculptorControlsSelection.RememberPAWSelection();
@@ -123,8 +124,13 @@ namespace PartSculptor
             if (controlsWindowOwner != this) return;
             float[] axes = { scaleX, scaleY, scaleZ };
             for (int i = 0; i < 3; ++i)
-                if (force || !controlsScaleDirty[i])
+                if (force || (!controlsScaleDirty[i] && !(lockAxes && controlsScaleDriver >= 0 && controlsScaleDirty[controlsScaleDriver])))
                     controlsScaleText[i] = axes[i].ToString("0.###", CultureInfo.InvariantCulture);
+            if (force)
+            {
+                controlsScaleDriver = -1;
+                Array.Clear(controlsScaleDirty, 0, 3);
+            }
             if (force || !string.Equals(controlsLastTiltFace, numericTiltFace, StringComparison.Ordinal))
             {
                 controlsTiltDirty = false;
@@ -160,36 +166,96 @@ namespace PartSculptor
 
         private static void DrawControlsSection(string caption)
         {
-            GUILayout.Space(9f);
             GUIStyle header = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
             GUILayout.Label(caption, header);
         }
 
-        private void ApplyControlsScale(int axis)
+        private void ApplyControlsScale()
         {
-            float requested;
-            if (!TryControlsFloat(controlsScaleText[axis], out requested) ||
-                requested < Settings.MinScale || requested > Settings.MaxScale)
-            {
-                controlsStatus = "Scale must be between " + Settings.MinScale +
-                    " and " + Settings.MaxScale + ".";
-                return;
-            }
+            if (!CanUseScaleGizmo) return;
             Vector3 before = GizmoScale;
-            float previous = axis == 0 ? before.x : axis == 1 ? before.y : before.z;
-            if (Mathf.Abs(requested - previous) < 1e-5f)
+            Vector3 requested = before;
+            int first = -1;
+            int xz = -1;
+            bool heightChanged = false;
+            // Validate every staged edit before touching the part. Unedited
+            // fields retain their exact live values, not rounded display text.
+            for (int axis = 0; axis < 3; ++axis)
             {
-                controlsScaleDirty[axis] = false;
-                controlsStatus = "Scale already has the requested value.";
+                if (!controlsScaleDirty[axis]) continue;
+                float value;
+                if (!TryControlsFloat(controlsScaleText[axis], out value) ||
+                    value < Settings.MinScale || value > Settings.MaxScale)
+                {
+                    controlsStatus = "Scale must be between " + Settings.MinScale +
+                        " and " + Settings.MaxScale + ".";
+                    return;
+                }
+                if (controlsScaleText[axis] == before[axis].ToString("0.###", CultureInfo.InvariantCulture) ||
+                    Mathf.Abs(value - before[axis]) < 1e-5f) continue;
+                requested[axis] = value;
+                if (first < 0) first = axis;
+                if (axis == 1) heightChanged = true;
+                else if (xz < 0) xz = axis;
+            }
+            if (first < 0)
+            {
+                controlsStatus = "Scale already has the requested values.";
+                for (int axis = 0; axis < 3; ++axis) controlsScaleDirty[axis] = false;
+                RefreshControlsWindowEdits(true);
                 return;
             }
+
+            // Linked edits must agree with the existing proportions. One
+            // changed field drives its linked axes; conflicting staged edits
+            // are not silently overwritten or applied in arbitrary order.
+            int driver = lockAxes ? first : lockMorphXZ ? xz : -1;
+            if (driver >= 0)
+            {
+                float factor = requested[driver] / before[driver];
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    if (axis == driver || (!lockAxes && axis == 1) ||
+                        Mathf.Abs(requested[axis] - before[axis]) < 1e-5f) continue;
+                    if (Mathf.Abs(requested[axis] - before[axis] * factor) > 0.001f)
+                    {
+                        controlsStatus = "Scale entries conflict with " +
+                            (lockAxes ? "Lock proportions" : "Lock X/Z") +
+                            ". Change one linked axis or unlock it.";
+                        return;
+                    }
+                }
+            }
+
             EditorUndoSupport.RecordBeforeChange();
-            SetGizmoAxis(axis, requested);
+            if (lockAxes)
+                SetGizmoAxis(first, requested[first]);
+            else if (lockMorphXZ && xz >= 0)
+            {
+                // The existing linked-X/Z safety path intentionally fixes Y.
+                // If height is also edited, apply the shrinking operation
+                // first to avoid needlessly hitting an intermediate volume cap.
+                bool heightFirst = heightChanged && (requested.y < before.y ||
+                    requested[xz] > before[xz]);
+                if (heightFirst) SetGizmoAxis(1, requested.y);
+                SetGizmoAxis(xz, requested[xz]);
+                if (heightChanged && !heightFirst) SetGizmoAxis(1, requested.y);
+            }
+            else
+                SetGizmoScale(requested);
+
             lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
-            controlsScaleDirty[axis] = false;
-            float actual = axis == 0 ? scaleX : axis == 1 ? scaleY : scaleZ;
-            controlsStatus = Mathf.Abs(actual - requested) < 0.001f
-                ? "Scale applied." : "Scale constrained by proportions or safety limits.";
+            bool constrained = false;
+            Vector3 actual = GizmoScale;
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                if (Mathf.Abs(requested[axis] - before[axis]) >= 1e-5f &&
+                    Mathf.Abs(actual[axis] - requested[axis]) >= 0.001f)
+                    constrained = true;
+                controlsScaleDirty[axis] = false;
+            }
+            controlsStatus = constrained ? "Scale constrained by proportions or safety limits." : "Scale applied.";
+            controlsScaleDriver = -1;
             RefreshControlsWindowEdits(false);
         }
 
@@ -198,7 +264,21 @@ namespace PartSculptor
             if (morph ? lockMorphXZ == enabled : lockAxes == enabled) return;
             EditorUndoSupport.RecordBeforeChange();
             if (morph) lockMorphXZ = enabled;
-            else lockAxes = enabled;
+            else
+            {
+                lockAxes = enabled;
+                if (enabled)
+                {
+                    for (int i = 0; i < 3; ++i)
+                        if (controlsScaleDirty[i]) { StageControlsAxis(i, controlsScaleText[i]); break; }
+                }
+                else if (controlsScaleDriver >= 0)
+                {
+                    // Keep the visible staged values when unlocking.
+                    for (int i = 0; i < 3; ++i) controlsScaleDirty[i] = true;
+                    controlsScaleDriver = -1;
+                }
+            }
             // Both lock PAW fields have affectSymCounterparts = Editor.
             if (part != null)
                 foreach (Part counterpart in part.symmetryCounterparts)
@@ -247,21 +327,100 @@ namespace PartSculptor
             }
         }
 
+        private const float ControlsScaleStep = 0.05f;
+
+        private void StepControlsAxis(int axis, float delta)
+        {
+            float value;
+            if (!TryControlsFloat(controlsScaleText[axis], out value))
+            {
+                controlsStatus = "Enter a valid scale before adjusting it.";
+                return;
+            }
+            float next = Mathf.Clamp(value + delta, Settings.MinScale, Settings.MaxScale);
+            StageControlsAxis(axis, next.ToString("0.###", CultureInfo.InvariantCulture));
+        }
+
+        private void StageControlsAxis(int axis, string text)
+        {
+            controlsScaleText[axis] = text;
+            controlsScaleDirty[axis] = true;
+            if (!lockAxes) return;
+            controlsScaleDriver = axis;
+            for (int i = 0; i < 3; ++i)
+                if (i != axis) controlsScaleDirty[i] = false;
+            float value;
+            if (!TryControlsFloat(text, out value) || value < Settings.MinScale ||
+                value > Settings.MaxScale) return;
+            Vector3 before = GizmoScale;
+            ScaleMath.Axes linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                axis, value, true, Settings.MinScale, Settings.MaxScale);
+            double[] values = { linked.X, linked.Y, linked.Z };
+            for (int i = 0; i < 3; ++i)
+                if (i != axis) controlsScaleText[i] = values[i].ToString("0.###", CultureInfo.InvariantCulture);
+        }
+
+        private bool HasControlsScaleChange()
+        {
+            Vector3 before = GizmoScale;
+            bool changed = false;
+            for (int i = 0; i < 3; ++i)
+            {
+                if (!controlsScaleDirty[i]) continue;
+                float value;
+                if (!TryControlsFloat(controlsScaleText[i], out value) ||
+                    value < Settings.MinScale || value > Settings.MaxScale) return false;
+                if (controlsScaleText[i] == before[i].ToString("0.###", CultureInfo.InvariantCulture)) continue;
+                if (lockAxes)
+                {
+                    ScaleMath.Axes linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                        i, value, true, Settings.MinScale, Settings.MaxScale);
+                    if (Math.Abs(linked.X - before.x) >= 1e-5 || Math.Abs(linked.Y - before.y) >= 1e-5 ||
+                        Math.Abs(linked.Z - before.z) >= 1e-5) changed = true;
+                }
+                else if (Mathf.Abs(value - before[i]) >= 1e-5f) changed = true;
+            }
+            return changed;
+        }
+
         private void DrawControlsAxis(int axis, string caption)
+        {
+            GUILayout.Label(caption, GUILayout.ExpandWidth(false));
+            if (GUILayout.Button("-", GUILayout.Width(22f)))
+                StepControlsAxis(axis, -ControlsScaleStep);
+            // Reserve approximately half the previous flexible field width.
+            float fieldWidth = Mathf.Clamp((controlsWindowRect.width - 330f) / 6f, 18f, 58f);
+            string changed = GUILayout.TextField(controlsScaleText[axis] ?? "", 24,
+                GUILayout.Width(fieldWidth));
+            if (changed != controlsScaleText[axis])
+            {
+                StageControlsAxis(axis, changed);
+            }
+            if (GUILayout.Button("+", GUILayout.Width(22f)))
+                StepControlsAxis(axis, ControlsScaleStep);
+        }
+
+        private void DrawControlsScaleRow()
         {
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label(caption, GUILayout.Width(160f));
-                string changed = GUILayout.TextField(controlsScaleText[axis] ?? "", 24,
-                    GUILayout.Width(60));
-                if (changed != controlsScaleText[axis])
-                {
-                    controlsScaleText[axis] = changed;
-                    controlsScaleDirty[axis] = true;
-                }
-                if (GUILayout.Button("Set", GUILayout.Width(58f)))
-                    ApplyControlsScale(axis);
+                GUILayout.Label("Scale:", GUILayout.ExpandWidth(false));
+                DrawControlsAxis(0, "X (width):");
+                DrawControlsAxis(1, "Y (height):");
+                DrawControlsAxis(2, "Z (depth):");
             }
+            using (new GUILayout.HorizontalScope())
+            {
+                bool choice = GUILayout.Toggle(lockAxes, "Lock proportions");
+                if (choice != lockAxes) SetControlsPerPartLock(false, choice);
+                GUILayout.FlexibleSpace();
+                bool enabled = GUI.enabled;
+                GUI.enabled = enabled && HasControlsScaleChange();
+                if (GUILayout.Button("Apply", GUILayout.Width(66f)))
+                    ApplyControlsScale();
+                GUI.enabled = enabled;
+            }
+            GUILayout.Space(10);
         }
 
         private void DrawControlsPresets()
@@ -317,9 +476,6 @@ namespace PartSculptor
                     RepeatPreset();
                     RefreshControlsWindowEdits(true);
                 }
-            }
-            using (new GUILayout.HorizontalScope())
-            {
                 if (GUILayout.Button("Reset scale"))
                 {
                     EditorUndoSupport.RecordBeforeChange();
@@ -337,48 +493,81 @@ namespace PartSculptor
             }
         }
 
+        private static string TotalTiltText(string display)
+        {
+            if (string.IsNullOrEmpty(display)) return "0.0°";
+            int details = display.IndexOf(" (");
+            return details < 0 ? display : display.Substring(0, details);
+        }
+
         private void DrawControlsNumericTilt()
         {
-            DrawControlsLabel("Bottom face tilt", displayBottomFaceTilt);
-            DrawControlsLabel("Top face tilt", displayTopFaceTilt);
+            // Face tilt occupies the left half; keep the X/Z lock on the right.
+            float halfWidth = Mathf.Max(0f, (controlsWindowRect.width - 48f) * 0.5f);
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Tilt face", GUILayout.Width(160f));
-                int selected = numericTiltFace == "Bottom" ? 0 : 1;
-                int next = GUILayout.SelectionGrid(selected, new[] { "Bottom", "Top" }, 2,
-                    GUILayout.ExpandWidth(true));
-                if (selected != next)
+                string bottom = "Bottom: " + TotalTiltText(displayBottomFaceTilt);
+                string top = "Top: " + TotalTiltText(displayTopFaceTilt);
+                GUIStyle tiltReadoutStyle = new GUIStyle(GUI.skin.label)
                 {
-                    numericTiltFace = next == 0 ? "Bottom" : "Top";
-                    OnNumericTiltFaceChanged(null, null);
-                    controlsTiltDirty = false;
-                    controlsLastTiltFace = numericTiltFace;
-                    RefreshControlsWindowEdits(false);
-                }
+                    alignment = TextAnchor.MiddleLeft,
+                    wordWrap = true
+                };
+                GUILayout.Label(new GUIContent("Face Tilt:" + "  " + bottom + "  " + top,
+                    "Bottom: " + displayBottomFaceTilt + "\nTop: " + displayTopFaceTilt),
+                    tiltReadoutStyle, GUILayout.Width(halfWidth));
+                bool choice = GUILayout.Toggle(lockMorphXZ, "Lock X/Z", GUILayout.Width(halfWidth));
+                if (choice != lockMorphXZ) SetControlsPerPartLock(true, choice);
             }
-            using (new GUILayout.HorizontalScope())
+
+            // Size the selector independently of the available row width.
+            // Let the three input rows define the height of this horizontal
+            // group, and stretch the Apply button to fill that height.
+            float labelWidth = Mathf.Clamp(controlsWindowRect.width * 0.23f, 85f, 150f);
+            float selectorWidth = Mathf.Clamp(controlsWindowRect.width * 0.22f, 80f, 140f);
+            float applyWidth = Mathf.Clamp(controlsWindowRect.width * 0.26f, 90f, 175f);
+            using (new GUILayout.HorizontalScope(GUILayout.ExpandHeight(false)))
             {
-                GUILayout.Label("Tilt X (degrees)", GUILayout.Width(160f));
-                string changed = GUILayout.TextField(controlsTiltXText ?? "", 24, GUILayout.Width(60));
-                if (changed != controlsTiltXText)
+                using (new GUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
                 {
-                    controlsTiltXText = changed;
-                    controlsTiltDirty = true;
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Tilt face", GUILayout.Width(labelWidth));
+                        int selected = numericTiltFace == "Bottom" ? 0 : 1;
+                        int next = GUILayout.SelectionGrid(selected, new[] { "Bottom", "Top" }, 2,
+                            GUILayout.Width(selectorWidth));
+                        if (selected != next)
+                        {
+                            numericTiltFace = next == 0 ? "Bottom" : "Top";
+                            OnNumericTiltFaceChanged(null, null);
+                            controlsTiltDirty = false;
+                            controlsLastTiltFace = numericTiltFace;
+                            RefreshControlsWindowEdits(false);
+                        }
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Tilt X (degrees)", GUILayout.Width(labelWidth));
+                        string changed = GUILayout.TextField(controlsTiltXText ?? "", 24, GUILayout.Width(60));
+                        if (changed != controlsTiltXText)
+                        {
+                            controlsTiltXText = changed;
+                            controlsTiltDirty = true;
+                        }
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Tilt Z (degrees)", GUILayout.Width(labelWidth));
+                        string changed = GUILayout.TextField(controlsTiltZText ?? "", 24, GUILayout.Width(60));
+                        if (changed != controlsTiltZText)
+                        {
+                            controlsTiltZText = changed;
+                            controlsTiltDirty = true;
+                        }
+                    }
                 }
-            }
-            using (new GUILayout.HorizontalScope())
-            {
-                GUILayout.Label("Tilt Z (degrees)", GUILayout.Width(160f));
-                string changed = GUILayout.TextField(controlsTiltZText ?? "", 24, GUILayout.Width(60));
-                if (changed != controlsTiltZText)
-                {
-                    controlsTiltZText = changed;
-                    controlsTiltDirty = true;
-                }
-            }
-            using (new GUILayout.HorizontalScope())
-            {
-                if (GUILayout.Button("Apply face tilt"))
+                if (GUILayout.Button("Apply face tilt", GUILayout.Width(applyWidth),
+                    GUILayout.ExpandHeight(true)))
                 {
                     float degreesX, degreesZ;
                     if (!TryControlsFloat(controlsTiltXText, out degreesX) ||
@@ -406,28 +595,76 @@ namespace PartSculptor
 
         private void DrawControlsActions()
         {
+            // A single size for all actions; preserve the former 250px
+            // generator button width at normal window sizes.
+            float actionWidth = Mathf.Min(250f, Mathf.Max(60f,
+                (controlsWindowRect.width - 64f) * 0.5f));
+            GUIStyle actionStyle = new GUIStyle(GUI.skin.button) { wordWrap = true };
+            float actionHeight = 24f;
+            // Account for the active skin and wrapping on narrower windows.
+            foreach (string caption in new[] { "Hide face morph handles", "Show face morph handles",
+                "Reset face morph", "Hide scaling gizmo", "Show scaling gizmo", "Show scaled values",
+                "Export morphed part...", "Weld parts...", "Generate procedural part...",
+                "Match face to parent now", "Revert to stock" })
+                actionHeight = Mathf.Max(actionHeight, actionStyle.CalcHeight(new GUIContent(caption), actionWidth));
+            GUILayoutOption[] actionSize = { GUILayout.Width(actionWidth), GUILayout.Height(actionHeight) };
             using (new GUILayout.HorizontalScope())
             {
+                GUILayout.FlexibleSpace();
                 if (GUILayout.Button(FaceMorphGizmo.IsFor(this)
-                    ? "Hide face morph handles" : "Show face morph handles"))
+                    ? "Hide face morph handles" : "Show face morph handles", actionStyle, actionSize))
                     ToggleFaceMorphGizmo();
-                if (GUILayout.Button("Reset face morph"))
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Reset face morph", actionStyle, actionSize))
                 {
                     EditorUndoSupport.RecordBeforeChange();
                     ResetFaceMorph();
                 }
+                GUILayout.FlexibleSpace();
             }
             using (new GUILayout.HorizontalScope())
             {
+                GUILayout.FlexibleSpace();
                 if (GUILayout.Button(ScaleGizmo.IsFor(this)
-                    ? "Hide scaling gizmo" : "Show scaling gizmo"))
+                    ? "Hide scaling gizmo" : "Show scaling gizmo", actionStyle, actionSize))
                     ToggleScalingGizmo();
-                if (GUILayout.Button("Show scaled values")) ShowScaledValues();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Show scaled values", actionStyle, actionSize)) ShowScaledValues();
+                GUILayout.FlexibleSpace();
             }
-            if (GUILayout.Button("Match face to parent now"))
+            string weldExclusion = MorphedPartExporter.WeldExclusionReason(part);
+            using (new GUILayout.HorizontalScope())
             {
-                EditorUndoSupport.RecordBeforeChange();
-                MatchFaceToParentNow();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Export morphed part...", actionStyle, actionSize)) ExportMorphedPart();
+                GUILayout.FlexibleSpace();
+                bool weldEnabled = GUI.enabled;
+                GUI.enabled = weldEnabled && weldExclusion == null;
+                if (GUILayout.Button("Weld parts...", actionStyle, actionSize)) WeldParts();
+                GUI.enabled = weldEnabled;
+                GUILayout.FlexibleSpace();
+            }
+            if (weldExclusion != null) GUILayout.Label("Cannot weld: " + weldExclusion);
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Generate procedural part...", actionStyle, actionSize)) GenerateProceduralPart();
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Match face to parent now", actionStyle, actionSize))
+                {
+                    EditorUndoSupport.RecordBeforeChange();
+                    MatchFaceToParentNow();
+                }
+                GUILayout.FlexibleSpace();
+            }
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.FlexibleSpace();
+                bool revertEnabled = GUI.enabled;
+                GUI.enabled = revertEnabled && CanRevertToStock;
+                if (GUILayout.Button("Revert to stock", actionStyle, actionSize)) RevertToStock();
+                GUI.enabled = revertEnabled;
+                GUILayout.FlexibleSpace();
             }
         }
 
@@ -458,50 +695,60 @@ namespace PartSculptor
                 else controlsStatus = hidePAW
                     ? "PartSculptor PAW controls hidden." : "PartSculptor PAW controls restored.";
             }
+            // Keep the live calculated readouts pinned above the scroll area.
+            using (new GUILayout.VerticalScope(GUI.skin.box))
+            {
+                DrawControlsSection("Calculated values");
+                DrawControlsLabel("Volume multiplier", displayVolume);
+                DrawControlsLabel("Dry mass", displayDryMass);
+                DrawControlsLabel("Dry cost", displayDryCost);
+                DrawControlsLabel("Tank capacity", displayCapacity);
+                DrawControlsLabel("Scale safety", displayScaleSafety);
+                DrawControlsLabel("Career scale limits", displayCareerLimits);
+            }
+
             controlsWindowScroll = GUILayout.BeginScrollView(controlsWindowScroll, false, true);
             bool mayScale = CanUseScaleGizmo;
-            if (!mayScale && !string.IsNullOrEmpty(restrictedReason))
-                GUILayout.Label("Scaling restricted: " + restrictedReason);
-
-            DrawControlsSection("Scaling");
             bool enabled = GUI.enabled;
-            GUI.enabled = enabled && mayScale;
-            DrawControlsAxis(0, "Scale X (width)");
-            DrawControlsAxis(1, "Scale Y (height)");
-            DrawControlsAxis(2, "Scale Z (depth)");
-            bool choice = GUILayout.Toggle(lockAxes, "Lock proportions");
-            if (choice != lockAxes) SetControlsPerPartLock(false, choice);
-            GUI.enabled = enabled;
-
-            DrawControlsSection("Attachment options");
-            DrawControlsSharedToggles();
-
-            DrawControlsSection("Morphing");
-            choice = GUILayout.Toggle(lockMorphXZ, "Lock X/Z");
-            if (choice != lockMorphXZ) SetControlsPerPartLock(true, choice);
-            DrawControlsNumericTilt();
-
-            DrawControlsSection("Calculated values");
-            DrawControlsLabel("Volume multiplier", displayVolume);
-            DrawControlsLabel("Dry mass", displayDryMass);
-            DrawControlsLabel("Dry cost", displayDryCost);
-            DrawControlsLabel("Tank capacity", displayCapacity);
-            DrawControlsLabel("Scale safety", displayScaleSafety);
-            DrawControlsLabel("Career scale limits", displayCareerLimits);
-
-            DrawControlsSection("Presets");
-            GUI.enabled = enabled && mayScale;
-            DrawControlsPresets();
-            GUI.enabled = enabled;
-
-            DrawControlsSection("Actions");
-            DrawControlsActions();
-            if (!string.IsNullOrEmpty(controlsStatus))
+            using (new GUILayout.VerticalScope(GUI.skin.box))
             {
-                GUILayout.Space(8f);
-                GUILayout.Label(controlsStatus);
+                DrawControlsSection("Scaling");
+                if (!mayScale && !string.IsNullOrEmpty(restrictedReason))
+                    GUILayout.Label("Scaling restricted: " + restrictedReason);
+                GUI.enabled = enabled && mayScale;
+                DrawControlsScaleRow();
+                GUI.enabled = enabled;
+            }
+
+            using (new GUILayout.VerticalScope(GUI.skin.box))
+            {
+                DrawControlsSection("Attachment options");
+                DrawControlsSharedToggles();
+            }
+
+            using (new GUILayout.VerticalScope(GUI.skin.box))
+            {
+                DrawControlsSection("Morphing");
+                DrawControlsNumericTilt();
+            }
+
+            using (new GUILayout.VerticalScope(GUI.skin.box))
+            {
+                DrawControlsSection("Presets");
+                GUI.enabled = enabled && mayScale;
+                DrawControlsPresets();
+                GUI.enabled = enabled;
+            }
+
+            using (new GUILayout.VerticalScope(GUI.skin.box))
+            {
+                DrawControlsSection("Actions");
+                DrawControlsActions();
             }
             GUILayout.EndScrollView();
+            // Validation and action feedback should remain visible even if
+            // the relevant section is not near the end of the scroll view.
+            GUILayout.Label(string.IsNullOrEmpty(controlsStatus) ? " " : controlsStatus);
             // The whole window can be dragged from any area not consumed by
             // an interactive control. Register the drag region LAST, so text
             // fields, toggles, buttons, and scrollbars keep their input.

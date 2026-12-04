@@ -50,8 +50,8 @@ class TestFaceMorphAttachedChildFollow4100(unittest.TestCase):
 
     def test_release_metadata_and_mirrored_readme(self):
         for name in ('PartSculptor.version', 'GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 23)
-        self.assertIn('AssemblyVersion("0.0.5.23")',
+            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 42)
+        self.assertIn('AssemblyVersion("0.0.6.42")',
                       (ROOT / 'PartSculptor/AssemblyVersion.cs').read_text())
         self.assertEqual((ROOT / 'README.md').read_bytes(),
                          (ROOT / 'GameData/PartSculptor/README.md').read_bytes())

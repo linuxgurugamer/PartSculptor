@@ -1,5 +1,182 @@
 Changelog
 
+0.0.6.59
+	Add 10 pixels of spacing after the scaling controls.
+
+0.0.6.58
+	Allow the DepthMask shader (case-insensitive) for exported and welded models while preserving its original name.
+
+0.0.6.57
+	Place scaling Apply on the Lock proportions row; move Face Tilt readout to the left half of its row.
+
+0.0.6.56
+	Rename scaling Set to Apply and right-align on a separate row; hide other PartSculptor PAW controls by default.
+
+0.0.6.55
+	Restore guarded piston midpoint correction only after a constrained parent joint exists; preserve passive stock servo initialization and flight diagnostics.
+
+0.0.6.54
+	Preserve stock runtime mass/cost on untouched flight parts; bypass startup geometry writes for untouched standalone servos and log base and moving rigidbody masses.
+
+0.0.6.53
+	Revert live piston anchor correction after base penetration report; log fixed base attachment gap and pose, including unscaled piston controls.
+
+0.0.6.52
+	Correct the recognizable double-scaled stock piston flight joint center without changing travel limits; retain diagnostics.
+
+0.0.6.51
+	Revert unsuccessful native flight travel-unit experiment; add bounded automatic piston flight joint and moving-body diagnostics.
+
+0.0.6.50
+	Separate stock piston editor travel units from flight startup units to avoid suspected double scaling; log travel conversions and limits.
+
+0.0.6.49
+	Synchronize pending proportion-locked scale fields; disable Set without valid changes; scale stock piston travel limits and saved target distances by local longitudinal scale.
+
+0.0.6.48
+	Add minus/plus scale controls for X/Y/Z with 0.05 increments and narrower entry fields; retain staged Set validation.
+
+0.0.6.47
+	Replace VABOrganizerCategories.cfg with updated supplied configuration.
+
+0.0.6.46
+	Move VABOrganizer.cfg into Patches and add supplied VABOrganizerCategories.cfg.
+
+0.0.6.45
+	Exclude generated B9 fuel switch modules when CryoTanks is installed; preserve fallback switchers and normal resources in saved configs and live compilation.
+
+0.0.6.44
+	Add persistent independent export and weld name prefixes. Show only the export result and Close after successful welding.
+
+0.0.6.43
+	Classify exported, generated and welded parts with VABOrganizerHelper; use morphed as fallback and refresh edited export configs.
+
+0.0.6.42
+	Add optional VABOrganizer subcategory definition and landers assignment to generated, morphed and welded part configs.
+
+0.0.6.41
+	Make weld warnings and static-snapshot labels reflect actual selected functional modules, IVA and crew capacity; omit irrelevant IVA warnings. Preserve cached selection analysis and revalidate warning categories before preview/export.
+
+0.0.6.40
+	Add Revert to stock to PAW and All Controls. Restore PartSculptor scaling, face morphs and procedural topology in one undo checkpoint, including symmetry; retain native variants and fuel setup.
+
+0.0.6.39
+	Start procedural generator with resource output disabled; Add Resources enables all four output formats. Show priority and B9-specific guidance only for selected switchers.
+
+0.0.6.38
+	Place the four generated fuel configuration toggles on one row, shorten the Normal resources label, and enable all formats by default.
+
+0.0.6.37
+	Integrate FuelSwitchConfigurator 0.1.2.18 controls and tank ratio application into procedural generator; independent switcher choices, named setups, capacity in resource units, volume clamps, and separate EngineRatioScanner project. No existing-part import or patch replacement functionality.
+
+0.0.6.36
+	Distribute Actions buttons evenly with flexible space at both ends and between each pair.
+
+0.0.6.35
+	Center the face tilt readout in the middle third of the Morphing row; place all four preset shortcuts on one row and arrange Actions as four pairs of equally sized buttons.
+
+0.0.6.34
+	Align Lock X/Z and both total face tilt readouts on one row; narrow the Bottom/Top selector and place a full-height Apply face tilt button beside the three numeric tilt input rows.
+
+0.0.6.33
+	Pin calculated values above the All Controls scroll view; box Scaling, Attachment options, Morphing, Presets and Actions. Combine XYZ scale inputs and one Set button, respecting existing locks and limits; show both total face tilt angles on one line.
+
+0.0.6.32
+	Bake enabled skinned meshes in their current pose during welded part export. Serialize static geometry with existing materials and transforms; release temporary meshes. Preserve collider requirements, welding exclusions and single-part export behavior.
+
+0.0.6.31
+	Match live export colliders against solid prefab components by transform path and component ordinal. Recover disabled native body shapes only when no active solid exists, keep interaction volumes non-solid, preserve morph proxies/ring sections, and log per-collider export decisions. Report missing visible geometry separately from missing solid colliders.
+
+0.0.6.30
+	Cache welding eligibility, row labels, selection adjacency and warnings. Refresh on coalesced editor changes or a one-second fallback, and prune only on selection changes or cache refresh. Keep live preview/export validation.
+
+0.0.6.29
+	Stop adding ExcludePartSculptor and the legacy baked-export opt-out flag to morphed and welded exports; allow unmarked configs in preview and retain manual opt-outs and compatibility with existing exports.
+
+0.0.6.28
+	Include ModulePartSculptor directly in newly generated parts before live compilation and persist it in the backing cfg. Keep baked morph/weld export opt-outs and procedural welding restrictions.
+
+0.0.6.27
+	Remove the Output path label from the procedural generator window; retain generated part storage and other exporters.
+
+0.0.6.26
+	Block welding of procedural parts, Infernal Robotics and stock robotics parts, including the reference part and static snapshots. Excluded joints break the connected selection; show reasons and validate again before preview or export.
+
+0.0.6.25
+	Redesign generated tank setups with a searchable multi-select resource picker, editable volume/fill rows, stock-only output and portable conditional configs for any or all three fuel switchers, including uninstalled switchers. Resolve mutually exclusive switcher conditions for immediate editor placement.
+
+0.0.6.24
+	Add optional generated resource tank configurations for B9PartSwitch, Firespitter and InterstellarFuelSwitch with multiple loadouts, installed resource selection, volume/fill percentages and capacity checks. Closed modeled cavities and virtual solid tank envelopes set the storage budget.
+
+0.0.6.23
+	Add rectangular-section arcs with independent horizontal/vertical bends, segmented collision geometry and tangent end nodes. Generate one selected triangular or dome door petal per part.
+
+0.0.6.22
+	Add optional faceted geodesic hemispheres and a Doors generator category with hinged panels and two/three-petal triangle and dome doors. Persist door movement through a dedicated PartModule; export moving visual meshes and colliders under individual hinge transforms.
+
+0.0.6.21
+	Remove the standalone Export part button from the procedural generator; retain config preview and immediate editor instantiation, with a three-button footer and GeneratedParts output label.
+
+0.0.6.20
+	Add solid and hollow hemispheres to the procedural generator with adjustable radius, wall thickness, angular/latitude resolution, smooth/faceted shading, and open-bore convex wall sections; size the thumbnail to the expanded shape grid
+
+0.0.6.19
+	Add an optional slow wireframe auto-rotation toggle to the procedural generator; retain manual rotation when disabled
+
+0.0.6.18
+	Close the Vessel Inspector through its normal close routine whenever the procedural generator is opened in the editor
+
+0.0.6.17
+	Allow dragging the procedural generator and its config editor from unused window areas; place the 250-pixel generator button above the current craft header with a horizontal separator
+
+0.0.6.16
+	Rename the procedural generator window name field to exportPartName to avoid hiding Unity Object.name (CS0108); no behavior change
+
+0.0.6.15
+	Register generated editor directories with the physical DirectoryInfo constructor, reuse scanned file/config entries, and report actual directory identity when validation fails
+
+0.0.6.14
+	Fix generated editor part registration by resolving the physical GameData directory instead of creating directories on the virtual database root; validate each directory URL and filesystem path
+
+0.0.6.13
+	Fit the shape image to three button rows; separate immediate editor instantiation from explicit export, with persistent generated-part backing files in GeneratedParts
+
+0.0.6.12
+	Place a 128x128 shaded shape illustration beside shape controls and move the live wireframe above parameters; optionally export and compile a generated grey structural part for immediate editor placement, retaining restart fallback
+
+0.0.6.11
+	Add independent procedural structural part generator with parametric prism/frustum, box and tube/sector geometry, bounded exact convex collision sections, live wireframe and editable config export
+
+0.0.6.10
+	Rename Merge parts to Weld parts; combine selected PART config fields, retain reference title and description, use lowest numeric properties and combine live tank capacities and amounts by resource
+
+0.0.6.9
+	Restrict merge selection to physically connected parts; retain configured functional modules and a single IVA by default with explicit compatibility warning and optional static-only export
+
+0.0.6.8
+	Add connected multi-part static merge export with selectable vessel parts, shared MU assets, transformed external nodes, aggregated resources and dry mass/cost, and editable config preview
+
+0.0.6.7
+	Add editable pre-export part.cfg preview with Save, Cancel and Reset to generated; validate saved edits and use exact saved text for atomic export
+
+0.0.6.6
+	Use GetPartFilePath to locate the original CFG; hide module and IVA removal controls in original-CFG mode and retain literal original functional modules; keep model export checks
+
+0.0.6.5
+	Add optional original on-disk PART config as the export basis; rebuild module review from the selected source, validate unique source identity and preserve live geometry baking
+
+0.0.6.4
+	Keep the export dialog on-screen with a scrollable form and fixed Export/Close footer, including long module lists and validation messages
+
+0.0.6.3
+	Suggest unique original-name_Morphed export names; review and selectively remove incompatible or optional functional module instances, with explicit model/config/IVA snapshot choices; export to GameData/PartSculptor/Exports
+
+0.0.6.2
+	Add empty ExcludePartSculptor opt-out PartModule; exclude marked parts from automatic injection and add the marker to every morphed export, retaining legacy baked-export compatibility
+
+0.0.6.1
+	Add editor morphed-part export dialog and native MU v5 static mesh, collider, material and texture export; generate standalone PART config with live nodes, capacities and baked mass/cost; validate unique ASCII names and publish atomically
+
 0.0.5.46
 	Rewrite obsolete editor/flight resource PAW and callback regression contracts for the current deferred stock refresh; add a manual acceptance plan; no runtime logic changes
 

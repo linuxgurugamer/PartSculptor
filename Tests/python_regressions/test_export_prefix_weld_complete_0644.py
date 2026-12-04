@@ -1,0 +1,24 @@
+import unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+S = (ROOT/'PartSculptor/ScaleSettingsWindow.cs').read_text()
+E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+class ExportPrefixWeldComplete(unittest.TestCase):
+    def test_prefix_persistence(self):
+        for key, field in [('exportPartNamePrefix','exportPrefix'),('weldPartNamePrefix','weldPrefix')]:
+            self.assertIn('n.GetValue("'+key+'")', S)
+            self.assertIn('node.AddValue("'+key+'", '+field+')', S)
+        self.assertIn('exportPartNamePrefix = snapshot.ExportPartNamePrefix;', S)
+        self.assertIn('weldPartNamePrefix = snapshot.WeldPartNamePrefix;', S)
+    def test_suggestion(self):
+        self.assertIn('welded ? ScaleUserSettings.WeldPartNamePrefix : ScaleUserSettings.ExportPartNamePrefix', E)
+        self.assertIn('80 - prefix.Length - suffix.Length', E)
+        self.assertIn('!NameInUse(candidate, parent)', E)
+    def test_completion_only_on_success(self):
+        draw = E.split('static void DrawWeld(int id)',1)[1].split('internal static void Open(',1)[0]
+        self.assertIn('failed = false;\n                        weldCompletionPending = true;', draw)
+        self.assertIn('welding && weldCompletionPending && Event.current.type == EventType.Layout', E)
+        complete = E.split('static void DrawWeldComplete(int id)',1)[1].split('static void DrawWeld(int id)',1)[0]
+        self.assertEqual(complete.count('GUI.Button('),1)
+        self.assertIn('"Close"',complete)
+        self.assertIn('GUILayout.Label(status, wrap)',complete)

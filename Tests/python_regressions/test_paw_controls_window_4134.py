@@ -35,8 +35,11 @@ class AllPawControlsWindow134(unittest.TestCase):
             'Scale safety', 'Career scale limits', 'Scale preset',
         }
         self.assertTrue(required.issubset(set(field_pairs)))
+        renamed = {'Scale X (width)': 'X (width):', 'Scale Y (height)': 'Y (height):',
+                   'Scale Z (depth)': 'Z (depth):', 'Bottom face tilt': 'Bottom:',
+                   'Top face tilt': 'Top:'}
         for label in required:
-            self.assertIn(label, WINDOW, label)
+            self.assertIn(renamed.get(label, label), WINDOW, label)
 
     def test_covers_all_original_paw_actions(self):
         actions = {
@@ -51,7 +54,8 @@ class AllPawControlsWindow134(unittest.TestCase):
         self.assertIn('Hide PartSculptor controls window', WINDOW)
 
     def test_uses_existing_scaling_and_morph_paths(self):
-        self.assertIn('SetGizmoAxis(axis, requested);', WINDOW)
+        self.assertIn('SetGizmoAxis(first, requested[first]);', WINDOW)
+        self.assertIn('SetGizmoScale(requested);', WINDOW)
         self.assertIn('ApplyNumericFaceTilt();', WINDOW)
         self.assertIn('ApplyPreset(controlsSelectedPreset);', WINDOW)
         self.assertIn('OnMatchAttachedFacesModified(null);', WINDOW)
@@ -67,8 +71,8 @@ class AllPawControlsWindow134(unittest.TestCase):
 
     def test_version_and_docs(self):
         for name in ('PartSculptor.version', 'GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 23)
-        self.assertIn('AssemblyVersion("0.0.5.23")', (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
+            self.assertEqual(json.loads((ROOT / name).read_text())['VERSION']['BUILD'], 42)
+        self.assertIn('AssemblyVersion("0.0.6.42")', (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
         a = (ROOT/'README.md').read_text()
         b = (ROOT/'GameData/PartSculptor/README.md').read_text()
         self.assertEqual(a,b)

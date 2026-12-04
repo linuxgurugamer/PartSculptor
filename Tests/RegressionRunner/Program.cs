@@ -667,6 +667,19 @@ internal static class Program
 
     private static void FuelSwitches()
     {
+        double budget=FuelSwitchMath.GeneratedBudget(1,85);
+        Equal(budget,850,"generated tank usable litres");
+        double lf=FuelSwitchMath.GeneratedCapacity(budget,45,5);
+        double ox=FuelSwitchMath.GeneratedCapacity(budget,55,5);
+        Equal(lf,76.5*0.99999,"generated LF capacity");
+        Equal(ox,93.5*0.99999,"generated oxidizer capacity");
+        if(!FuelSwitchMath.GeneratedSetupFits(budget,100,5*(lf+ox)) ||
+            FuelSwitchMath.GeneratedSetupFits(budget,110,5*(lf+ox)) ||
+            FuelSwitchMath.GeneratedSetupFits(budget,100,budget+1) ||
+            !double.IsNaN(FuelSwitchMath.GeneratedBudget(1,101)) ||
+            !double.IsNaN(FuelSwitchMath.GeneratedCapacity(budget,50,0)) ||
+            !double.IsNaN(FuelSwitchMath.GeneratedCapacity(budget,50,double.NaN)))
+            throw new Exception("Generated fuel volume bounds");
         // Covers MFT, FSfuelSwitch and InterstellarFuelSwitch: all share
         // the same immutable native-capacity math but use distinct setup ids.
         Equal(FuelSwitchMath.AbsoluteCapacity(200, 1, 3.375), 675,

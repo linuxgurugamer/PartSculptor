@@ -1,0 +1,963 @@
+# Advanced Features
+
+> Looking for installation instructions, setup, or basic usage?
+>
+> Start with **README.md**.
+>
+> This document covers advanced systems, integrations, implementation details, experimental features, and technical reference information.
+
+---
+
+## Quick Navigation
+
+- #face-matching-systems
+- #copy-attached-morph-steps
+- #advanced-face-morphing
+- #procedural-geometry
+- #procedural-part-generator
+- #fuel-switch-integrations
+- #b9-part-switch-integration
+- #attachment-handling
+- #export-morphed-parts
+- #weld-parts
+- #logging-and-diagnostics
+- #configuration-reference
+- #compatibility-notes
+
+---
+
+# Face Matching Systems
+
+**Back to:** [README.md → Face Morphing](README.md#face-morphing)
+
+PartSculptor includes two distinct systems for synchronizing geometry between attached stack-connected parts.
+
+These systems are often used together but solve different problems:
+
+1. Match Attached Faces
+2. Copy Attached Morph Steps
+
+---
+
+## Match Attached Faces
+
+Match Attached Faces attempts to make the touching surfaces of two connected stack parts geometrically compatible.
+
+Supported corrections include:
+
+- Face width
+- Face depth
+- Face tilt
+- Face offsets
+
+Supported requirements:
+
+- Compatible stack attachment
+- Supported geometry
+- Supported colliders
+- Matching node placement
+
+The opposite end of each part remains unchanged.
+
+### Live Face Matching
+
+When enabled:
+
+- Newly attached parts are automatically matched.
+- Existing neighbors update while morphing.
+- Parent-to-child matching is supported.
+- Child-to-parent matching is supported.
+
+Matching is always limited to the directly connected neighbor.
+
+Changes do not propagate through an entire craft.
+
+---
+
+## Match Face To Parent Now
+
+If a face could not be matched automatically:
+
+1. Open the child's PAW.
+2. Select **Match Face To Parent Now**.
+
+The operation:
+
+- Uses current geometry.
+- Ignores automatic matching settings.
+- Displays a reason if matching is unavailable.
+
+---
+
+## Face Matching Limitations
+
+Face matching is not:
+
+- Mesh welding
+- Surface attachment correction
+- General-purpose geometry merging
+
+Unsupported situations include:
+
+- Major skew
+- Incompatible geometries
+- Unsupported colliders
+- Extreme size differences
+- Career-limit violations
+
+---
+
+# Copy Attached Morph Steps
+
+**Back to:** [README.md → Face Morphing](README.md#face-morphing)
+
+Copy Attached Morph Steps mirrors editing operations rather than forcing geometric equality.
+
+Unlike Match Attached Faces:
+
+- Existing differences remain intact.
+- Width changes are copied.
+- Depth changes are copied.
+- Offsets are copied.
+- Tilt changes are mirrored.
+
+The system attempts to preserve the appearance and behavior of the existing joint.
+
+---
+
+## Mirrored Behavior
+
+Example:
+
+```text
+Primary face:
+Right side moved downward
+
+Neighbor:
+Right side moved upward
+```
+
+The movement is mirrored relative to the attachment axis.
+
+The resulting faces may remain flush but are not guaranteed to become perfectly identical.
+
+---
+
+## Skip Conditions
+
+Copy operations may be skipped when:
+
+- Morph limits would be exceeded.
+- Career limits would be exceeded.
+- Geometry cannot be mirrored accurately.
+- The resulting gap exceeds tolerance limits.
+
+Recommended workflow:
+
+```text
+1. Match attached faces
+2. Enable Copy Attached Morph Steps
+3. Continue sculpting
+```
+
+---
+
+# Advanced Face Morphing
+
+**Back to:** [README.md → Face Morphing](README.md#face-morphing)
+
+---
+
+## Numeric Face Tilt
+
+Tilt can be entered directly through the PAW.
+
+Available controls:
+
+- Tilt X
+- Tilt Z
+
+Values are interpreted relative to:
+
+- The face itself
+- Current dimensions
+- Current XYZ scaling
+
+not the editor camera orientation.
+
+---
+
+## Face Tilt Displays
+
+Face tilt values are presented as:
+
+```text
+12.6° (X +12.6°, Z 0.0°)
+```
+
+Displays include:
+
+- Total angle
+- X contribution
+- Z contribution
+
+---
+
+## Maximum Face Tilt
+
+Configured using:
+
+```cfg
+maxFaceTilt = 2.5
+```
+
+Location:
+
+```text
+GameData/PartSculptor/PluginData/Settings.cfg
+```
+
+Notes:
+
+- Represents slope rather than degrees.
+- Applies to face matching.
+- Applies to Copy Attached Morph Steps.
+- Extreme values may distort geometry.
+
+---
+
+## Lock X/Z
+
+Lock X/Z links width and depth changes together.
+
+Effects:
+
+### Stretching
+
+Changing X:
+
+```text
+X changes
+Z changes proportionally
+```
+
+Changing Z:
+
+```text
+Z changes
+X changes proportionally
+```
+
+### Face Morphing
+
+When enabled:
+
+- Corner handles preserve proportions.
+- Width and depth remain linked.
+
+Not affected:
+
+- Tilt
+- Translation
+- Radial scaling
+
+---
+
+# Procedural Geometry
+
+**Back to:** [README.md → Procedural Geometry](README.md#procedural-geometry)
+
+Procedural Geometry (PG) is the most advanced editing system in PartSculptor.
+
+Capabilities:
+
+- Ring insertion
+- Vertex insertion
+- Mesh subdivision
+- Collider modification
+- Surface remapping
+- Volume recalculation
+
+---
+
+# Ring Editing
+
+Maximum:
+
+```text
+6 rings per part
+```
+
+Rings create real mesh topology changes.
+
+Stored values:
+
+- Height
+- X multiplier
+- Z multiplier
+- Tilt information
+
+Saved as:
+
+```text
+PARTSCULPTOR_PROCEDURAL_RING
+```
+
+inside craft files.
+
+---
+
+## Ring Controls
+
+Available handles:
+
+| Handle | Function |
+|----------|----------|
+| Red | Width |
+| Blue | Depth |
+| Green | Height |
+| Yellow Corner | Combined Adjustment |
+
+---
+
+## Ring Tilt
+
+Ring tilt behaves similarly to face morph tilt.
+
+Supported:
+
+- Single-axis tilt
+- Dual-axis tilt
+- Symmetry propagation
+
+---
+
+## Ring Collision Behavior
+
+Collider subdivision occurs automatically when required.
+
+Characteristics:
+
+- Convex sections use separate convex hulls.
+- Interior rings preserve end faces.
+- Endpoint rings may affect stack nodes.
+
+---
+
+# Vertex Editing
+
+Maximum:
+
+```text
+64 inserted vertices
+```
+
+per part.
+
+Vertices can be added:
+
+- On mesh faces
+- Along edges
+- Along ring-generated geometry
+
+Stored as:
+
+```text
+PARTSCULPTOR_PROCEDURAL_VERTEX
+```
+
+---
+
+## Selection Features
+
+Supported:
+
+- Single selection
+- Multi-selection
+- Group movement
+- Shared gizmos
+- Undo support
+
+---
+
+## Soft Selection
+
+Soft Selection applies weighted influence to nearby vertices.
+
+Controls:
+
+- Radius
+- Enable/Disable
+- Group application
+
+Useful for:
+
+- Smoothing
+- Organic contours
+- Large mesh modifications
+
+---
+
+## Vertex Mirroring
+
+Supported planes:
+
+- X
+- Y
+- Z
+
+Capabilities:
+
+- Mirrored insertions
+- Mirrored deletions
+- Mirrored movement
+- Mirrored soft-selection application
+
+Mirror configuration itself is not saved.
+
+Only resulting geometry changes are stored.
+
+---
+
+# Collision Handling
+
+Procedural Geometry attempts to update:
+
+- Visual meshes
+- Collision meshes
+- Attachment nodes
+- Volume calculations
+
+Affected systems include:
+
+- Mass
+- Cost
+- Resource volume
+- Tank-switching integrations
+
+---
+
+## Individual Vertex Collision Fallback
+
+Fallback order:
+
+1. Native collider search
+2. Compatible collider search
+3. Generated convex hull fallback
+
+Generated hulls are experimental.
+
+Verify all edited parts before flight.
+
+---
+
+## Surface Attachment Tracking
+
+Surface-attached children attempt to follow:
+
+- Face morphs
+- Ring edits
+- Vertex edits
+- Soft-selection deformation
+
+Preserved:
+
+- Child rotation
+- Child offset
+- Child hierarchy
+
+---
+
+# Procedural Part Generator
+
+**Back to:** [README.md → Procedural Part Generator](README.md#procedural-part-generator)
+
+The Procedural Part Generator creates entirely new parts directly within the editor.
+
+Generated parts are stored under:
+
+```text
+GameData/PartSculptor/GeneratedParts/
+```
+
+and survive KSP restarts.
+
+---
+
+## Shape Categories
+
+### Structural
+
+- Box
+- Rounded Box
+- Prism
+- Frustum
+- Pyramid
+- Cylinder
+- Cone
+
+### Hollow
+
+- Tube
+- Angular Sector
+- Hollow Hemisphere
+
+### Curved
+
+- Arc Sections
+
+### Doors
+
+- Circular
+- Triangular
+- Dome
+- Square
+- Octagonal
+- Quarter-cylinder
+- Half-cylinder
+
+---
+
+## Generated Doors
+
+Door configuration includes:
+
+- Thickness
+- Opening angle
+- Opening speed
+
+Restrictions:
+
+- Use surface attachment.
+- Do not attach parts to moving petals.
+- Validate collider behavior.
+
+---
+
+## Resource Generation
+
+Supports:
+
+- Structural parts
+- Resource tanks
+- Fuel-switched tanks
+
+Supported systems:
+
+- Stock Resources
+- B9 Part Switch
+- Firespitter
+- InterstellarFuelSwitch
+
+---
+
+## EngineRatioScanner Integration
+
+Optional support exists for:
+
+```text
+EngineRatioScanner.dll
+```
+
+Capabilities:
+
+- Tank-ratio generation
+- Engine-mixture templates
+- Automatic resource allocation
+
+---
+
+# Fuel-Switch Integrations
+
+**Back to:** [README.md → Compatibility](README.md#compatibility)
+
+Supported systems:
+
+- B9 Part Switch
+- ModularFuelTanks
+- RealFuels
+- Firespitter
+- InterstellarFuelSwitch
+- Configurable Containers
+- Cryo Tanks
+- Simple Fuel Switch
+
+---
+
+## RealFuels / ModularFuelTanks
+
+PartSculptor updates:
+
+- Tank volume
+- Resource capacities
+- Geometry-derived volume
+
+while allowing MFT and RealFuels to remain responsible for allocation and switching behavior.
+
+---
+
+# B9 Part Switch Integration
+
+**Back to:** [README.md → Compatibility](README.md#compatibility)
+
+Supported:
+
+```text
+Static mesh variants
+TEXTURE blocks
+RESOURCE blocks
+NODE modifiers
+```
+
+Unsupported:
+
+```text
+Geometry-moving TRANSFORM blocks
+Some MATERIAL systems
+Transform-driven geometry replacement
+```
+
+---
+
+## B9 Attachment Node Modifiers
+
+PartSculptor supports:
+
+```cfg
+SUBTYPE
+{
+    NODE
+    {
+        ...
+    }
+}
+```
+
+Supported fields:
+
+- position
+- positionOffset
+- size
+
+Supported selectors:
+
+- Exact name
+- Wildcards
+- Regex
+
+---
+
+## Volume Scaling
+
+The following B9 values scale with geometry:
+
+```text
+baseVolume
+volumeAddedToParent
+```
+
+Scaling always references original values.
+
+Repeated switching does not compound volume calculations.
+
+---
+
+# TweakScale Integration
+
+PartSculptor can coexist with:
+
+- TWEAKSCALEEXPONENTS
+- TWEAKSCALEBEHAVIOR
+
+Fallback definitions are included for installations that do not use TweakScale.
+
+---
+
+# Attachment Handling
+
+Stack-node support includes:
+
+- Node resizing
+- Node repositioning
+- Geometry-aware matching
+- Tilt-aware matching
+
+---
+
+## External Attachment Node Updates
+
+PartSculptor tracks:
+
+- Native node positions
+- Pre-morph positions
+- Final positions
+
+This allows geometry updates without repeatedly applying previously calculated offsets.
+
+---
+
+# Export Morphed Parts
+
+**Back to:** [README.md → Procedural Part Generator](README.md#procedural-part-generator)
+
+Experimental feature.
+
+Exports:
+
+```text
+model.mu
+part.cfg
+textures
+```
+
+Location:
+
+```text
+GameData/PartSculptor/Exports/
+```
+
+---
+
+## Export Capabilities
+
+Supported:
+
+- Geometry
+- Nodes
+- Resources
+- Mass
+- Cost
+- Selected modules
+
+Geometry is baked at:
+
+```text
+Scale = 1.0
+```
+
+---
+
+## Configuration Preview
+
+The exporter includes:
+
+- Editable preview
+- Configuration review
+- Validation
+- Saved edits
+
+Exports require manual validation in KSP.
+
+---
+
+## Export Limitations
+
+Not exported:
+
+- Skinning
+- Runtime effects
+- Animation clips
+- Unsupported shaders
+
+---
+
+# Weld Parts
+
+**Back to:** [README.md → Compatibility](README.md#compatibility)
+
+Experimental feature.
+
+Combines multiple selected parts into a single exported part.
+
+---
+
+## Supports
+
+- Mesh merging
+- Collider export
+- Resource merging
+- Cost merging
+- Mass merging
+
+---
+
+## Not Weldable
+
+- Procedural Parts
+- Generated procedural parts
+- Infernal Robotics parts
+- Breaking Ground robotics parts
+
+---
+
+## Welding Notes
+
+The original vessel is never modified.
+
+The exported part becomes a new standalone part.
+
+Functional modules require validation after export.
+
+---
+
+# Configuration Reference
+
+## maxFaceTilt
+
+```cfg
+maxFaceTilt = 2.5
+```
+
+Controls maximum allowable tilt slope.
+
+---
+
+## debugLogChanges
+
+```cfg
+debugLogChanges = true
+```
+
+Enables:
+
+- Geometry diagnostics
+- Face-matching diagnostics
+- Collision diagnostics
+- Launch restoration diagnostics
+
+Restart KSP after changing this setting.
+
+---
+
+# Logging and Diagnostics
+
+Logged information includes:
+
+- Screen messages
+- Face-matching operations
+- Procedural Geometry operations
+- Export information
+- Launch restoration
+
+Location:
+
+```text
+KSP.log
+```
+
+Useful search terms:
+
+```text
+ScaleDebug
+PG collision fallback
+launch geometry
+Export collider
+ScreenMessage
+```
+
+---
+
+# Launch Placement Diagnostics
+
+PartSculptor includes geometry-restoration logic during flight initialization.
+
+Goals:
+
+- Restore saved geometry
+- Correct collider placement
+- Recover procedural modifications
+
+Search:
+
+```text
+[launch geometry]
+```
+
+inside:
+
+```text
+KSP.log
+```
+
+for diagnostics.
+
+---
+
+# Advanced Troubleshooting
+
+## Morph Handles Missing
+
+Check:
+
+- Mesh readability
+- Collider support
+- Variant compatibility
+- Procedural restrictions
+
+---
+
+## Fuel Capacity Mismatch
+
+Verify:
+
+- Fuel switcher
+- Resource monitor mods
+- B9 configuration
+
+---
+
+## Export Failures
+
+Verify:
+
+- Supported modules
+- Collider availability
+- Export configuration review
+
+---
+
+## Collision Fallback Issues
+
+Search:
+
+```text
+PG collision fallback
+```
+
+inside KSP.log.
+
+---
+
+# Technical Limitations
+
+Unsupported systems include:
+
+- Procedural Parts
+- Unsupported collider types
+- Certain robotics
+- Certain transform-driven mesh systems
+- Some skinned meshes
+
+---
+
+# Compatibility Notes
+
+Always validate:
+
+- Variant switching
+- Resource switching
+- Attachments
+- Docking
+- Procedural edits
+- Exported parts
+- Welded parts
+
+before using them in flight.
+
+---
+
+# Return to README
+
+For installation, setup, and everyday usage instructions, see:
+
+**README.md**

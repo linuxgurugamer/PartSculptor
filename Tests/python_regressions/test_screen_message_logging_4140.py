@@ -18,7 +18,7 @@ class ScreenMessageLogging4140(unittest.TestCase):
                   for name, source in sources.items()]
         self.assertEqual([(name, count) for name, count in direct if count],
                          [('PartSculptorScreenMessages.cs', 1)])
-        self.assertEqual(MAIN.count('PartSculptorScreenMessages.Post('), 3)
+        self.assertEqual(MAIN.count('PartSculptorScreenMessages.Post('), 4)
         self.assertEqual(TOOL.count('PartSculptorScreenMessages.Post('), 3)
         self.assertIn('clicked, faceStatus', TOOL)
         self.assertIn('selectedModule.part, faceStatus', TOOL)
@@ -59,8 +59,8 @@ class ScreenMessageLogging4140(unittest.TestCase):
 
     def test_version_and_docs(self):
         for relative in ('PartSculptor.version', 'GameData/PartSculptor/PartSculptor.version'):
-            self.assertEqual(23, json.loads((ROOT / relative).read_text())['VERSION']['BUILD'])
-        self.assertIn('AssemblyVersion("0.0.5.23")',
+            self.assertEqual(41, json.loads((ROOT / relative).read_text())['VERSION']['BUILD'])
+        self.assertIn('AssemblyVersion("0.0.6.42")',
                       (SRC / 'AssemblyVersion.cs').read_text())
         self.assertEqual((ROOT / 'README.md').read_bytes(),
                          (ROOT / 'GameData/PartSculptor/README.md').read_bytes())
