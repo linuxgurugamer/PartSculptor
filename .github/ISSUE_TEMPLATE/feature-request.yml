@@ -1,0 +1,76 @@
+name: Feature request
+description: Suggest an improvement or new capability for PartSculptor
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting a feature. Please search existing issues first to avoid duplicates, and include enough detail for maintainers to understand the desired behavior.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What do you want to accomplish, and what prevents you from doing it today?
+      placeholder: Describe the workflow or limitation this feature would address.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior you would like to see.
+      placeholder: Explain what should happen, where it should appear, and how the user should interact with it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds
+      description: Describe other solutions or workarounds you have considered.
+      placeholder: A different design, manual workaround, or existing mod behavior.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Feature area
+      description: Choose the area that best matches the request.
+      options:
+        - Scaling
+        - Face morphing
+        - Procedural Geometry
+        - Procedural part generator
+        - Vessel Inspector
+        - Presets
+        - Attachment handling
+        - Export or welding
+        - Mod compatibility
+        - Settings and configuration
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance details
+      description: Optional examples of exact behavior, limits, or edge cases that would make this feature complete.
+      placeholder: |
+        1. The option should appear in...
+        2. When the user does..., the result should be...
+        3. It should also handle...
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: Additional context
+      description: Add screenshots, examples, craft files, or links that help explain the request.
+    validations:
+      required: false
