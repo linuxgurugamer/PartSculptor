@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a problem with PartSculptor
+title: "[Bug]: "
+labels: []
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please provide enough detail to help us reproduce it.
+
+  - type: input
+    id: version
+    attributes:
+      label: PartSculptor version
+      description: Include the mod version, and how you installed it if relevant.
+      placeholder: "e.g. 1.2.3"
+    validations:
+      required: true
+
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      placeholder: "e.g. KSP 1.12.5"
+    validations:
+      required: true
+
+  - type: textarea
+    id: bug-description
+    attributes:
+      label: What happened?
+      description: Describe the problem. Include what you were doing when it occurred.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: List the steps that reliably reproduce the problem.
+      placeholder: |
+        1. Load a craft with...
+        2. Resize the part...
+        3. Observe...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs, screenshots, or craft file
+      description: Attach relevant files or paste useful log excerpts. Remove personal information before sharing logs.
+    validations:
+      required: false

@@ -4,6 +4,7 @@
     <File Path="deploy.bat" />
     <File Path="GameData/PartSculptor/Patches/ScaleExponents.cfg" />
     <File Path="GameData/PartSculptor/Patches/PartSculptor.cfg" />
+    <File Path="ISSUE_TEMPLATE/config.yml" />
     <File Path="jenkins.txt" />
     <File Path="License.md" />
     <File Path="README.md" />
