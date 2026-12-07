@@ -26,7 +26,7 @@
     <DebugType>pdbonly</DebugType>
     <Optimize>true</Optimize>
     <OutputPath>bin\Release\</OutputPath>
-    <DefineConstants>TRACE</DefineConstants>
+    <DefineConstants>DEBUG;TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
@@ -41,13 +41,12 @@
       <HintPath>$(KSPDIR)\GameData\000_ClickThroughBlocker\Plugins\ClickThroughBlocker.dll</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="EngineRatioScanner">
+      <HintPath>R:\KSP\KSP_1.12.5-dev\GameData\SpaceTuxLibrary\Plugins\EngineRatioScanner.dll</HintPath>
+    </Reference>
     <Reference Include="KSP_Log">
       <HintPath>$(KSPDIR)\GameData\SpaceTuxLibrary\Plugins\KSP_Log.dll</HintPath>
     </Reference>
-    <Reference Include="EngineRatioScanner">
-      <HintPath>$(KSPDIR)\GameData\SpaceTuxLibrary\Plugins\EngineRatioScanner.dll</HintPath>
-    </Reference>
-
     <Reference Include="ToolbarController">
       <HintPath>$(KSPDIR)\GameData\001_ToolbarControl\Plugins\ToolbarControl.dll</HintPath>
       <Private>False</Private>
@@ -106,6 +105,7 @@
     <Compile Include="ScaledValuesWindow.cs" />
     <Compile Include="Settings.cs" />
     <Compile Include="VesselInspector.cs" />
+    <Compile Include="WendedPartCategoryAddon.cs" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="AssemblyVersion.tt">

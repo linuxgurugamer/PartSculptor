@@ -12,8 +12,6 @@ using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
 
-[assembly: KSPAssemblyDependency("EngineRatioScanner", 1, 0)]
-
 namespace PartSculptor
 {
 
@@ -32,6 +30,8 @@ namespace PartSculptor
     public class ExcludePartSculptor : PartModule
     {
     }
+
+    public class Welded: PartModule { }
 
     public partial class ModulePartSculptor : PartModule, IPartMassModifier, IPartCostModifier
     {
@@ -69,7 +69,8 @@ namespace PartSculptor
                 }
                 foreach (BaseEvent action in Events)
                 {
-                    if (action == Events["ToggleControlsWindow"]) continue;
+                    if (action == Events["ToggleControlsWindow"] ||
+                        action == Events["WeldParts"]) continue;
                     pawEventsBeforeHide[action] = action.guiActiveEditor;
                     action.guiActiveEditor = false;
                 }
@@ -91,9 +92,11 @@ namespace PartSculptor
                         HighLogic.CurrentGame != null &&
                         HighLogic.CurrentGame.Mode == Game.Modes.CAREER;
             }
-            // Never hide the one action which opens the full editor window.
+            // Keep the controls-window opener and welding action visible in the editor.
             BaseEvent opener = Events["ToggleControlsWindow"];
             if (opener != null) opener.guiActiveEditor = true;
+            BaseEvent weld = Events["WeldParts"];
+            if (weld != null) weld.guiActiveEditor = true;
             if (part != null && part.PartActionWindow != null)
                 part.PartActionWindow.displayDirty = true;
         }

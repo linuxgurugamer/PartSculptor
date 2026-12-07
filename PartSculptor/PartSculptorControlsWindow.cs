@@ -686,7 +686,7 @@ namespace PartSculptor
                     CloseControlsWindowFor(this);
             }
             bool hidePAW = GUILayout.Toggle(Settings.HidePartSculptorPAWControls,
-                "Hide other PartSculptor PAW controls (keep window button)");
+                "Hide other PartSculptor PAW controls (keep window and weld buttons)");
             if (hidePAW != Settings.HidePartSculptorPAWControls)
             {
                 string preferenceError;

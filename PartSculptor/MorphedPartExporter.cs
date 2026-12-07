@@ -1,3 +1,4 @@
+using System.Linq;
 // Native KSP .mu v5 writer for static snapshots of the live editor model.
 // File-format reference: https://github.com/taniwha/io_object_mu/blob/master/mu.py
 // Independent implementation: Unity coordinates are already the native MU coordinates.
@@ -112,7 +113,7 @@ namespace PartSculptor
         static Vector2 previewScroll;
         static string previewText, previewBaseline, previewStatus;
         static string savedConfig, savedBaseline;
-        static bool welding, removeWeldFunctionality, confirmWeldWarning;
+        static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
         static bool weldCompleted, weldCompletionPending;
         static int weldRevision, previewWeldRevision, savedWeldRevision;
         static Part weldAnchor;
@@ -154,6 +155,7 @@ namespace PartSculptor
             welding = true;
             weldCompleted = weldCompletionPending = false;
             removeWeldFunctionality = false;
+            weldUseOriginalConfig = true;
             confirmWeldWarning = false;
             weldRevision = 0;
             ClearWeldCache();
@@ -272,9 +274,13 @@ namespace PartSculptor
             weldRemoveWarning = MorphedPartExporter.WeldWarning(features, true);
             weldRemoveLabel = MorphedPartExporter.WeldRemoveLabel(features);
         }
+        static string WeldConfigBasis()
+        {
+            return weldUseOriginalConfig ? "original files before ModuleManager" : "loaded configs after ModuleManager";
+        }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, removeWeldFunctionality);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, removeWeldFunctionality, weldUseOriginalConfig);
         }
         static void DrawWeldComplete(int id)
         {
@@ -338,12 +344,28 @@ namespace PartSculptor
                 }
             }
             GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts and Infernal Robotics or stock robotics parts cannot be welded, even as static snapshots.", wrap);
-            bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldRemoveLabel);
+            GUILayout.Label("Config source for all selected parts:", wrap);
+            int configSource = GUILayout.SelectionGrid(weldUseOriginalConfig ? 0 : 1,
+                new[] { "Original config files", "After ModuleManager patches" }, 2);
+            if ((configSource == 0 || configSource == 1) && (configSource == 0) != weldUseOriginalConfig)
+            {
+                weldUseOriginalConfig = configSource == 0;
+                ++weldRevision; confirmWeldWarning = false;
+                // A preview saved under the other source must never be displayed or exported.
+                ClearPreview();
+                failed = false;
+                status = "Config source changed to " + WeldConfigBasis() + ". Preview will be regenerated.";
+            }
+            GUILayout.Label("Active config source: " + WeldConfigBasis(), wrap);
+            GUILayout.Label("Original file comments are preserved in either mode. Live geometry, resources, mass, cost and crew are still combined from the vessel.", wrap);
+            if (weldUseOriginalConfig)
+                GUILayout.Label("Original configs may contain different modules or conditional nodes. Review the preview carefully; a missing literal PART blocks export in this mode. ModuleManager will still process the new part on restart.", wrap);
+            bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
-            bool hasFunctionality = weldFeatures != MorphedPartExporter.WeldFeatures.None;
+            bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None;
             GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
             warning.normal.textColor = Color.yellow;
-            GUILayout.Label(hasFunctionality ? (removeWeldFunctionality ? weldRemoveWarning : weldRetainWarning) :
+            GUILayout.Label(weldFeatures != MorphedPartExporter.WeldFeatures.None ? (removeWeldFunctionality ? weldRemoveWarning : weldRetainWarning) :
                 "Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; title and description come from the reference part. The original vessel is unchanged.", hasFunctionality ? warning : wrap);
             bool warningEnabled = GUI.enabled;
             GUI.enabled = warningEnabled && hasFunctionality;
@@ -373,7 +395,7 @@ namespace PartSculptor
                         ValidateWeldWarning();
                         if (savedConfig != null && savedWeldRevision != weldRevision)
                             throw new InvalidOperationException("Selection changed. Reopen Preview config, reset to generated and review your edits.");
-                        status = "Exported to " + MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, savedConfig, savedBaseline, removeWeldFunctionality) + "\nRestart KSP to load the new part.";
+                        status = "Exported to " + MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig) + "\nRestart KSP to load the new part.";
                         failed = false;
                         weldCompletionPending = true;
                     }
@@ -499,6 +521,7 @@ namespace PartSculptor
                 // Choices from a different source must not be silently reused.
                 var replacement = owner.GetExportPlan(originalConfig);
                 plan = replacement;
+                ClearPreview();
                 review = plan.HasIssues;
                 failed = false;
                 bodyScroll = Vector2.zero;
@@ -522,7 +545,7 @@ namespace PartSculptor
                 weldCacheDirty = true;
                 throw new InvalidOperationException("Selected part functionality changed. Review the updated weld warning before continuing.");
             }
-            if (liveFeatures != MorphedPartExporter.WeldFeatures.None && !confirmWeldWarning)
+            if ((weldUseOriginalConfig || liveFeatures != MorphedPartExporter.WeldFeatures.None) && !confirmWeldWarning)
                 throw new InvalidOperationException("Acknowledge the weld warning before continuing.");
         }
         static void OpenPreview()
@@ -794,7 +817,7 @@ namespace PartSculptor
             internal void Validate(Part part, Transform model)
             {
                 ExportPlan fresh = CreatePlan(part, model, UseOriginalConfig);
-                // Raw ConfigNode.Load creates new objects every time. Check the
+                // Parsing the raw file creates new objects every time. Check the
                 // original file contents, not ConfigNode object identity, in that mode.
                 if (UseOriginalConfig && (!string.Equals(fresh.OriginalConfigPath, OriginalConfigPath, StringComparison.Ordinal) ||
                     !string.Equals(fresh.OriginalFileText, OriginalFileText, StringComparison.Ordinal)))
@@ -818,10 +841,11 @@ namespace PartSculptor
             path = Path.GetFullPath(path);
             if (!File.Exists(path)) throw new FileNotFoundException("Original part config not found: " + path);
             string snapshot = File.ReadAllText(path);
-            ConfigNode root = ConfigNode.Load(path);
+            // Parse exactly the disk snapshot, never a GameDatabase node or MM cache.
+            if (!string.Equals(Path.GetExtension(path), ".cfg", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Expected an original .cfg file, not a database/cache: " + path);
+            ConfigNode root = ConfigNode.Parse(snapshot);
             if (root == null) throw new InvalidOperationException("Cannot parse original part config: " + path);
-            if (!string.Equals(snapshot, File.ReadAllText(path), StringComparison.Ordinal))
-                throw new InvalidOperationException("Original part config changed while reading: " + path);
             ConfigNode[] candidates = root.name == "PART" ? new[] { root } : root.GetNodes("PART");
             ConfigNode result = null;
             foreach (ConfigNode candidate in candidates)
@@ -1079,6 +1103,18 @@ namespace PartSculptor
             VABOrganizerHelper.RemoveVABOrganizer(cfg);
             cfg.AddNode("VABORGANIZER:NEEDS[VABOrganizer]").AddValue("organizerSubcategory", "morphed");
         }
+        // Preserve existing search tags and append missing whole words only.
+        static bool EnsureExportTags(ConfigNode cfg)
+        {
+            string tags = cfg.GetValue("tags") ?? "";
+            var words = new HashSet<string>(Regex.Split(tags.Trim(), @"\s+"), StringComparer.OrdinalIgnoreCase);
+            string updated = tags.TrimEnd();
+            foreach (string tag in new[] { "weld", "welded" })
+                if (words.Add(tag)) updated += (updated.Length == 0 ? "" : " ") + tag;
+            if (updated == tags) return false;
+            cfg.SetValue("tags", updated, true);
+            return true;
+        }
         static string EnsureExportOrganizer(string text)
         {
             ConfigNode root = ConfigNode.Parse(text);
@@ -1087,8 +1123,9 @@ namespace PartSculptor
             string previous = before.Length == 1 && cfg.GetNodes("VABORGANIZER").Length == 0
                 && before[0].GetValues("organizerSubcategory").Length == 1
                 ? before[0].GetValue("organizerSubcategory") : null;
+            bool tagsChanged = EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
-            if (previous == cfg.GetNode("VABORGANIZER:NEEDS[VABOrganizer]").GetValue("organizerSubcategory")) return text;
+            if (!tagsChanged && previous == cfg.GetNode("VABORGANIZER:NEEDS[VABOrganizer]").GetValue("organizerSubcategory")) return text;
             var result = new StringBuilder();
             WriteConfigNode(result, cfg, 0);
             return result.ToString();
@@ -1209,7 +1246,9 @@ namespace PartSculptor
             var cfg = new ConfigNode("PART");
             foreach (ConfigNode.Value v in source.values)
                 if (!SkipValue(v.name)) cfg.AddValue(v.name, v.value);
-            CopyLiveNumbers(source, cfg, part, true);
+            // In original mode these fields must come from disk, not patched runtime values.
+            // Geometry and explicitly baked additive properties below still use the live part.
+            if (!plan.UseOriginalConfig) CopyLiveNumbers(source, cfg, part, true);
             cfg.AddValue("name", name);
             cfg.AddValue("title", name);
             cfg.AddValue("scale", "1");
@@ -1260,6 +1299,7 @@ namespace PartSculptor
             }
             if (!plan.RemoveIVA)
                 foreach (ConfigNode iva in source.GetNodes("INTERNAL")) cfg.AddNode(Copy(iva));
+            EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
             return cfg;
         }
@@ -1287,6 +1327,9 @@ namespace PartSculptor
             internal Vector3 Position;
             internal Quaternion Rotation;
             internal double Mass, DryCost;
+            internal ConfigNode Config;
+            internal string OriginalPath, OriginalText, OriginalReadError;
+            internal bool UseOriginalConfig;
         }
         sealed class WeldedResource
         {
@@ -1445,20 +1488,24 @@ namespace PartSculptor
         }
         // Match configured instances by name and ordinal, like the single-part exporter.
         // Only removed/unmapped modifiers are baked; retained modules can calculate their own modifiers.
-        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality)
+        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality, ConfigNode sourceConfig = null)
         {
             var retained = new HashSet<PartModule>();
             if (removeFunctionality) return retained;
-            foreach (ConfigNode config in p.partInfo.partConfig.GetNodes("MODULE"))
+            foreach (ConfigNode config in WeldConfigModules(sourceConfig ?? p.partInfo.partConfig))
             {
                 string type = config.GetValue("name") ?? "";
-                if (Baked.Contains(type)) continue;
+                if (Baked.Contains(type) || type == "Welded") continue;
                 foreach (PartModule m in p.Modules)
                     if (m != null && m.moduleName == type && retained.Add(m)) break;
             }
             return retained;
         }
-        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality)
+        static IEnumerable<ConfigNode> WeldConfigModules(ConfigNode config)
+        {
+            return config.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal));
+        }
+        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig)
         {
             if (!HighLogic.LoadedSceneIsEditor || EditorLogic.fetch == null || EditorLogic.fetch.ship == null ||
                 anchor == null || parts == null || parts.Count < 2 || parts[0] != anchor)
@@ -1476,6 +1523,9 @@ namespace PartSculptor
             var reached = ConnectedWeldParts(anchor, selected);
             if (reached.Count != parts.Count) throw new InvalidOperationException("Selected parts must form one connected assembly.");
             var result = new List<WeldSource>();
+            // Read each distinct source once per preview/export operation.
+            var originalPlans = new Dictionary<AvailablePart, ExportPlan>();
+            var originalErrors = new Dictionary<AvailablePart, string>();
             Quaternion inverse = Quaternion.Inverse(anchor.transform.rotation);
             foreach (Part p in parts)
             {
@@ -1491,6 +1541,43 @@ namespace PartSculptor
                     Morph = sculptor != null ? sculptor.GetWeldMorph(model, syncColliders) : null,
                     Position = inverse * (p.transform.position - anchor.transform.position),
                     Rotation = inverse * p.transform.rotation };
+                source.UseOriginalConfig = useOriginalConfig;
+                ExportPlan originalPlan;
+                string originalError;
+                if (!originalPlans.TryGetValue(p.partInfo, out originalPlan) && !originalErrors.TryGetValue(p.partInfo, out originalError))
+                {
+                    originalPlan = new ExportPlan();
+                    try
+                    {
+                        // Read comments even if the literal PART is absent (patch-created parts).
+                        if (useOriginalConfig) originalPlan.Source = LoadOriginalConfig(p, originalPlan);
+                        else
+                        {
+                            originalPlan.OriginalConfigPath = p.GetPartFilePath();
+                            originalPlan.OriginalFileText = File.ReadAllText(originalPlan.OriginalConfigPath);
+                        }
+                        originalPlans.Add(p.partInfo, originalPlan);
+                    }
+                    catch (Exception ex) { originalErrors.Add(p.partInfo, ex.Message); originalPlan = null; }
+                }
+                if (originalPlan != null)
+                {
+                    source.OriginalPath = p.GetPartGameDataFilePath();
+                    source.OriginalText = originalPlan.OriginalFileText;
+                }
+                else
+                {
+                    source.OriginalReadError = originalErrors[p.partInfo];
+                    if (useOriginalConfig) throw new InvalidOperationException("Cannot use original config for " + p.partInfo.name + ": " + source.OriginalReadError);
+                }
+                // Select the authoritative node exactly once. No loaded-config fallback in raw mode.
+                source.Config = useOriginalConfig ? originalPlan.Source : p.partInfo.partConfig;
+                if (source.Config == null || (useOriginalConfig && ReferenceEquals(source.Config, p.partInfo.partConfig)))
+                    throw new InvalidOperationException("Could not obtain the requested config source for " + p.partInfo.name);
+                if (syncColliders)
+                    Log.Info("[weld-config] " + p.partInfo.name + " basis=" +
+                        (useOriginalConfig ? "original disk file " + source.OriginalPath : "loaded after ModuleManager") +
+                        "; configured modules=" + string.Join(", ", WeldConfigModules(source.Config).Select(m => m.GetValue("name") ?? "(unnamed)").ToArray()));
                 Part prefab = p.partInfo.partPrefab;
                 float baseMass = prefab != null ? prefab.mass : p.mass;
                 double baseCost = p.partInfo.cost;
@@ -1500,7 +1587,7 @@ namespace PartSculptor
                 source.Mass = baseMass; source.DryCost = baseCost;
                 var situation = default(ModifierStagingSituation);
                 // Bake modifiers only if their module will not exist in the exported config.
-                var retained = RetainedWeldModules(p, removeFunctionality);
+                var retained = RetainedWeldModules(p, removeFunctionality, source.Config);
                 foreach (PartModule m in p.Modules)
                 {
                     if (m == null || !m.isEnabled || retained.Contains(m)) continue;
@@ -1522,7 +1609,7 @@ namespace PartSculptor
         static void AddWeldedNode(ConfigNode cfg, WeldSource source, string key, string oldKey, AttachNode node)
         {
             string text = Vector(WeldPoint(source, node.position)) + ", " + Vector(source.Rotation * node.orientation) + ", " + node.size.ToString(CultureInfo.InvariantCulture);
-            string original = source.Part.partInfo.partConfig.GetValue(oldKey);
+            string original = source.Config.GetValue(oldKey);
             if (original != null)
             {
                 string[] fields = original.Split(',');
@@ -1551,16 +1638,16 @@ namespace PartSculptor
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (WeldSource source in sources)
             {
-                foreach (ConfigNode.Value field in source.Part.partInfo.partConfig.values)
+                foreach (ConfigNode.Value field in source.Config.values)
                 {
                     string key = field.name;
                     if (SkipWeldValue(key) || !seen.Add(key)) continue;
-                    string[] first = source.Part.partInfo.partConfig.GetValues(key);
+                    string[] first = source.Config.GetValues(key);
                     double minimum = double.PositiveInfinity;
                     bool numeric = first.Length == 1;
                     foreach (WeldSource candidate in sources)
                     {
-                        string[] values = candidate.Part.partInfo.partConfig.GetValues(key);
+                        string[] values = candidate.Config.GetValues(key);
                         if (values.Length == 0) continue;
                         double value;
                         if (values.Length != 1 || !double.TryParse(values[0], NumberStyles.Float,
@@ -1580,7 +1667,7 @@ namespace PartSculptor
         static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, bool removeFunctionality)
         {
             var cfg = new ConfigNode("PART");
-            ConfigNode first = sources[0].Part.partInfo.partConfig;
+            ConfigNode first = sources[0].Config;
             CopyWeldValues(cfg, sources);
             cfg.AddValue("name", name); cfg.AddValue("module", "Part");
             cfg.AddValue("title", first.GetValue("title") ?? sources[0].Part.partInfo.title ?? name);
@@ -1608,12 +1695,12 @@ namespace PartSculptor
                 WeldSource source = sources[i]; Part p = source.Part;
                 mass += source.Mass; cost += source.DryCost;
                 center += (float)source.Mass * WeldPoint(source, p.CoMOffset);
-                ConfigNode original = p.partInfo.partConfig;
+                ConfigNode original = source.Config;
                 if (!removeFunctionality)
                 {
                     crewCapacity += p.CrewCapacity;
-                    foreach (ConfigNode module in original.GetNodes("MODULE"))
-                        if (!Baked.Contains(module.GetValue("name") ?? "")) cfg.AddNode(Copy(module));
+                    foreach (ConfigNode module in WeldConfigModules(original))
+                        if (!Baked.Contains(module.GetValue("name") ?? "") && module.GetValue("name") != "Welded") cfg.AddNode(Copy(module));
                     // KSP PART supports one INTERNAL. Anchor comes first, then stable selection order.
                     if (retainedIVA == null)
                         foreach (ConfigNode iva in original.GetNodes("INTERNAL")) { retainedIVA = Copy(iva); break; }
@@ -1675,24 +1762,166 @@ namespace PartSculptor
             cfg.AddValue("breakingForce", Number(force)); cfg.AddValue("breakingTorque", Number(torque));
             WeldDefault(cfg, "dragModelType", "default"); WeldDefault(cfg, "maximum_drag", "0.2");
             WeldDefault(cfg, "minimum_drag", "0.2"); WeldDefault(cfg, "angularDrag", "2");
+            cfg.AddNode("MODULE").AddValue("name", "Welded");
+            EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
             return cfg;
         }
+        // Comments are emitted as text, not ConfigNode values: KSP discards comments when parsing.
+        const string WeldCommentBegin = "// PartSculptor weld report begin";
+        const string WeldCommentEnd = "// PartSculptor weld report end";
+        static string WeldCommentSafe(string value)
+        {
+            return (value ?? "(unknown)").Replace('\r', ' ').Replace('\n', ' ');
+        }
+        static bool IsWeldRisk(string type)
+        {
+            return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type);
+        }
+        static string WeldReport(List<WeldSource> sources, ConfigNode finalConfig, bool removeFunctionality)
+        {
+            var report = new StringBuilder();
+            const string indent = "\t\t";
+            Action<string> comment = line => report.Append(indent).Append("// ").AppendLine(WeldCommentSafe(line));
+            report.Append(indent).AppendLine(WeldCommentBegin);
+            comment("Marker for a welded part; original source parts:");
+            foreach (var group in sources.GroupBy(source => new {
+                Name = source.Config.GetValue("name") ?? source.Part.partInfo.name,
+                Title = source.Part.partInfo.title }))
+                comment(group.Count() + " x " + group.Key.Name + " - " + group.Key.Title);
+            comment("Config basis: " + (sources[0].UseOriginalConfig ? "Original files before ModuleManager" : "Loaded configs after ModuleManager"));
+            comment("Original source file comments (including inline comments; grouped by file):");
+            foreach (var group in sources.GroupBy(source => source.OriginalPath ?? source.Part.partInfo.name))
+            {
+                WeldSource source = group.First();
+                comment("Source file: " + group.Key + " (" + string.Join(", ", group.Select(x => x.Part.partInfo.name).Distinct().ToArray()) + ")");
+                if (source.OriginalText == null)
+                {
+                    comment("Original comments unavailable: " + source.OriginalReadError);
+                    continue;
+                }
+                using (var reader = new StringReader(source.OriginalText))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                    {
+                        int start = line.IndexOf("//", StringComparison.Ordinal);
+                        if (start >= 0) comment("  " + line);
+                    }
+                }
+            }
+            bool useOriginalConfig = sources[0].UseOriginalConfig;
+            if (useOriginalConfig)
+                comment("Potentially problematic modules (original config definitions):");
+            else
+            {
+                comment("Potentially problematic modules (selected config and live diagnostics):");
+                comment("Configured counts refer to the selected config basis; live counts refer to the current vessel.");
+                comment("Live-only diagnostics are not config definitions. See final config counts below.");
+            }
+            bool any = false;
+            for (int i = 0; i < sources.Count; ++i)
+            {
+                Part part = sources[i].Part;
+                ConfigNode original = sources[i].Config;
+                var configured = WeldConfigModules(original).Select(m => m.GetValue("name"))
+                    .Where(IsWeldRisk).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+                // Original-config exports must not report modules introduced only by patches,
+                // including extra live instances of a module that is also in the original file.
+                var runtime = useOriginalConfig ? new Dictionary<string, int>(StringComparer.Ordinal) :
+                    part.Modules.Cast<PartModule>().Where(m => m != null && IsWeldRisk(m.moduleName))
+                    .GroupBy(m => m.moduleName).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+                foreach (string type in configured.Keys.Union(runtime.Keys).OrderBy(n => n, StringComparer.Ordinal))
+                {
+                    any = true;
+                    int configCount, runtimeCount;
+                    configured.TryGetValue(type, out configCount);
+                    runtime.TryGetValue(type, out runtimeCount);
+                    string counts = useOriginalConfig ? " (configured: " + configCount + ")" :
+                        " (configured: " + configCount + ", live: " + runtimeCount + ")" +
+                        (configCount == 0 ? " [live-only diagnostic]" : "");
+                    comment("  Source #" + (i + 1) + " " + (original.GetValue("name") ?? part.partInfo.name) +
+                        ": " + type + counts);
+                    if (configCount > 0)
+                        comment("    " + (removeFunctionality ? "Removed by static weld option." : "Configured instances retained by generated weld."));
+                }
+            }
+            if (!any) comment(useOriginalConfig ? "  None detected in original configs." : "  None detected in source configs or live modules.");
+            comment("Final config functional module counts (after any preview edits):");
+            var finalModules = finalConfig.nodes.Cast<ConfigNode>()
+                .Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal))
+                .Select(n => n.GetValue("name")).Where(IsWeldRisk).GroupBy(n => n).OrderBy(g => g.Key, StringComparer.Ordinal);
+            bool finalAny = false;
+            foreach (var group in finalModules) { finalAny = true; comment("  " + group.Count() + " x " + group.Key); }
+            if (!finalAny) comment("  None.");
+            comment("Retained modules are experimental: verify transforms, animations, effects, node IDs,");
+            comment("module dependencies, resource use and mass/cost modifiers before flight.");
+            report.Append(indent).AppendLine(WeldCommentEnd);
+            return report.ToString();
+        }
+        static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            var markers = cfg.GetNodes("MODULE").Where(m => m.GetValue("name") == "Welded").ToArray();
+            if (markers.Length != 1)
+            {
+                foreach (ConfigNode marker in markers) cfg.RemoveNode(marker);
+                cfg.AddNode("MODULE").AddValue("name", "Welded");
+                var normalized = new StringBuilder(); WriteConfigNode(normalized, cfg, 0); text = normalized.ToString();
+            }
+            // Strip only our previous generated report; preserve other preview comments where possible.
+            text = Regex.Replace(text, @"(?m)^[ \t]*" + Regex.Escape(WeldCommentBegin) +
+                @"[ \t]*\r?\n[\s\S]*?^[ \t]*" + Regex.Escape(WeldCommentEnd) + @"[ \t]*(?:\r?\n|$)", "");
+            string report = WeldReport(sources, cfg, removeFunctionality);
+            // Identify a direct PART/MODULE name value, not a nested module or a comment.
+            int depth = 0;
+            string pending = null, topNode = null;
+            foreach (Match match in Regex.Matches(text, @"[^\r\n]+(?:\r?\n|$)"))
+            {
+                string line = match.Value;
+                int comment = line.IndexOf("//", StringComparison.Ordinal);
+                string code = (comment < 0 ? line : line.Substring(0, comment)).Trim();
+                if (code.Length == 0) continue;
+                if (code.IndexOf('=') >= 0)
+                {
+                    if (depth == 2 && topNode == "MODULE" && Regex.IsMatch(code, @"^name\s*=\s*Welded$"))
+                    {
+                        int offset = match.Index + match.Length;
+                        return text.Insert(offset, (line.EndsWith("\n", StringComparison.Ordinal) ? "" : Environment.NewLine) + report);
+                    }
+                    continue;
+                }
+                foreach (char ch in code)
+                {
+                    if (ch == '{') { if (depth == 1) topNode = (pending ?? "").Trim(); ++depth; pending = null; }
+                    else if (ch == '}') { --depth; if (depth == 1) topNode = null; pending = null; }
+                    else pending = (pending ?? "") + ch;
+                }
+                if (pending != null) pending = pending.Trim();
+            }
+            // Unusual preview formatting: canonical serialization guarantees a recognizable marker.
+            var canonical = new StringBuilder(); WriteConfigNode(canonical, cfg, 0);
+            string formatted = canonical.ToString();
+            if (formatted == text) throw new InvalidOperationException("Cannot locate the Welded module for its report.");
+            return AddWeldReport(formatted, sources, removeFunctionality);
+        }
         static string WeldedText(List<WeldSource> sources, string name, bool removeFunctionality)
         {
-            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, removeFunctionality), 0); return text.ToString();
+            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, removeFunctionality), 0);
+            return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, bool removeFunctionality)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, bool removeFunctionality, bool useOriginalConfig = true)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
-            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality), name, removeFunctionality);
+            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, removeFunctionality);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string editedConfig, string editBaseline, bool removeFunctionality)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string parent = Path.GetFullPath(ExportParent());
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
-            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality);
+            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
             string configText = WeldedText(sources, name, removeFunctionality);
             if (editedConfig != null)
             {
@@ -1701,6 +1930,7 @@ namespace PartSculptor
                 ValidateEditedConfig(editedConfig, name);
                 configText = editedConfig;
                 configText = EnsureExportOrganizer(configText);
+                configText = AddWeldReport(configText, sources, removeFunctionality);
             }
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);

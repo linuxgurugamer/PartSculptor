@@ -12,7 +12,7 @@ class WeldConfig0610(unittest.TestCase):
         self.assertNotIn('Merge parts', SRC)
         self.assertIn('GUILayout.Button("Weld parts...", actionStyle, actionSize)', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
     def test_reference_metadata(self):
-        self.assertIn('ConfigNode first = sources[0].Part.partInfo.partConfig;', CFG)
+        self.assertIn('ConfigNode first = sources[0].Config;', CFG)
         self.assertIn('cfg.AddValue("title", first.GetValue("title")', CFG)
         self.assertIn('cfg.AddValue("description", first.GetValue("description")', CFG)
     def test_minimum_across_all_configs(self):

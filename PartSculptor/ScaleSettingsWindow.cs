@@ -744,8 +744,8 @@ namespace PartSculptor
                     "This works on its own and takes precedence over Match attached faces for live edits. " +
                     "New part placement uses Match attached faces as before."));
             hidePawControls = GUILayout.Toggle(hidePawControls,
-                new GUIContent("Hide PartSculptor PAW controls (keep window button)",
-                    "When enabled, the PAW shows only the control-window button. " +
+                new GUIContent("Hide PartSculptor PAW controls (keep window and weld buttons)",
+                    "When enabled, the PAW keeps the control-window and Weld parts buttons. " +
                     "The all-controls window follows the selected editor part."));
             childrenDefault = GUILayout.Toggle(childrenDefault,
                 new GUIContent("Stretch children by default",

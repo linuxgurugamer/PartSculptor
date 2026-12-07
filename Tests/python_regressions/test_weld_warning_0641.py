@@ -26,5 +26,5 @@ class WeldWarning0641(unittest.TestCase):
         self.assertIn('weldCacheDirty = true;', SRC.split('static void ValidateWeldWarning()',1)[1].split('static void OpenPreview()',1)[0])
     def test_plain_parts_no_warning(self):
         self.assertIn('if (features == WeldFeatures.None) return null;', WARN)
-        self.assertIn('bool hasFunctionality = weldFeatures != MorphedPartExporter.WeldFeatures.None;', SRC)
+        self.assertIn('bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None;', SRC)
         self.assertIn('(!hasFunctionality || confirmWeldWarning)', SRC)

@@ -20,7 +20,7 @@ class OriginalConfigExport0605(unittest.TestCase):
 
     def test_missing_or_ambiguous_raw_part_cannot_be_exported_as_original(self):
         for text in ('part.GetPartFilePath()', 'Path.GetFullPath(path)', 'if (!File.Exists(path)) throw',
-                     'ConfigNode.Load(path)', 'root.GetNodes("PART")', 'root.name == "PART"',
+                     'ConfigNode.Parse(snapshot)', 'root.GetNodes("PART")', 'root.name == "PART"',
                      'NormalizePartName(candidateName), NormalizePartName(info.name)',
                      'if (result != null)', 'if (result == null)', 'No matching literal PART block'):
             self.assertIn(text, LOAD)

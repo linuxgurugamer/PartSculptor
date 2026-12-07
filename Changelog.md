@@ -1,5 +1,32 @@
 Changelog
 
+0.0.6.68
+	Omit patch-added live-only module diagnostics and live instance counts from original-config weld reports; preserve patched-mode diagnostics and original comments.
+
+0.0.6.67
+	Use original disk config snapshots explicitly; invalidate stale previews on source changes, preserve original scalar values in single-part export, and clarify weld config diagnostics.
+
+0.0.6.66
+	Omit generated comments about omitted live module instances from weld reports.
+
+0.0.6.65
+	Default welding to original config files before ModuleManager patches.
+
+0.0.6.64
+	Choose original or ModuleManager-patched weld configs; preserve original source comments in the weld report.
+
+0.0.6.63
+	Add welded source-part provenance and functional module warnings as comments in preview and exported configs.
+
+0.0.6.62
+	Add weld and welded search tags to exported and welded part configs, preserving existing tags.
+
+0.0.6.61
+	Register the Welded category earlier with an editor readiness fallback and diagnostics; mark welded exports with the Welded module.
+
+0.0.6.60
+	Keep Weld parts visible in the editor PAW even when other PartSculptor controls are hidden.
+
 0.0.6.59
 	Add 10 pixels of spacing after the scaling controls.
 

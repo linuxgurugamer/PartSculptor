@@ -23,12 +23,14 @@ class SelectedControlsWindow135(unittest.TestCase):
         self.assertIn('RequestControlsWindowPart(part);',code('PartSculptor/VesselInspector.cs'))
         self.assertIn('RequestControlsWindowPart(clicked);',code('PartSculptor/EditorStretchTool.cs'))
 
-    def test_paw_visibility_preserves_only_opener(self):
+    def test_paw_visibility_preserves_opener_and_weld(self):
         s=code('PartSculptor/PartSculptor.cs')
         self.assertIn('SetPAWControlsHidden(bool hidden)',s)
         self.assertIn('pawFieldsBeforeHide[field] = field.guiActiveEditor;',s)
         self.assertIn('pawEventsBeforeHide[action] = action.guiActiveEditor;',s)
-        self.assertIn('if (action == Events["ToggleControlsWindow"]) continue;',s)
+        self.assertIn('if (action == Events["ToggleControlsWindow"] ||',s)
+        self.assertIn('action == Events["WeldParts"]) continue;',s)
+        self.assertIn('if (weld != null) weld.guiActiveEditor = true;',s)
         self.assertIn('if (opener != null) opener.guiActiveEditor = true;',s)
         self.assertIn('ApplyPAWControlsVisibility();',s)
         self.assertIn('!Settings.HidePartSculptorPAWControls && Settings.EnableCareerLimits',s)
@@ -42,7 +44,7 @@ class SelectedControlsWindow135(unittest.TestCase):
         self.assertIn('n.TryGetValue("hidePartSculptorPAWControls"',sett)
         self.assertIn('Settings.HidePartSculptorPAWControls = hidePartSculptorPAWControls.Value',sc)
         self.assertIn('node.AddValue("hidePartSculptorPAWControls", hidePawControls)',sc)
-        self.assertIn('Hide PartSculptor PAW controls (keep window button)',sc)
+        self.assertIn('Hide PartSculptor PAW controls (keep window and weld buttons)',sc)
         self.assertIn('SaveHidePAWOnly(hidePAW, out preferenceError)',w)
         self.assertIn('RestoreOpeningSettings()',sc)
 

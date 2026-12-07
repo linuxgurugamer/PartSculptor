@@ -10,5 +10,5 @@
   
  using System.Reflection;
 
- [assembly: AssemblyVersion("0.0.6.59")]
- [assembly: AssemblyFileVersion("0.0.6.59")]
+ [assembly: AssemblyVersion("0.0.6.68")]
+ [assembly: AssemblyFileVersion("0.0.6.68")]
