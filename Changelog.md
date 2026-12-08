@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.97
+	Restrict Part.force_activate(bool) on welded engine parts throughout flight to calls within StageManager.ActivateStage. Track staging scope with Harmony prefix/finalizer and exact stack fallback; log and discard all other activation requests.
+
 0.0.6.96
 	Guard Part.force_activate(bool) against NE_Science.Lab.OnStart on unstarted welded engine parts. Keep normal staging and other activation calls unchanged; do not replay the blocked startup request. Retain Kemini modules; science functionality requires flight testing.
 

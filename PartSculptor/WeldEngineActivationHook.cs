@@ -11,6 +11,9 @@ namespace PartSculptor
     public sealed class WeldEngineActivationHook : MonoBehaviour
     {
         private static bool attempted;
+        // Staging is synchronous. Track its actual call scope even when another
+        // Harmony patch makes ActivateStage appear as a dynamic stack frame.
+        [ThreadStatic] private static int stageActivationDepth;
         private static readonly KSP_Log.Log Log = new KSP_Log.Log("PartSculptor", KSP_Log.Log.LEVEL.DETAIL);
 
         private void Awake()
@@ -48,7 +51,8 @@ namespace PartSculptor
                 { typeof(WeldEngineActivationHook).GetMethod(nameof(AfterActivate), flags) });
                 patch.Invoke(harmony, new object[] { target, prefix, null, null, finalizer });
                 Log.Info("[weld-engine] activation hook installed; MVID=" + target.Module.ModuleVersionId);
-                InstallLabStartupGuard(harmony, methodType, patch);
+                InstallStageContext(harmony, methodType, patch);
+                InstallForceActivateGuard(harmony, methodType, patch);
             }
             catch (Exception ex)
             {
@@ -56,11 +60,48 @@ namespace PartSculptor
             }
         }
 
-        // NE_Science.Lab.OnStart calls Part.force_activate on its host part.
-        // On a weld this would also activate the engine, before startup completes.
-        // Guard the part-level call (not just the engine) so stock does not mark
-        // the part active or consume staging as a side effect of lab startup.
-        private static void InstallLabStartupGuard(object harmony, Type methodType, MethodInfo patch)
+        private static void InstallStageContext(object harmony, Type methodType, MethodInfo patch)
+        {
+            var flags = BindingFlags.Static | BindingFlags.NonPublic;
+            try
+            {
+                int count = 0;
+                foreach (MethodInfo target in typeof(KSP.UI.Screens.StageManager).GetMethods(
+                    BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public |
+                    BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    if (target.Name != "ActivateStage" || target.IsAbstract || target.ContainsGenericParameters) continue;
+                    object prefix = Activator.CreateInstance(methodType, new object[]
+                    { typeof(WeldEngineActivationHook).GetMethod(nameof(BeforeActivateStage), flags) });
+                    object finalizer = Activator.CreateInstance(methodType, new object[]
+                    { typeof(WeldEngineActivationHook).GetMethod(nameof(AfterActivateStage), flags) });
+                    patch.Invoke(harmony, new object[] { target, prefix, null, null, finalizer });
+                    count++;
+                }
+                Log.Info("[weld-engine] StageManager.ActivateStage context installed; overloads=" + count);
+            }
+            catch (Exception ex)
+            {
+                // Exact stock stack-frame detection remains available as a fallback.
+                Log.Info("[weld-engine] staging context installation failed; using stack fallback: " + ex);
+            }
+        }
+
+        private static void BeforeActivateStage(out bool __state)
+        {
+            __state = true;
+            stageActivationDepth++;
+        }
+
+        private static Exception AfterActivateStage(bool __state, Exception __exception)
+        {
+            if (__state && stageActivationDepth > 0) stageActivationDepth--;
+            return __exception;
+        }
+
+        // Block part-level force activation of welded engine parts except during
+        // StageManager.ActivateStage. This applies both before and after startup.
+        private static void InstallForceActivateGuard(object harmony, Type methodType, MethodInfo patch)
         {
             try
             {
@@ -72,40 +113,52 @@ namespace PartSculptor
                     BindingFlags.Static | BindingFlags.NonPublic);
                 object prefix = Activator.CreateInstance(methodType, new object[] { guard });
                 patch.Invoke(harmony, new object[] { target, prefix, null, null, null });
-                Log.Info("[weld-engine] lab startup activation guard installed");
+                Log.Info("[weld-engine] stage-only force_activate guard installed");
             }
             catch (Exception ex)
             {
-                Log.Info("[weld-engine] lab startup activation guard installation failed: " + ex);
+                Log.Info("[weld-engine] stage-only force_activate guard installation failed: " + ex);
             }
         }
 
         private static bool BeforeForceActivate(Part __instance)
         {
+            if (!HighLogic.LoadedSceneIsFlight || __instance == null) return true;
             try
             {
-                if (!HighLogic.LoadedSceneIsFlight || __instance == null || __instance.started ||
-                    !IsWelded(__instance) || __instance.Modules == null) return true;
-                if (__instance.FindModuleImplementing<ModuleEngines>() == null) return true;
-                // Check the exact caller reported in the flight trace. Do not
-                // suppress staging or other mods' explicit activation requests.
-                var frames = new System.Diagnostics.StackTrace(false).GetFrames();
-                if (frames == null) return true;
-                foreach (var frame in frames)
-                {
-                    MethodBase caller = frame.GetMethod();
-                    if (caller == null || caller.DeclaringType == null ||
-                        caller.DeclaringType.FullName != "NE_Science.Lab" || caller.Name != "OnStart") continue;
-                    Log.Info("[weld-engine] blocked NE_Science.Lab.OnStart force_activate; part=" +
-                        __instance.name + "#" + __instance.GetInstanceID() +
-                        "; started=" + __instance.started + "; packed=" + __instance.packed);
-                    // Intentionally never replay this request after startup:
-                    // the player must retain control of engine ignition.
-                    return false;
-                }
+                if (!IsWelded(__instance) || __instance.Modules == null ||
+                    __instance.FindModuleImplementing<ModuleEngines>() == null) return true;
             }
-            catch (Exception ex) { Log.Info("[weld-engine] lab startup activation guard failed: " + ex); }
-            return true;
+            catch (Exception ex)
+            {
+                Log.Info("[weld-engine] force_activate guard could not identify part: " + ex);
+                return true;
+            }
+
+            // Once a protected part is identified, deny unless staging is proven.
+            if (stageActivationDepth > 0) return true;
+            try
+            {
+                var trace = new System.Diagnostics.StackTrace(false);
+                var frames = trace.GetFrames();
+                if (frames != null)
+                    foreach (var frame in frames)
+                    {
+                        MethodBase caller = frame.GetMethod();
+                        if (caller != null && caller.DeclaringType == typeof(KSP.UI.Screens.StageManager) &&
+                            caller.Name == "ActivateStage") return true;
+                    }
+                Log.Info("[weld-engine] blocked non-staging force_activate; part=" +
+                    __instance.name + "#" + __instance.GetInstanceID() +
+                    "; started=" + __instance.started + "; packed=" + __instance.packed +
+                    "; caller=" + trace);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("[weld-engine] blocked force_activate; staging verification failed: " + ex);
+            }
+            // Never replay blocked requests: ignition remains under staging control.
+            return false;
         }
 
         private static bool IsWelded(Part part)
