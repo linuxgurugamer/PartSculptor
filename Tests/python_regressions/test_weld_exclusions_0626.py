@@ -33,7 +33,7 @@ class WeldExclusions0626(unittest.TestCase):
         self.assertEqual(SRC.count('ConnectedWeldParts(anchor, vesselParts, true)'),1)
         self.assertIn('ConnectedWeldParts(weldAnchor, allowed, true)', SRC)
         self.assertIn('if (p == null || !eligible.Contains(p)) return;', SRC)
-        self.assertIn('weldSelection.UnionWith(eligible)', DRAW)
+        self.assertIn('SelectConnectedWeldParts(weldAnchor, eligible, false)', DRAW)
     def test_unselectable_rows_explain_reason(self):
         self.assertIn('!anchor && eligible.Contains(p)', DRAW)
         self.assertIn('WeldExclusionReason(p)', SRC.split('static void RefreshWeldCache()',1)[1].split('static void SelectBranch',1)[0])

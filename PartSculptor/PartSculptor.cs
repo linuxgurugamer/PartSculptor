@@ -31,7 +31,348 @@ namespace PartSculptor
     {
     }
 
-    public class Welded: PartModule { }
+    public class Welded: PartModule
+    {
+        // Only present for titles requiring exact preservation across CFG parsing.
+        [KSPField] public string encodedPartTitle = "";
+
+        // Read-only, bounded samples of the first seconds of active flight.
+        // Keep these on the marker so existing welded exports also diagnose
+        // correctly when ModulePartSculptor takes its passive startup path.
+        private int launchSamples;
+        private float nextLaunchSample;
+
+        private bool launchSettingsLoaded;
+        private bool editorGeometryPending;
+        private float editorGeometryTime;
+        private static readonly KSP_Log.Log GeometryLog = new KSP_Log.Log("PartSculptor", KSP_Log.Log.LEVEL.DETAIL);
+
+        // Diagnostics only: never change activation, renderer state, meshes or scale.
+        internal static string GeometryPath(Transform t, Transform root)
+        {
+            string path = t.name;
+            while (t != root && t.parent != null)
+            {
+                t = t.parent;
+                path = t.name + "/" + path;
+            }
+            return path;
+        }
+
+        internal static string GeometryBounds(Bounds b)
+        {
+            return "center=" + b.center.ToString("F4") + "; size=" + b.size.ToString("F4");
+        }
+
+        internal static void LogGeometryInventory(Part owner, Transform root, string category, string phase)
+        {
+            if (owner == null || root == null) return;
+            try
+            {
+                string prefix = "[" + category + "] " + phase + "; part=" + owner.partInfo.name;
+                GeometryLog.Info(prefix + "; root=" + root.name + "; rootLocalScale=" + root.localScale.ToString("F4") +
+                    "; rootLossyScale=" + root.lossyScale.ToString("F4"));
+                int active = 0, inactive = 0;
+                foreach (Renderer renderer in root.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (!(renderer is MeshRenderer) && !(renderer is SkinnedMeshRenderer)) continue;
+                    Transform t = renderer.transform;
+                    // Walk ownership explicitly; diagnostic includes inactive ancestors/prefabs.
+                    Part nearest = null;
+                    for (Transform ancestor = t; ancestor != null && nearest == null; ancestor = ancestor.parent)
+                        nearest = ancestor.GetComponent<Part>();
+                    if (nearest != owner) continue;
+                    var skin = renderer as SkinnedMeshRenderer;
+                    var filter = t.GetComponent<MeshFilter>();
+                    Mesh mesh = skin != null ? skin.sharedMesh : filter != null ? filter.sharedMesh : null;
+                    bool visible = renderer.enabled && t.gameObject.activeInHierarchy;
+                    if (visible) ++active; else ++inactive;
+                    GeometryLog.Info(prefix + "; renderer=" + GeometryPath(t, root) +
+                        "; type=" + renderer.GetType().Name + "; activeSelf=" + t.gameObject.activeSelf +
+                        "; active=" + t.gameObject.activeInHierarchy + "; enabled=" + renderer.enabled +
+                        "; localScale=" + t.localScale.ToString("F4") + "; lossyScale=" + t.lossyScale.ToString("F4") +
+                        "; partRelativePosition=" + owner.transform.InverseTransformPoint(t.position).ToString("F4") +
+                        "; vertices=" + (mesh == null ? 0 : mesh.vertexCount) +
+                        (mesh == null ? "" : "; meshBounds " + GeometryBounds(mesh.bounds)) +
+                        "; worldBounds " + GeometryBounds(renderer.bounds));
+                }
+                GeometryLog.Info(prefix + "; totals: active=" + active + "; inactiveOrDisabled=" + inactive);
+            }
+            catch (Exception ex) { GeometryLog.Info("[" + category + "] inventory unavailable: " + ex.Message); }
+        }
+
+        private void LogLoadedWeldGeometry(string phase, bool includeConfig)
+        {
+            if (part == null || part.partInfo == null) return;
+            if (includeConfig)
+            {
+                try
+                {
+                    ConfigNode cfg = part.partInfo.partConfig;
+                    if (cfg != null)
+                    {
+                        GeometryLog.Info("[weld-loaded] " + part.partInfo.name + "; scale=" + cfg.GetValue("scale") +
+                            "; rescaleFactor=" + cfg.GetValue("rescaleFactor") + "; mesh=" + cfg.GetValue("mesh"));
+                        foreach (ConfigNode model in cfg.GetNodes("MODEL"))
+                            GeometryLog.Info("[weld-loaded] " + part.partInfo.name + "; MODEL=" + model.GetValue("model") +
+                                "; scale=" + model.GetValue("scale") + "; position=" + model.GetValue("position") + "; rotation=" + model.GetValue("rotation"));
+                        var modules = new List<string>();
+                        foreach (PartModule module in part.Modules)
+                            if (module != null) modules.Add(module.moduleName);
+                        GeometryLog.Info("[weld-loaded] " + part.partInfo.name + "; live modules=" + string.Join(",", modules.ToArray()));
+                    }
+                }
+                catch (Exception ex) { GeometryLog.Info("[weld-loaded] config unavailable: " + ex.Message); }
+                Part prefab = part.partInfo.partPrefab;
+                if (prefab != null) LogGeometryInventory(prefab, prefab.transform, "weld-loaded", "prefab");
+            }
+            LogGeometryInventory(part, part.transform, "weld-loaded", phase);
+        }
+
+        // Read-only diagnostics for activation failures before flight readiness.
+        // The exception offset is an IL offset; resolve the actual instruction in this KSP build.
+        private static bool activationILLogged;
+        private static void LogActivationIL()
+        {
+            if (activationILLogged) return;
+            activationILLogged = true;
+            try
+            {
+                MethodInfo method = typeof(ModuleEngines).GetMethod("Activate", Type.EmptyTypes);
+                if (method == null || method.GetMethodBody() == null) return;
+                byte[] il = method.GetMethodBody().GetILAsByteArray();
+                var codes = new Dictionary<ushort, System.Reflection.Emit.OpCode>();
+                foreach (FieldInfo field in typeof(System.Reflection.Emit.OpCodes).GetFields(BindingFlags.Public | BindingFlags.Static))
+                    if (field.FieldType == typeof(System.Reflection.Emit.OpCode))
+                    {
+                        var op = (System.Reflection.Emit.OpCode)field.GetValue(null);
+                        codes[unchecked((ushort)op.Value)] = op;
+                    }
+                GeometryLog.Info("[weld-engine] ModuleEngines.Activate IL; MVID=" + method.Module.ModuleVersionId);
+                for (int i = 0; i < il.Length; )
+                {
+                    int offset = i;
+                    ushort key = il[i++];
+                    if (key == 0xfe) key = (ushort)(0xfe00 | il[i++]);
+                    System.Reflection.Emit.OpCode op;
+                    if (!codes.TryGetValue(key, out op)) break;
+                    int size = 0; bool member = false;
+                    switch (op.OperandType)
+                    {
+                        case System.Reflection.Emit.OperandType.InlineNone: break;
+                        case System.Reflection.Emit.OperandType.ShortInlineBrTarget:
+                        case System.Reflection.Emit.OperandType.ShortInlineI:
+                        case System.Reflection.Emit.OperandType.ShortInlineVar: size = 1; break;
+                        case System.Reflection.Emit.OperandType.InlineVar: size = 2; break;
+                        case System.Reflection.Emit.OperandType.InlineI8:
+                        case System.Reflection.Emit.OperandType.InlineR: size = 8; break;
+                        case System.Reflection.Emit.OperandType.InlineSwitch:
+                            size = 4 + 4 * BitConverter.ToInt32(il, i); break;
+                        case System.Reflection.Emit.OperandType.InlineField:
+                        case System.Reflection.Emit.OperandType.InlineMethod:
+                        case System.Reflection.Emit.OperandType.InlineType:
+                        case System.Reflection.Emit.OperandType.InlineTok: member = true; size = 4; break;
+                        default: size = 4; break;
+                    }
+                    if (i + size > il.Length || size < 0) break;
+                    if (offset >= 0xdd - 48 && offset <= 0xdd + 32)
+                    {
+                        string operand = size == 0 ? "" : BitConverter.ToString(il, i, size);
+                        if (member)
+                        {
+                            try
+                            {
+                                MemberInfo target = method.Module.ResolveMember(BitConverter.ToInt32(il, i));
+                                operand = target.DeclaringType + "::" + target;
+                            }
+                            catch (Exception) { /* keep the raw token */ }
+                        }
+                        GeometryLog.Info("[weld-engine] IL_" + offset.ToString("x4") + " " + op.Name + " " + operand);
+                    }
+                    i += size;
+                }
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-engine] IL unavailable: " + ex.Message); }
+        }
+
+        private void LogWeldEngineStartup(string phase)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.Modules == null) return;
+            try
+            {
+                foreach (PartModule module in part.Modules)
+                {
+                    var engine = module as ModuleEngines;
+                    if (engine == null) continue;
+                    LogActivationIL();
+                    GeometryLog.Info("[weld-engine] " + phase + "; part=" + part.name +
+                        "; partInstance=" + part.GetInstanceID() + "; engineInstance=" + engine.GetInstanceID() +
+                        "; engine=" + engine.moduleName + "; root=" + (part.parent == null) +
+                        "; vessel=" + (part.vessel == null ? "null" : "present") +
+                        "; stackIcon=" + (part.stackIcon == null ? "null" : "present") +
+                        "; partStarted=" + part.started + "; packed=" + part.packed);
+                    // Inspect fields only, not property getters, and never modify engine state.
+                    for (Type type = engine.GetType(); type != null && typeof(ModuleEngines).IsAssignableFrom(type); type = type.BaseType)
+                        foreach (FieldInfo field in type.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                        {
+                            if (field.FieldType.IsValueType) continue;
+                            object value = field.GetValue(engine);
+                            var unityObject = value as UnityEngine.Object;
+                            if (value == null || (value is UnityEngine.Object && unityObject == null))
+                                GeometryLog.Info("[weld-engine] " + phase + "; null field=" + type.Name + "." + field.Name);
+                            else if (value is System.Collections.ICollection)
+                                GeometryLog.Info("[weld-engine] " + phase + "; " + field.Name + ".Count=" + ((System.Collections.ICollection)value).Count);
+                            else if (value is string && field.Name.IndexOf("TransformName", StringComparison.OrdinalIgnoreCase) >= 0)
+                                GeometryLog.Info("[weld-engine] " + phase + "; " + field.Name + "=" + value);
+                        }
+                }
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-engine] startup diagnostic unavailable: " + ex.Message); }
+        }
+
+        // Log before the ready/unpacked checks: stock Part.Start can fail before
+        // late flight samples are possible. Do not mutate nodes during OnLoad.
+        private void LogWeldStartup(string phase)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null) return;
+            Settings.Load();
+            if (!ScaleDebug.Enabled) return;
+            var ids = new List<string>();
+            if (part.attachNodes != null)
+                foreach (AttachNode node in part.attachNodes)
+                    if (node != null) ids.Add(node.id);
+            ScaleDebug.Info(part, "weld-flight", phase +
+                "; bodyLiftOnlyAttachName=" + ScaleDebug.Format(part.bodyLiftOnlyAttachName) +
+                "; bodyLiftOnlyUnattachedLift=" + part.bodyLiftOnlyUnattachedLift +
+                "; stackNodes=" + string.Join(",", ids.ToArray()));
+        }
+
+        internal static void BindActivationEvent(ModuleEngines engine, string fieldName, string eventName)
+        {
+            BindWeldEngineEvent(engine, fieldName, eventName);
+        }
+
+        // KSP can activate a welded command/engine part before the engine's
+        // OnStart caches its registered PAW events. Bind only missing caches
+        // to the existing events on this engine instance (never invoke them).
+        private static void BindWeldEngineEvent(ModuleEngines engine, string fieldName, string eventName)
+        {
+            try
+            {
+                FieldInfo field = typeof(ModuleEngines).GetField(fieldName,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                if (field == null || field.FieldType != typeof(BaseEvent) || field.IsInitOnly)
+                {
+                    GeometryLog.Info("[weld-engine] early event cache unavailable: " + fieldName);
+                    return;
+                }
+                if (field.GetValue(engine) != null) return;
+                BaseEvent registered = engine.Events == null ? null : engine.Events[eventName];
+                if (registered == null)
+                {
+                    GeometryLog.Info("[weld-engine] early event not registered: " + eventName);
+                    return;
+                }
+                field.SetValue(engine, registered);
+                GeometryLog.Info("[weld-engine] early event bound: " + engine.moduleName +
+                    "; " + fieldName + " <- " + eventName + "; engineInstance=" + engine.GetInstanceID());
+            }
+            catch (Exception ex)
+            {
+                GeometryLog.Info("[weld-engine] early event binding failed: " + fieldName + "; " + ex.Message);
+            }
+        }
+
+        private void BindWeldEngineEvents()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.Modules == null) return;
+            foreach (PartModule module in part.Modules)
+            {
+                var engine = module as ModuleEngines;
+                if (engine == null) continue;
+                BindWeldEngineEvent(engine, "shutdownEvent", "Shutdown");
+                BindWeldEngineEvent(engine, "activateEvent", "Activate");
+            }
+        }
+
+        public override void OnLoad(ConfigNode node)
+        {
+            base.OnLoad(node);
+            LogWeldStartup("marker OnLoad");
+            LogWeldEngineStartup("marker OnLoad");
+            BindWeldEngineEvents();
+        }
+
+        public override void OnStart(StartState state)
+        {
+            base.OnStart(state);
+            LogWeldStartup("marker OnStart");
+            LogWeldEngineStartup("marker OnStart");
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                LogLoadedWeldGeometry("editor OnStart", true);
+                editorGeometryPending = true;
+                editorGeometryTime = Time.realtimeSinceStartup + 0.5f;
+            }
+        }
+
+        private void SampleWeldFlight()
+        {
+            if (!HighLogic.LoadedSceneIsFlight) return;
+            if (!launchSettingsLoaded) { Settings.Load(); launchSettingsLoaded = true; }
+            if (!ScaleDebug.Enabled || launchSamples >= 4 ||
+                part == null || part.vessel == null || !FlightGlobals.ready ||
+                part.vessel != FlightGlobals.ActiveVessel || part.vessel.packed || part.packed ||
+                Time.realtimeSinceStartup < nextLaunchSample) return;
+            Vessel v = part.vessel;
+            Rigidbody body = part.rb;
+            ++launchSamples;
+            nextLaunchSample = Time.realtimeSinceStartup + 0.75f;
+            ScaleDebug.Info(part, "weld-flight", "sample=" + launchSamples +
+                "; situation=" + v.situation + "; landed=" + v.Landed +
+                "; altitude=" + ScaleDebug.Format(v.altitude) +
+                "; terrainAltitude=" + ScaleDebug.Format(v.terrainAltitude) +
+                "; surfaceSpeed=" + ScaleDebug.Format(v.GetSrfVelocity().magnitude) +
+                "; orbitalSpeed=" + ScaleDebug.Format(v.obt_speed) +
+                "; verticalSpeed=" + ScaleDebug.Format(v.verticalSpeed) +
+                "; partMass=" + ScaleDebug.Format(part.mass) +
+                "; CoMOffset=" + ScaleDebug.Format(part.CoMOffset) +
+                (body == null ? "; rigidbody=missing" :
+                    "; rigidbodyMass=" + ScaleDebug.Format(body.mass) +
+                    "; rigidbodyVelocity=" + ScaleDebug.Format(body.velocity) +
+                    "; angularVelocity=" + ScaleDebug.Format(body.angularVelocity) +
+                    "; centerOfMass=" + ScaleDebug.Format(body.centerOfMass) +
+                    "; inertiaTensor=" + ScaleDebug.Format(body.inertiaTensor) +
+                    "; kinematic=" + body.isKinematic));
+            if (launchSamples != 1) return;
+            int solid = 0, triggers = 0, inactive = 0;
+            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || c.GetComponentInParent<Part>() != part) continue;
+                if (!c.enabled || !c.gameObject.activeInHierarchy) { ++inactive; continue; }
+                if (c.isTrigger) ++triggers; else ++solid;
+                Bounds b = c.bounds;
+                if (solid + triggers <= 64)
+                    ScaleDebug.Info(part, "weld-flight", "collider=" + c.name +
+                        "; type=" + c.GetType().Name + "; trigger=" + c.isTrigger +
+                        "; bodyMatchesPart=" + (body != null && c.attachedRigidbody == body) +
+                        "; centerRelative=" + ScaleDebug.Format(part.transform.InverseTransformPoint(b.center)) +
+                        "; worldBoundsSize=" + ScaleDebug.Format(b.size));
+            }
+            ScaleDebug.Info(part, "weld-flight", "collider totals: solid=" + solid +
+                "; triggers=" + triggers + "; inactive=" + inactive);
+        }
+
+        private void LateUpdate()
+        {
+            if (editorGeometryPending && HighLogic.LoadedSceneIsEditor && Time.realtimeSinceStartup >= editorGeometryTime)
+            {
+                editorGeometryPending = false;
+                LogLoadedWeldGeometry("editor settled", false);
+            }
+            SampleWeldFlight();
+        }
+    }
 
     public partial class ModulePartSculptor : PartModule, IPartMassModifier, IPartCostModifier
     {
@@ -1231,6 +1572,15 @@ namespace PartSculptor
             get { return UntouchedFlightPart && HasStockServo(part) && !NeedsStockServoRecovery; }
         }
 
+        // Weld geometry is already baked into model.mu. An identity weld
+        // should not rewrite stock physics, resources, nodes or transforms
+        // during flight startup. Saved stretch/morph edits still restore normally.
+        private bool PassiveFlightWeld
+        {
+            get { return UntouchedFlightPart && part != null &&
+                part.FindModuleImplementing<Welded>() != null; }
+        }
+
         internal bool NeedsStockServoRecovery
         {
             get
@@ -1474,6 +1824,12 @@ namespace PartSculptor
             prefabModelScale = prefabModel != null ? prefabModel.localScale : Vector3.one;
 
             CapturePrefabNodes(prefab);
+            if (PassiveFlightWeld)
+            {
+                Settings.Load();
+                ScaleDebug.Info(part, "weld-flight", "passive startup: baked geometry retained");
+                return;
+            }
             if (PassiveFlightServo) return;
 
             Settings.Load();
@@ -1604,6 +1960,7 @@ namespace PartSculptor
             base.OnStartFinished(state);
             if (SkipKerbalOrFlagStartup()) return;
             if (model == null || prefabNodePos == null) return;
+            if (PassiveFlightWeld) return;
             if (PassiveFlightServo)
             {
                 // Keep stock servo transforms, nodes, resources and runtime fields intact.

@@ -4,7 +4,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
-HELPER = (ROOT / 'PartSculptor/VABOrganizerHelper.cs').read_text()
 
 class ExportOrganizer(unittest.TestCase):
     def test_builders_classify_after_config_assembly(self):
@@ -17,12 +16,12 @@ class ExportOrganizer(unittest.TestCase):
             self.assertNotIn('"landers"', body)
     def test_final_edits_and_fallback(self):
         self.assertEqual(SRC.count('configText = EnsureExportOrganizer(configText);'), 2)
-        self.assertIn('SaveGeneratedAssets(primitive,name,EnsureExportOrganizer(cfg),parent)', SRC)
-        self.assertIn('VABOrganizerHelper.AddVABOrganizer(cfg)', SRC)
-        self.assertIn('VABOrganizerHelper.RemoveVABOrganizer(cfg)', SRC)
+        self.assertIn('SaveGeneratedAssets(primitive,name,EnsureExportOrganizer(cfg),parent,', SRC)
+        self.assertNotIn('VABOrganizerHelper', SRC)
+        self.assertIn('if (IsExportOrganizerNode(node)) cfg.RemoveNode(node);', SRC)
         self.assertIn('AddValue("organizerSubcategory", "morphed")', SRC)
         self.assertIn('name = morphed', (ROOT / 'GameData/PartSculptor/Patches/VABOrganizer.cfg').read_text())
     def test_helper_compiled_and_conditional(self):
-        self.assertIn('<Compile Include="VABOrganizerHelper.cs" />', (ROOT / 'PartSculptor/PartSculptor.csproj').read_text())
-        self.assertIn('VABORGANIZER:NEEDS[VABOrganizer]', HELPER)
-        self.assertIn('standardSubcategories.Contains', HELPER)
+        self.assertNotIn('<Compile Include="VABOrganizerHelper.cs" />', (ROOT / 'PartSculptor/PartSculptor.csproj').read_text())
+        self.assertIn('VABORGANIZER:NEEDS[VABOrganizer]', SRC)
+        self.assertFalse((ROOT / 'PartSculptor/VABOrganizerHelper.cs').exists())

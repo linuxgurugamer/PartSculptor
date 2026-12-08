@@ -33,8 +33,8 @@ class MorphedPartExport0547(unittest.TestCase):
     def test_atomic_output_and_no_overwrite(self):
         self.assertIn('PartLoader.LoadedPartsList',SRC)
         self.assertIn('Directory.GetFileSystemEntries(folder)',SRC)
-        self.assertLess(SRC.index('writer.Save(model'), SRC.index('File.WriteAllText(configPath, configText'))
-        self.assertLess(SRC.index('File.WriteAllText(configPath, configText'),SRC.index('Directory.Move(temporary, destination)'))
+        self.assertLess(SRC.index('writer.Save(model'), SRC.index('WriteLocalizedPartConfig(temporary, name, configText'))
+        self.assertLess(SRC.index('WriteLocalizedPartConfig(temporary, name, configText'),SRC.index('Directory.Move(temporary, destination)'))
         self.assertIn('finally { if (Directory.Exists(temporary)) Directory.Delete(temporary, true); }',SRC)
     def test_static_snapshot_and_texture_validation(self):
         self.assertIn('Export modified snapshot',SRC)

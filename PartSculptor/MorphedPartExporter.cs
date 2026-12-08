@@ -100,6 +100,7 @@ namespace PartSculptor
         const float ScreenMargin = 8f, Padding = 12f, TitleHeight = 28f, FooterHeight = 44f;
         static Rect window = new Rect(180, 160, PreferredWidth, PreferredHeight);
         static string name = "";
+        static string weldTitle = "";
         static string status = "";
         static MorphedPartExporter.ExportPlan plan;
         static bool review;
@@ -114,7 +115,10 @@ namespace PartSculptor
         static string previewText, previewBaseline, previewStatus;
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
-        static bool weldCompleted, weldCompletionPending;
+        static bool weldCompleted, weldCompletionPending, confirmRestart;
+        static string restartError;
+        static string checkedWeldName, checkedWeldNameError;
+        static float nextWeldNameCheck;
         static int weldRevision, previewWeldRevision, savedWeldRevision;
         static Part weldAnchor;
         static readonly List<Part> weldCandidates = new List<Part>();
@@ -124,9 +128,11 @@ namespace PartSculptor
         static readonly List<string> weldRowLabels = new List<string>();
         static HashSet<Part> weldEligible = new HashSet<Part>();
         static readonly HashSet<Part> weldFrontier = new HashSet<Part>();
+        static readonly Dictionary<Part, string> weldEngineIdentities = new Dictionary<Part, string>();
+        static readonly HashSet<Part> weldIncompatibleEngines = new HashSet<Part>();
         static bool weldCacheDirty;
         static MorphedPartExporter.WeldFeatures weldFeatures;
-        static string weldRetainWarning, weldRemoveWarning, weldRemoveLabel;
+        static string weldRetainWarning, weldRemoveWarning, weldRemoveLabel, weldEngineError;
         static float nextWeldRefresh, nextWeldDirtyRefresh;
         const float WeldRefreshInterval = 1f, WeldDirtyRefreshInterval = 0.2f;
 
@@ -142,9 +148,11 @@ namespace PartSculptor
             weldRowLabels.Clear();
             weldEligible.Clear();
             weldFrontier.Clear();
+            weldEngineIdentities.Clear();
+            weldIncompatibleEngines.Clear();
             weldCacheDirty = true;
             weldFeatures = MorphedPartExporter.WeldFeatures.None;
-            weldRetainWarning = weldRemoveWarning = null;
+            weldRetainWarning = weldRemoveWarning = weldEngineError = null;
             weldRemoveLabel = "Static snapshot (geometry and resources only)";
             nextWeldRefresh = nextWeldDirtyRefresh = 0f;
         }
@@ -154,6 +162,8 @@ namespace PartSculptor
             ClearPreview();
             welding = true;
             weldCompleted = weldCompletionPending = false;
+            confirmRestart = false; restartError = null;
+            checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
             weldUseOriginalConfig = true;
             confirmWeldWarning = false;
@@ -162,6 +172,7 @@ namespace PartSculptor
             weldAnchor = anchor;
             plan = null;
             name = "";
+            weldTitle = "";
             status = "";
             failed = false;
             bodyScroll = Vector2.zero;
@@ -180,6 +191,7 @@ namespace PartSculptor
                     if (candidate != null && connected.Contains(candidate)) weldCandidates.Add(candidate);
                 weldSelection.Add(anchor);
                 name = MorphedPartExporter.SuggestName(anchor.partInfo.name, true);
+                weldTitle = "Welded " + (string.IsNullOrWhiteSpace(anchor.partInfo.title) ? name : anchor.partInfo.title);
                 RefreshWeldCache();
             }
             catch (Exception ex) { failed = true; status = ex.Message; }
@@ -219,6 +231,14 @@ namespace PartSculptor
             // 'allowed' is already filtered. Do not run module/config checks again
             // while traversing the attachment graph.
             weldEligible = MorphedPartExporter.ConnectedWeldParts(weldAnchor, allowed, true);
+            // Cache the same live/loaded-config identity used by final weld validation.
+            weldEngineIdentities.Clear();
+            foreach (Part candidate in weldEligible)
+            {
+                string identity = MorphedPartExporter.WeldEngineConfigIdentity(candidate,
+                    candidate.partInfo != null ? candidate.partInfo.partConfig : null);
+                if (identity != null) weldEngineIdentities[candidate] = identity;
+            }
             weldRowLabels.Clear();
             for (int i = 0; i < weldCandidates.Count; ++i)
             {
@@ -243,12 +263,53 @@ namespace PartSculptor
             nextWeldRefresh = now + WeldRefreshInterval;
             nextWeldDirtyRefresh = now + WeldDirtyRefreshInterval;
         }
+        static string SelectedWeldEngineIdentity()
+        {
+            // Prefer the fixed reference, otherwise use the stable vessel row order.
+            string identity;
+            if (weldAnchor != null && weldSelection.Contains(weldAnchor) &&
+                weldEngineIdentities.TryGetValue(weldAnchor, out identity)) return identity;
+            foreach (Part candidate in weldCandidates)
+                if (candidate != null && weldSelection.Contains(candidate) &&
+                    weldEngineIdentities.TryGetValue(candidate, out identity)) return identity;
+            return null;
+        }
+        static bool CompatibleWeldEngine(Part p, string selectedIdentity)
+        {
+            string identity;
+            return selectedIdentity == null || !weldEngineIdentities.TryGetValue(p, out identity) ||
+                string.Equals(selectedIdentity, identity, StringComparison.Ordinal);
+        }
         static void SelectBranch(Part p, HashSet<Part> eligible)
         {
+            SelectConnectedWeldParts(p, eligible, true);
+        }
+        static void SelectConnectedWeldParts(Part p, HashSet<Part> eligible, bool descendantsOnly)
+        {
             if (p == null || !eligible.Contains(p)) return;
-            weldSelection.Add(p);
-            foreach (Part child in p.children)
-                if (child != null && child.parent == p) SelectBranch(child, eligible);
+            // Keep the existing engine choice. With no engine selected, the first
+            // reachable engine in traversal order establishes the restriction.
+            if (weldEngineError != null) return;
+            string identity = SelectedWeldEngineIdentity();
+            var visited = new HashSet<Part>();
+            var queue = new Queue<Part>();
+            visited.Add(p);
+            queue.Enqueue(p);
+            while (queue.Count != 0)
+            {
+                Part current = queue.Dequeue();
+                if (!CompatibleWeldEngine(current, identity)) continue;
+                weldSelection.Add(current);
+                if (identity == null) weldEngineIdentities.TryGetValue(current, out identity);
+                // An incompatible engine cuts the traversal; do not jump over it
+                // to select otherwise disconnected parts on its far side.
+                Part parent = current.parent;
+                if (!descendantsOnly && parent != null && eligible.Contains(parent) &&
+                    parent.children.Contains(current) && visited.Add(parent)) queue.Enqueue(parent);
+                foreach (Part child in current.children)
+                    if (child != null && child.parent == current && eligible.Contains(child) &&
+                        visited.Add(child)) queue.Enqueue(child);
+            }
         }
         static void UpdateWeldSelection(HashSet<Part> previousSelection)
         {
@@ -256,6 +317,10 @@ namespace PartSculptor
             if (weldAnchor != null && weldEligible.Contains(weldAnchor)) weldSelection.Add(weldAnchor);
             weldSelection.IntersectWith(weldEligible);
             weldSelection.IntersectWith(MorphedPartExporter.ConnectedWeldParts(weldAnchor, weldSelection, true));
+            string selectedEngine = SelectedWeldEngineIdentity();
+            weldIncompatibleEngines.Clear();
+            foreach (Part candidate in weldEngineIdentities.Keys)
+                if (!CompatibleWeldEngine(candidate, selectedEngine)) weldIncompatibleEngines.Add(candidate);
             weldFrontier.Clear();
             foreach (Part p in weldSelection)
             {
@@ -265,11 +330,13 @@ namespace PartSculptor
                     if (child != null && child.parent == p && weldEligible.Contains(child)) weldFrontier.Add(child);
             }
             var features = MorphedPartExporter.GetWeldFeatures(weldSelection);
-            if (!previousSelection.SetEquals(weldSelection) || features != weldFeatures)
+            string engineError = MorphedPartExporter.WeldEngineSelectionError(weldSelection);
+            if (!previousSelection.SetEquals(weldSelection) || features != weldFeatures || engineError != weldEngineError)
             {
                 ++weldRevision; confirmWeldWarning = false;
             }
             weldFeatures = features;
+            weldEngineError = engineError;
             weldRetainWarning = MorphedPartExporter.WeldWarning(features, false);
             weldRemoveWarning = MorphedPartExporter.WeldWarning(features, true);
             weldRemoveLabel = MorphedPartExporter.WeldRemoveLabel(features);
@@ -280,23 +347,61 @@ namespace PartSculptor
         }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, removeWeldFunctionality, weldUseOriginalConfig);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig);
         }
         static void DrawWeldComplete(int id)
         {
-            GUIStyle wrap = new GUIStyle(GUI.skin.label) { wordWrap = true };
-            Rect body = new Rect(Padding, TitleHeight, window.width - 2f * Padding,
-                Mathf.Max(1f, window.height - TitleHeight - FooterHeight));
-            GUILayout.BeginArea(body);
-            bodyScroll = GUILayout.BeginScrollView(bodyScroll);
-            GUILayout.Label(status, wrap);
-            GUILayout.EndScrollView();
-            GUILayout.EndArea();
-            float w = Mathf.Min(120f, window.width - 2f * Padding);
-            if (GUI.Button(new Rect((window.width - w) / 2f, window.height - FooterHeight + 5f,
-                w, FooterHeight - 12f), "Close"))
-            { owner = null; ClearPreview(); ClearWeldCache(); }
+            GUIStyle wrap = new GUIStyle(GUI.skin.label) { wordWrap = true, alignment = TextAnchor.MiddleCenter };
+            GUIStyle restart = new GUIStyle(wrap) { fontSize = Mathf.Max(20, GUI.skin.label.fontSize + 8), fontStyle = FontStyle.Bold };
+            restart.normal.textColor = new Color(1f, 0.75f, 0.05f, 1f);
+            float bodyWidth = window.width - 2f * Padding;
+            GUI.Label(new Rect(Padding, TitleHeight, bodyWidth, 65f), status, wrap);
+            GUI.Label(new Rect(Padding, window.height / 2f - 38f, bodyWidth, 76f),
+                "Restart KSP to load the new part.", restart);
+            if (confirmRestart)
+                GUI.Label(new Rect(Padding, window.height - FooterHeight - 90f, bodyWidth, 80f),
+                    "Restart KSP now? Save your craft first. Unsaved editor changes may be lost.", wrap);
+            else if (!string.IsNullOrEmpty(restartError))
+                GUI.Label(new Rect(Padding, window.height - FooterHeight - 90f, bodyWidth, 80f), restartError, InvalidNameStyle(wrap));
+            float y = window.height - FooterHeight + 5f, h = FooterHeight - 12f;
+            float w = Mathf.Max(1f, (window.width - 3f * Padding) / 2f);
+            if (GUI.Button(new Rect(Padding, y, w, h), confirmRestart ? "Confirm restart" : "Restart game..."))
+            {
+                if (!confirmRestart) { confirmRestart = true; restartError = null; }
+                else
+                {
+                    confirmRestart = false;
+                    try { WeldedPartsWindow.RestartGame(); }
+                    catch (Exception ex) { restartError = "Could not restart KSP: " + ex.Message; }
+                }
+            }
+            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? "Cancel" : "Close"))
+            {
+                if (confirmRestart) confirmRestart = false;
+                else { owner = null; ClearPreview(); ClearWeldCache(); }
+            }
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
+        }
+        static GUIStyle InvalidNameStyle(GUIStyle basis)
+        {
+            var style = new GUIStyle(basis) { fontStyle = FontStyle.Bold };
+            style.normal.textColor = style.hover.textColor = style.active.textColor = style.focused.textColor = Color.red;
+            style.onNormal.textColor = style.onHover.textColor = style.onActive.textColor = style.onFocused.textColor = Color.red;
+            return style;
+        }
+        static string WeldNameError()
+        {
+            string syntax = MorphedPartExporter.NameError(name);
+            if (syntax != null) return syntax;
+            float now = Time.realtimeSinceStartup;
+            if (checkedWeldName != name || (Event.current.type == EventType.Layout && now >= nextWeldNameCheck))
+            {
+                checkedWeldName = name;
+                nextWeldNameCheck = now + 1f;
+                try { checkedWeldNameError = MorphedPartExporter.WeldNameInUse(name) ? "A loaded part or export folder already has that name." : null; }
+                catch (Exception ex) { checkedWeldNameError = "Cannot check part name: " + ex.Message; }
+            }
+            return checkedWeldNameError;
         }
         static void DrawWeld(int id)
         {
@@ -307,8 +412,22 @@ namespace PartSculptor
             GUIStyle wrap = new GUIStyle(GUI.skin.label) { wordWrap = true };
             GUILayout.Label("Select connected vessel parts. The starting part is the fixed reference for the exported model.", wrap);
             GUILayout.Label("New part name (letters, numbers, underscores and dashes only)", wrap);
-            name = GUILayout.TextField(name, 80);
-            string error = MorphedPartExporter.NameError(name);
+            string error = WeldNameError();
+            name = GUILayout.TextField(name, 80, error == null ? GUI.skin.textField : InvalidNameStyle(GUI.skin.textField));
+            error = WeldNameError();
+            GUILayout.Label(error ?? "", InvalidNameStyle(wrap));
+            GUILayout.Label("Part title (display name in the VAB/SPH)", wrap);
+            string titleError = MorphedPartExporter.WeldTitleError(weldTitle);
+            GUIStyle titleStyle = new GUIStyle(titleError == null ? GUI.skin.textField : InvalidNameStyle(GUI.skin.textField)) { richText = false };
+            string newTitle = GUILayout.TextField(weldTitle, titleStyle);
+            if (!string.Equals(newTitle, weldTitle, StringComparison.Ordinal))
+            {
+                weldTitle = newTitle;
+                ++weldRevision;
+            }
+            titleError = MorphedPartExporter.WeldTitleError(weldTitle);
+            GUILayout.Label(titleError ?? "", InvalidNameStyle(wrap));
+            if (GUILayout.Button("Manage welded parts...")) WeldedPartsWindow.Open();
             GUILayout.Label("Output: GameData/" + MorphedPartExporter.ExportDirectory + "/" + (error == null ? name : "<part-name>"), wrap);
             var eligible = weldEligible;
             GUILayout.BeginHorizontal();
@@ -320,7 +439,7 @@ namespace PartSculptor
             {
                 var previousSelection = new HashSet<Part>(weldSelection);
                 if (branch) SelectBranch(weldAnchor, eligible);
-                if (all) weldSelection.UnionWith(eligible);
+                if (all) SelectConnectedWeldParts(weldAnchor, eligible, false);
                 if (clear) weldSelection.Clear();
                 UpdateWeldSelection(previousSelection);
             }
@@ -330,9 +449,15 @@ namespace PartSculptor
                 bool anchor = p == weldAnchor;
                 bool oldEnabled = GUI.enabled;
                 bool wasSelected = p != null && weldSelection.Contains(p);
-                GUI.enabled = oldEnabled && p != null && !anchor && eligible.Contains(p) && (wasSelected || weldFrontier.Contains(p));
+                bool incompatible = p != null && weldIncompatibleEngines.Contains(p);
+                // An engine which became incompatible after a live change must
+                // still be removable; never allow a new incompatible selection.
+                GUI.enabled = oldEnabled && p != null && !anchor && eligible.Contains(p) &&
+                    (wasSelected || (!incompatible && weldFrontier.Contains(p)));
                 // Always draw the same control type, even for a removed part.
-                bool selected = GUILayout.Toggle(wasSelected, i < weldRowLabels.Count ? weldRowLabels[i] : "(Unavailable; reopen dialog)");
+                string rowLabel = i < weldRowLabels.Count ? weldRowLabels[i] : "(Unavailable; reopen dialog)";
+                if (incompatible) rowLabel += " [Different engine]";
+                bool selected = GUILayout.Toggle(wasSelected, rowLabel);
                 bool changed = GUI.enabled && selected != wasSelected;
                 GUI.enabled = oldEnabled;
                 if (changed)
@@ -344,6 +469,9 @@ namespace PartSculptor
                 }
             }
             GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts and Infernal Robotics or stock robotics parts cannot be welded, even as static snapshots.", wrap);
+            if (weldIncompatibleEngines.Count != 0)
+                GUILayout.Label("Only identical engines can be selected. Deselect all selected engines to choose a different engine type (unless the reference is an engine).", wrap);
+            if (weldEngineError != null) GUILayout.Label(weldEngineError, InvalidNameStyle(wrap));
             GUILayout.Label("Config source for all selected parts:", wrap);
             int configSource = GUILayout.SelectionGrid(weldUseOriginalConfig ? 0 : 1,
                 new[] { "Original config files", "After ModuleManager patches" }, 2);
@@ -358,21 +486,23 @@ namespace PartSculptor
             }
             GUILayout.Label("Active config source: " + WeldConfigBasis(), wrap);
             GUILayout.Label("Original file comments are preserved in either mode. Live geometry, resources, mass, cost and crew are still combined from the vessel.", wrap);
+            GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
+            warning.normal.textColor = Color.yellow;
             if (weldUseOriginalConfig)
+            {
                 GUILayout.Label("Original configs may contain different modules or conditional nodes. Review the preview carefully; a missing literal PART blocks export in this mode. ModuleManager will still process the new part on restart.", wrap);
+                GUILayout.Label("Meshes are using the loaded meshes.  If a mod (such as Restock) replaces the meshes, then you may run into problems using the new mesh with the old config", warning);
+            }
             bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
             bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None;
-            GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
-            warning.normal.textColor = Color.yellow;
             GUILayout.Label(weldFeatures != MorphedPartExporter.WeldFeatures.None ? (removeWeldFunctionality ? weldRemoveWarning : weldRetainWarning) :
-                "Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; title and description come from the reference part. The original vessel is unchanged.", hasFunctionality ? warning : wrap);
+                "Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; the title comes from the title field and the description from the reference part. The original vessel is unchanged.", hasFunctionality ? warning : wrap);
             bool warningEnabled = GUI.enabled;
             GUI.enabled = warningEnabled && hasFunctionality;
             confirmWeldWarning = GUILayout.Toggle(hasFunctionality && confirmWeldWarning, "I understand the weld warning");
             GUI.enabled = warningEnabled;
             if (savedConfig != null) GUILayout.Label("Saved config edits will be used. If selection or values change, review the preview again.", wrap);
-            if (error != null) GUILayout.Label(error, wrap);
             if (!string.IsNullOrEmpty(status))
             {
                 GUIStyle style = new GUIStyle(wrap);
@@ -386,7 +516,7 @@ namespace PartSculptor
             bool enabled = GUI.enabled;
             try
             {
-                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && (!hasFunctionality || confirmWeldWarning);
+                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && titleError == null && (!hasFunctionality || confirmWeldWarning);
                 if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
                 if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                 {
@@ -394,8 +524,8 @@ namespace PartSculptor
                     {
                         ValidateWeldWarning();
                         if (savedConfig != null && savedWeldRevision != weldRevision)
-                            throw new InvalidOperationException("Selection changed. Reopen Preview config, reset to generated and review your edits.");
-                        status = "Exported to " + MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig) + "\nRestart KSP to load the new part.";
+                            throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
+                        status = "Exported to " + MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig);
                         failed = false;
                         weldCompletionPending = true;
                     }
@@ -415,6 +545,8 @@ namespace PartSculptor
             ClearPreview();
             welding = false;
             weldCompleted = weldCompletionPending = false;
+            confirmRestart = false; restartError = null;
+            checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             ClearWeldCache();
             name = "";
             status = "";
@@ -604,6 +736,8 @@ namespace PartSculptor
                     if ((welding && previewWeldRevision != weldRevision) || !string.Equals(generated, previewBaseline, StringComparison.Ordinal))
                         throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
                     MorphedPartExporter.ValidateEditedConfig(previewText, name);
+                    if (welding) MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
+                    previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
                     savedConfig = previewText;
                     savedBaseline = previewBaseline;
                     savedWeldRevision = previewWeldRevision;
@@ -754,11 +888,15 @@ namespace PartSculptor
         static readonly Regex DeviceName = new Regex(@"\A(?:CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static readonly HashSet<string> Passive = new HashSet<string>(StringComparer.Ordinal)
         {
-            "ModuleCargoPart", "ModuleInventoryPart", "ModuleTestSubject", "ModulePartInfo",
+            "ModuleTestSubject", "ModulePartInfo",
             "ModuleCommand", "ModuleReactionWheel", "ModuleSAS", "ModuleScienceContainer", "ModuleDataTransmitter"
         };
-        static readonly HashSet<string> Baked = new HashSet<string>(StringComparer.Ordinal)
-        { "ModulePartSculptor", "TweakScale", "ModulePartVariants", "ExcludePartSculptor" };
+        // These stock cargo/inventory definitions must never be copied into a new part.
+        static readonly HashSet<string> AlwaysOmit = new HashSet<string>(StringComparer.Ordinal)
+        { "ModuleCargoPart", "ModuleInventoryPart" };
+        // Omitted modules are also excluded from retained-modifier calculations and weld warnings.
+        static readonly HashSet<string> Baked = new HashSet<string>(new[]
+        { "ModulePartSculptor", "TweakScale", "ModulePartVariants", "ExcludePartSculptor" }.Concat(AlwaysOmit), StringComparer.Ordinal);
         internal const string ExportDirectory = "PartSculptor/Exports";
         internal const string GeneratedPartsDirectory = "PartSculptor/GeneratedParts";
         internal sealed class ModuleChoice
@@ -899,7 +1037,8 @@ namespace PartSculptor
                             "Unmapped live module (no matching loaded config).");
             foreach (ConfigNode child in source.nodes)
                 if (child.name != "MODEL" && child.name != "MODULE" && child.name != "RESOURCE" &&
-                    child.name != "INTERNAL" && child.name != "DRAG_CUBE" && child.name != "NODE" && child.name != "TWEAKSCALEEXPONENTS")
+                    child.name != "INTERNAL" && child.name != "DRAG_CUBE" && child.name != "NODE" && child.name != "TWEAKSCALEEXPONENTS" &&
+                    !IsExcludedExportModule(child))
                     plan.UnsupportedSections.Add(child.name);
             plan.HasEffects = HasModelEffects(part, model);
             return plan;
@@ -937,6 +1076,7 @@ namespace PartSculptor
                         if (string.Equals(NormalizePartName(Path.GetFileName(existing)), NormalizePartName(name), StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
+        internal static bool WeldNameInUse(string name) { return NameInUse(name, ExportParent()); }
         internal static string SuggestName(string original, bool welded = false)
         {
             Settings.Load();
@@ -979,6 +1119,8 @@ namespace PartSculptor
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name. Choose another name.");
             string destination = Path.Combine(parent, name);
             string configText = BuildConfigText(part, name, plan, mass, dryCost);
+            string displayTitle = ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "title") ?? name);
+            string displayDescription = ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description"));
             if (editedConfig != null)
             {
                 if (!string.Equals(configText, editBaseline, StringComparison.Ordinal))
@@ -996,7 +1138,7 @@ namespace PartSculptor
                 var writer = new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, plan.RemoveIVA, morph);
                 writer.Save(model, Path.Combine(temporary, "model.mu"), name);
                 string configPath = Path.Combine(temporary, "part.cfg");
-                File.WriteAllText(configPath, configText, new UTF8Encoding(false));
+                WriteLocalizedPartConfig(temporary, name, configText, displayTitle, displayDescription);
                 if (!File.Exists(configPath) || new FileInfo(configPath).Length == 0) throw new IOException("Config file was not saved.");
                 Directory.Move(temporary, destination);
                 return destination;
@@ -1048,6 +1190,7 @@ namespace PartSculptor
             if(fuelConfig!=null)fuelConfig.Append(cfg,primitive);
             // Explicit module: live compilation does not run ModuleManager.
             cfg.AddNode("MODULE").AddValue("name","ModulePartSculptor");
+            RemoveExcludedExportModules(cfg);
             AddExportOrganizer(cfg);
             var text=new StringBuilder();WriteConfigNode(text,cfg,0);return text.ToString();
         }
@@ -1056,7 +1199,7 @@ namespace PartSculptor
             ValidateEditedConfig(cfg,name,generated: true);
             string parent=Path.GetFullPath(ExportParent());
             if(NameError(name)!=null||NameInUse(name,parent))throw new IOException("Choose a valid unused part name.");
-            return SaveGeneratedAssets(primitive,name,EnsureExportOrganizer(cfg),parent);
+            return SaveGeneratedAssets(primitive,name,EnsureExportOrganizer(cfg),parent, ResolveDisplayText(ReadPartDisplayField(cfg, "title") ?? name), ResolveDisplayText(ReadPartDisplayField(cfg, "description")));
         }
         internal static string SaveGeneratedEditorPart(GeneratedPrimitive primitive,string name,string cfg)
         {
@@ -1068,11 +1211,12 @@ namespace PartSculptor
             ConfigNode root=ConfigNode.Parse(cfg);
             ConfigNode part=root.name=="PART"?root:root.GetNode("PART");
             part.GetNode("MODEL").SetValue("model",GeneratedPartsDirectory+"/"+name+"/model",true);
+            RemoveExcludedExportModules(part);
             AddExportOrganizer(part);
             var text=new StringBuilder();WriteConfigNode(text,part,0);
-            return SaveGeneratedAssets(primitive,name,text.ToString(),parent);
+            return SaveGeneratedAssets(primitive,name,text.ToString(),parent, ResolveDisplayText(ReadPartDisplayField(cfg, "title") ?? name), ResolveDisplayText(ReadPartDisplayField(cfg, "description")));
         }
-        static string SaveGeneratedAssets(GeneratedPrimitive primitive,string name,string cfg,string parent)
+        static string SaveGeneratedAssets(GeneratedPrimitive primitive,string name,string cfg,string parent,string title,string description)
         {
             string destination=Path.Combine(parent,name);
             Directory.CreateDirectory(parent);
@@ -1081,7 +1225,7 @@ namespace PartSculptor
             try
             {
                 StaticMuWriter.SaveGenerated(primitive,Path.Combine(temporary,"model.mu"),name);
-                File.WriteAllText(Path.Combine(temporary,"part.cfg"),cfg,new UTF8Encoding(false));
+                WriteLocalizedPartConfig(temporary, name, cfg, title, description);
                 Directory.Move(temporary,destination);return destination;
             }
             finally{if(Directory.Exists(temporary))Directory.Delete(temporary,true);}
@@ -1094,14 +1238,17 @@ namespace PartSculptor
             WriteConfigNode(text, BuildConfig(part, name, plan, mass, dryCost), 0);
             return text.ToString();
         }
-        // Classify only after all final modules, resources and category are present.
-        // The bundled custom subcategory is the fallback for unclassified parts
-        // (including exports made without VABOrganizer installed).
+        // All generated exports use the PartSculptor subcategory, independent of source category.
         static void AddExportOrganizer(ConfigNode cfg)
         {
-            if (VABOrganizerHelper.AddVABOrganizer(cfg) != null) return;
-            VABOrganizerHelper.RemoveVABOrganizer(cfg);
+            foreach (ConfigNode node in cfg.nodes.Cast<ConfigNode>().ToArray())
+                if (IsExportOrganizerNode(node)) cfg.RemoveNode(node);
             cfg.AddNode("VABORGANIZER:NEEDS[VABOrganizer]").AddValue("organizerSubcategory", "morphed");
+        }
+        static bool IsExportOrganizerNode(ConfigNode node)
+        {
+            return node.name.Equals("VABORGANIZER", StringComparison.OrdinalIgnoreCase) ||
+                node.name.StartsWith("VABORGANIZER:", StringComparison.OrdinalIgnoreCase);
         }
         // Preserve existing search tags and append missing whole words only.
         static bool EnsureExportTags(ConfigNode cfg)
@@ -1115,20 +1262,139 @@ namespace PartSculptor
             cfg.SetValue("tags", updated, true);
             return true;
         }
+        static bool IsExcludedExportModule(ConfigNode node)
+        {
+            return (node.name == "MODULE" || node.name.StartsWith("MODULE:", StringComparison.Ordinal)) &&
+                node.GetValues("name").Any(AlwaysOmit.Contains);
+        }
+        static bool RemoveExcludedExportModules(ConfigNode cfg)
+        {
+            // Take a snapshot so repeated and conditional MODULE nodes can all be removed safely.
+            ConfigNode[] excluded = cfg.nodes.Cast<ConfigNode>().Where(IsExcludedExportModule).ToArray();
+            foreach (ConfigNode module in excluded) cfg.RemoveNode(module);
+            return excluded.Length != 0;
+        }
+        internal static string StripExcludedExportModules(string text)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            if (!RemoveExcludedExportModules(cfg)) return text;
+            var result = new StringBuilder();
+            WriteConfigNode(result, cfg, 0);
+            return result.ToString();
+        }
         static string EnsureExportOrganizer(string text)
         {
             ConfigNode root = ConfigNode.Parse(text);
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
             ConfigNode[] before = cfg.GetNodes("VABORGANIZER:NEEDS[VABOrganizer]");
-            string previous = before.Length == 1 && cfg.GetNodes("VABORGANIZER").Length == 0
+            string previous = before.Length == 1 && cfg.nodes.Cast<ConfigNode>().Count(IsExportOrganizerNode) == 1
                 && before[0].GetValues("organizerSubcategory").Length == 1
                 ? before[0].GetValue("organizerSubcategory") : null;
+            bool modulesRemoved = RemoveExcludedExportModules(cfg);
             bool tagsChanged = EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
-            if (!tagsChanged && previous == cfg.GetNode("VABORGANIZER:NEEDS[VABOrganizer]").GetValue("organizerSubcategory")) return text;
+            if (!modulesRemoved && !tagsChanged && previous == cfg.GetNode("VABORGANIZER:NEEDS[VABOrganizer]").GetValue("organizerSubcategory")) return text;
             var result = new StringBuilder();
             WriteConfigNode(result, cfg, 0);
             return result.ToString();
+        }
+        // Locate direct PART display fields without reserializing the CFG (weld comments must survive).
+        static Match[] PartDisplayFields(string text, string key)
+        {
+            var fields = new List<Match>();
+            int depth = 0;
+            foreach (Match line in Regex.Matches(text, @"[^\r\n]+(?:\r?\n|$)"))
+            {
+                string code = line.Value.Trim();
+                if (code.StartsWith("//", StringComparison.Ordinal)) continue;
+                if (code.IndexOf('=') >= 0)
+                {
+                    if (depth == 1 && Regex.IsMatch(code, @"^" + Regex.Escape(key) + @"\s*=")) fields.Add(line);
+                    continue;
+                }
+                int comment = code.IndexOf("//", StringComparison.Ordinal);
+                if (comment >= 0) code = code.Substring(0, comment);
+                foreach (char ch in code) { if (ch == '{') ++depth; else if (ch == '}') --depth; }
+            }
+            return fields.ToArray();
+        }
+        static string ReadPartDisplayField(string text, string key)
+        {
+            Match[] fields = PartDisplayFields(text, key);
+            if (fields.Length == 0) return null;
+            string line = fields[0].Value;
+            // Only whitespace-prefixed // marks an inline comment here; https:// is literal text.
+            string value = line.Substring(line.IndexOf('=') + 1).Trim();
+            int comment = value.IndexOf(" //", StringComparison.Ordinal);
+            if (comment >= 0) value = value.Substring(0, comment).TrimEnd();
+            return value;
+        }
+        static string SetPartDisplayField(string text, string key, string value)
+        {
+            Match[] fields = PartDisplayFields(text, key);
+            if (fields.Length == 0)
+            {
+                Match opening = Regex.Match(text, @"(?m)^\s*PART\s*\{[ \t]*\r?\n");
+                if (!opening.Success) throw new InvalidOperationException("Cannot locate the PART opening for localization.");
+                return text.Insert(opening.Index + opening.Length, "\t" + key + " = " + value + Environment.NewLine);
+            }
+            for (int i = fields.Length - 1; i >= 0; --i)
+            {
+                string oldLine = fields[i].Value.TrimEnd('\r', '\n');
+                int comment = oldLine.IndexOf(" //", StringComparison.Ordinal);
+                string suffix = comment < 0 ? "" : oldLine.Substring(comment);
+                string replacement = i == 0 ? "\t" + key + " = " + value + suffix + Environment.NewLine :
+                    (suffix.Length == 0 ? "" : "\t" + suffix.TrimStart() + Environment.NewLine);
+                text = text.Remove(fields[i].Index, fields[i].Length).Insert(fields[i].Index, replacement);
+            }
+            return text;
+        }
+        static string ResolveDisplayText(string value)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            if (Regex.IsMatch(value, @"^#[A-Za-z0-9_-]+$"))
+                return KSP.Localization.Localizer.Format(value);
+            return value;
+        }
+        static string LocalizationKey(string name, string field)
+        {
+            // Escape separators injectively, so A-B and A_B cannot share a localization key.
+            return "#LOC_PartSculptor_" + name.Replace("_", "_5F").Replace("-", "_2D") + "_" + field;
+        }
+        static string LocalizationValue(string value)
+        {
+            return (value ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");
+        }
+        static void WriteLocalizedPartConfig(string folder, string name, string text, string title = null, string description = null)
+        {
+            title = title ?? ResolveDisplayText(ReadPartDisplayField(text, "title") ?? name);
+            description = description ?? ResolveDisplayText(ReadPartDisplayField(text, "description"));
+            string titleKey = LocalizationKey(name, "title"), descriptionKey = LocalizationKey(name, "description");
+            var localization = new StringBuilder();
+            localization.AppendLine("Localization").AppendLine("{").AppendLine("\ten-us").AppendLine("\t{");
+            localization.Append("\t\t").Append(titleKey).Append(" = ").AppendLine(LocalizationValue(title));
+            localization.Append("\t\t").Append(descriptionKey).Append(" = ").AppendLine(LocalizationValue(description));
+            localization.AppendLine("\t}").AppendLine("}");
+            File.WriteAllText(Path.Combine(folder, "Localization.cfg"), localization.ToString(), new UTF8Encoding(false));
+            text = SetPartDisplayField(text, "title", titleKey);
+            text = SetPartDisplayField(text, "description", descriptionKey);
+            File.WriteAllText(Path.Combine(folder, "part.cfg"), text, new UTF8Encoding(false));
+        }
+        // New files are not yet registered with KSP's localizer during live compilation or export management.
+        internal static string ResolveExportLocalization(string folder, string value)
+        {
+            if (string.IsNullOrEmpty(value) || !value.StartsWith("#LOC_PartSculptor_", StringComparison.Ordinal)) return value;
+            string path = Path.Combine(folder, "Localization.cfg");
+            if (File.Exists(path))
+                foreach (string line in File.ReadLines(path))
+                {
+                    string trimmed = line.TrimStart();
+                    int equals = trimmed.IndexOf('=');
+                    if (equals >= 0 && trimmed.Substring(0, equals).TrimEnd() == value)
+                        return trimmed.Substring(equals + 1).TrimStart(' ', '\t');
+                }
+            return ResolveDisplayText(value);
         }
         static void WriteConfigNode(StringBuilder text, ConfigNode node, int depth)
         {
@@ -1136,7 +1402,8 @@ namespace PartSculptor
             text.Append(indent).AppendLine(node.name);
             text.Append(indent).AppendLine("{");
             foreach (ConfigNode.Value value in node.values)
-                text.Append(indent).Append('\t').Append(value.name).Append(" = ").AppendLine(value.value);
+                text.Append(indent).Append('\t').Append(value.name).Append(" = ").AppendLine(value.name == "description"
+                    ? (value.value ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n") : value.value);
             foreach (ConfigNode child in node.nodes) WriteConfigNode(text, child, depth + 1);
             text.Append(indent).AppendLine("}");
         }
@@ -1192,7 +1459,7 @@ namespace PartSculptor
                     throw new InvalidOperationException("Each MODULE needs one name.");
                 if (type == "ExcludePartSculptor") ++markers;
                 else if (generated && type == "ModulePartSculptor") ++sculptors;
-                else if (Baked.Contains(type)) throw new InvalidOperationException("Cannot re-add baked module: " + type);
+                else if (Baked.Contains(type) && !AlwaysOmit.Contains(type)) throw new InvalidOperationException("Cannot re-add baked module: " + type);
             }
             if (generated)
             {
@@ -1206,9 +1473,10 @@ namespace PartSculptor
             if (cfg.GetValues("mass").Length != 1 || !double.TryParse(cfg.GetValue("mass"), NumberStyles.Float, CultureInfo.InvariantCulture, out mass) || !(mass > 0) || double.IsInfinity(mass))
                 throw new InvalidOperationException("The exported part needs a positive, finite mass.");
         }
-        static ConfigNode Copy(ConfigNode source)
+        static ConfigNode Copy(ConfigNode source) { return Copy(source, source.name); }
+        static ConfigNode Copy(ConfigNode source, string name)
         {
-            var result = new ConfigNode(source.name);
+            var result = new ConfigNode(name);
             foreach (ConfigNode.Value v in source.values) result.AddValue(v.name, v.value);
             foreach (ConfigNode child in source.nodes) result.AddNode(Copy(child));
             return result;
@@ -1299,6 +1567,7 @@ namespace PartSculptor
             }
             if (!plan.RemoveIVA)
                 foreach (ConfigNode iva in source.GetNodes("INTERNAL")) cfg.AddNode(Copy(iva));
+            RemoveExcludedExportModules(cfg);
             EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
             return cfg;
@@ -1330,6 +1599,44 @@ namespace PartSculptor
             internal ConfigNode Config;
             internal string OriginalPath, OriginalText, OriginalReadError;
             internal bool UseOriginalConfig;
+            // ConfigNodes may be shared by repeated source parts; track decisions per instance.
+            internal readonly HashSet<ConfigNode> DuplicateEngineModules = new HashSet<ConfigNode>();
+            internal readonly Dictionary<ConfigNode, int> EngineModuleCopies = new Dictionary<ConfigNode, int>();
+            internal readonly Dictionary<ConfigNode, double> EngineHeatTotals = new Dictionary<ConfigNode, double>();
+            internal readonly Dictionary<ConfigNode, WeldEngineModuleGroup> DuplicateEngineProviders = new Dictionary<ConfigNode, WeldEngineModuleGroup>();
+            internal readonly Dictionary<ConfigNode, int> WeldEngineIndices = new Dictionary<ConfigNode, int>();
+            internal readonly Dictionary<ConfigNode, int> ThrustProviderIndices = new Dictionary<ConfigNode, int>();
+            internal readonly List<string> ThrustProviderWarnings = new List<string>();
+            internal readonly HashSet<ConfigNode> MergedModules = new HashSet<ConfigNode>();
+            // Merged B9 modules still contribute through the combined runtime switcher.
+            internal readonly HashSet<ConfigNode> MergedB9Modules = new HashSet<ConfigNode>();
+            internal readonly Dictionary<ConfigNode, ConfigNode> MergedDefinitions = new Dictionary<ConfigNode, ConfigNode>();
+            internal readonly Dictionary<ConfigNode, int> GeneralModuleCopies = new Dictionary<ConfigNode, int>();
+            internal readonly Dictionary<string, string> AttachmentNodeNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            internal readonly Dictionary<string, string> TransformNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            internal readonly Dictionary<string, string> EffectNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            internal readonly Dictionary<ConfigNode, Dictionary<string, string>> LegacyEngineEffectFields = new Dictionary<ConfigNode, Dictionary<string, string>>();
+            internal readonly List<WeldLegacyEffect> LegacyEffects = new List<WeldLegacyEffect>();
+            internal readonly List<WeldLegacyTransform> LegacyTransforms = new List<WeldLegacyTransform>();
+            internal readonly HashSet<ConfigNode.Value> ConvertedLegacyValues = new HashSet<ConfigNode.Value>();
+            internal string EngineIdentity;
+        }
+        internal sealed class WeldLegacyEffect
+        {
+            internal string Group;
+            internal ConfigNode Node;
+        }
+        internal sealed class WeldLegacyTransform
+        {
+            internal string Name;
+            internal Transform Parent; // null: the source part wrapper
+            internal Vector3 Position, Scale;
+            internal Quaternion Rotation;
+        }
+        internal sealed class WeldEngineModuleGroup
+        {
+            internal WeldSource Source;
+            internal ConfigNode Module;
         }
         sealed class WeldedResource
         {
@@ -1452,7 +1759,7 @@ namespace PartSculptor
                 if (p.CrewCapacity > 0) result |= WeldFeatures.Crew;
                 if (p.partInfo.partConfig.GetNodes("INTERNAL").Length > 0) result |= WeldFeatures.IVA;
                 foreach (ConfigNode m in p.partInfo.partConfig.GetNodes("MODULE"))
-                    if (!Baked.Contains(m.GetValue("name") ?? "")) result |= WeldFeatures.ConfigModules;
+                    if (!IsBakedWeldModule(p, m)) result |= WeldFeatures.ConfigModules;
                 var retained = RetainedWeldModules(p, false);
                 foreach (PartModule m in p.Modules)
                     if (m != null && !Baked.Contains(m.moduleName) && !retained.Contains(m))
@@ -1475,7 +1782,7 @@ namespace PartSculptor
             var messages = new List<string>();
             if ((features & WeldFeatures.ConfigModules) != 0)
                 messages.Add(removeFunctionality ? "Functional module definitions will be removed." :
-                    "Functional module definitions are retained, but may not work. Model animation clips and effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
+                    "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated and ModuleJettison is commented out), but may not work. EFFECTS config definitions are copied, but model animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
             if ((features & WeldFeatures.RuntimeModules) != 0)
                 messages.Add("Unmapped runtime modules are omitted.");
             if ((features & WeldFeatures.IVA) != 0)
@@ -1488,22 +1795,1012 @@ namespace PartSculptor
         }
         // Match configured instances by name and ordinal, like the single-part exporter.
         // Only removed/unmapped modifiers are baked; retained modules can calculate their own modifiers.
-        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality, ConfigNode sourceConfig = null)
+        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality, ConfigNode sourceConfig = null, HashSet<ConfigNode> duplicateEngineModules = null)
         {
             var retained = new HashSet<PartModule>();
             if (removeFunctionality) return retained;
+            var matched = new HashSet<PartModule>();
             foreach (ConfigNode config in WeldConfigModules(sourceConfig ?? p.partInfo.partConfig))
             {
                 string type = config.GetValue("name") ?? "";
-                if (Baked.Contains(type) || type == "Welded") continue;
+                if (IsBakedWeldModule(p, config) || type == "Welded") continue;
+                if (IsWeldJettison(config)) continue;
+                if (IsWeldB9(config))
+                {
+                    PartModule live = FindWeldB9Live(p, config);
+                    if (live != null && (duplicateEngineModules == null || !duplicateEngineModules.Contains(config))) retained.Add(live);
+                    continue;
+                }
                 foreach (PartModule m in p.Modules)
-                    if (m != null && m.moduleName == type && retained.Add(m)) break;
+                    if (m != null && m.moduleName == type && matched.Add(m))
+                    {
+                        // Advance the ordinal even for a duplicate that will not be exported.
+                        if (duplicateEngineModules == null || !duplicateEngineModules.Contains(config)) retained.Add(m);
+                        break;
+                    }
             }
             return retained;
+        }
+        static bool IsWeldB9(ConfigNode module)
+        { return module.GetValue("name") == "ModuleB9PartSwitch"; }
+        static IEnumerable<ConfigNode> WeldB9Subtypes(ConfigNode module)
+        {
+            return module.nodes.Cast<ConfigNode>().Where(n => n.name == "SUBTYPE" ||
+                n.name.StartsWith("SUBTYPE:", StringComparison.Ordinal));
+        }
+        static object WeldB9Member(object target, string name)
+        {
+            if (target == null) return null;
+            var member = ExponentBinding.FindMember(target.GetType(), name);
+            return member == null ? null : ExponentBinding.Read(member, target);
+        }
+        static PartModule FindWeldB9Live(Part part, ConfigNode config, bool strict = false)
+        {
+            if (part.Modules == null) return null;
+            string id = config.GetValue("moduleID") ?? "";
+            PartModule found = null;
+            foreach (PartModule live in part.Modules)
+            {
+                if (live == null || live.moduleName != "ModuleB9PartSwitch") continue;
+                string liveId;
+                try { liveId = Convert.ToString(WeldB9Member(live, "moduleID"), CultureInfo.InvariantCulture); }
+                catch (Exception) { if (strict) throw; continue; }
+                if ((liveId ?? "") != id) continue;
+                if (found != null)
+                {
+                    if (strict) throw new InvalidOperationException("Ambiguous B9 moduleID '" + id + "' on " + part.partInfo.title);
+                    return null;
+                }
+                found = live;
+            }
+            return found;
+        }
+        static double WeldB9Number(ConfigNode node, string field, double fallback = 0)
+        {
+            string[] values = node.GetValues(field);
+            if (values.Length == 0) return fallback;
+            double value;
+            if (values.Length != 1 || !double.TryParse(values[0], NumberStyles.Float, CultureInfo.InvariantCulture, out value) ||
+                double.IsNaN(value) || double.IsInfinity(value) || Math.Abs(value) > float.MaxValue)
+                throw new InvalidOperationException("Cannot merge B9PartSwitch: invalid " + field + " in " + (node.GetValue("name") ?? node.name));
+            return value;
+        }
+        static readonly string[] WeldB9AdditiveFields = { "volumeAdded", "addedMass", "addedCost" };
+        static readonly string[] WeldB9PartFields = { "maxTemp", "skinMaxTemp", "attachNode", "crashTolerance", "CoMOffset", "CoPOffset", "CoLOffset", "CenterOfBuoyancy", "CenterOfDisplacement", "stackSymmetry" };
+        // Compare everything except additive values and the module identifier. Subtype order
+        // is significant (B9 uses it to break equal defaultSubtypePriority values).
+        static string WeldB9Signature(ConfigNode module)
+        {
+            var shape = new ConfigNode(module.name);
+            foreach (ConfigNode.Value v in module.values)
+                if (v.name != "baseVolume" && v.name != "moduleID") shape.AddValue(v.name, v.value);
+            foreach (ConfigNode node in module.nodes)
+            {
+                if (!WeldB9Subtypes(module).Contains(node)) { shape.AddNode(Copy(node)); continue; }
+                var subtype = shape.AddNode(node.name);
+                foreach (ConfigNode.Value v in node.values)
+                    if (!WeldB9AdditiveFields.Contains(v.name)) subtype.AddValue(v.name, v.value);
+                foreach (ConfigNode child in node.nodes) subtype.AddNode(Copy(child));
+            }
+            return WeldSignature(shape);
+        }
+        static bool WeldB9Linked(WeldSource source, ConfigNode module)
+        {
+            string id = module.GetValue("moduleID");
+            return !string.IsNullOrEmpty(module.GetValue("parentID")) ||
+                WeldB9Subtypes(module).Any(s => s.HasValue("volumeAddedToParent")) ||
+                (!string.IsNullOrEmpty(id) && WeldConfigModules(source.Config).Any(m => IsWeldB9(m) && m.GetValue("parentID") == id));
+        }
+        static double WeldB9Volume(WeldEngineModuleGroup item)
+        {
+            PartModule live = FindWeldB9Live(item.Source.Part, item.Module, true);
+            object value = WeldB9Member(live, "baseVolume");
+            double volume = value != null ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : WeldB9Number(item.Module, "baseVolume");
+            if (double.IsNaN(volume) || double.IsInfinity(volume) || volume < 0 || volume > float.MaxValue)
+                throw new InvalidOperationException("Invalid B9PartSwitch baseVolume on " + item.Source.Part.partInfo.title);
+            return volume;
+        }
+        static double WeldB9Sum(IEnumerable<double> values)
+        {
+            double total = values.Sum();
+            if (double.IsNaN(total) || double.IsInfinity(total) || Math.Abs(total) > float.MaxValue)
+                throw new InvalidOperationException("Combined B9PartSwitch value exceeds the supported range.");
+            return total;
+        }
+        static string WeldB9CurrentSubtype(WeldEngineModuleGroup item)
+        {
+            PartModule live = FindWeldB9Live(item.Source.Part, item.Module, true);
+            object current = WeldB9Member(live, "CurrentSubtype");
+            return Convert.ToString(WeldB9Member(current, "Name") ?? WeldB9Member(current, "subtypeName") ??
+                WeldB9Member(live, "currentSubtype"), CultureInfo.InvariantCulture);
+        }
+        static ConfigNode MergeWeldB9Definition(List<WeldEngineModuleGroup> group)
+        {
+            ConfigNode result = Copy(group[0].Module);
+            result.SetValue("baseVolume", Number(WeldB9Sum(group.Select(WeldB9Volume))), true);
+            var current = group.Select(WeldB9CurrentSubtype).Where(s => !string.IsNullOrEmpty(s)).Distinct(StringComparer.Ordinal).ToArray();
+            if (current.Length > 1)
+                throw new InvalidOperationException("Cannot merge B9PartSwitch tanks with different active subtypes. Select the same subtype before welding.");
+            ConfigNode[] subtypes = WeldB9Subtypes(result).ToArray();
+            var originals = group.Select(g => WeldB9Subtypes(g.Module).ToArray()).ToArray();
+            for (int i = 0; i < subtypes.Length; ++i)
+                foreach (string field in WeldB9AdditiveFields)
+                    if (originals.Any(s => s[i].HasValue(field)))
+                        subtypes[i].SetValue(field, Number(WeldB9Sum(originals.Select(s => WeldB9Number(s[i], field)))), true);
+            // Use the common live subtype as the new part's initial selection, without
+            // removing upgrades or changing the resource definitions of any subtype.
+            if (current.Length == 1)
+            {
+                ConfigNode[] selected = subtypes.Where(s => s.GetValue("name") == current[0]).ToArray();
+                if (selected.Length != 1)
+                    throw new InvalidOperationException("Selected B9 subtype is absent or ambiguous in the chosen config source. Try After ModuleManager patches.");
+                double max = subtypes.Max(s => WeldB9Number(s, "defaultSubtypePriority"));
+                if (!ReferenceEquals(subtypes.OrderByDescending(s => WeldB9Number(s, "defaultSubtypePriority")).First(), selected[0]))
+                {
+                    double priority = max + Math.Max(1d, Math.Abs(max) * 1e-6);
+                    selected[0].SetValue("defaultSubtypePriority", Number(WeldB9Sum(new[] { priority })), true);
+                }
+            }
+            return result;
+        }
+        // B9 forbids separate modules managing the same resource. Resolve both tank
+        // definitions and inline RESOURCE overrides before accepting independent switches.
+        static HashSet<string> WeldB9Resources(ConfigNode module, ConfigNode[] tankTypes)
+        {
+            var resources = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ConfigNode subtype in WeldB9Subtypes(module))
+            {
+                string tank = subtype.GetValue("tankType") ?? "Structural";
+                ConfigNode[] defs = tankTypes.Where(n => n.GetValue("name") == tank).ToArray();
+                if (defs.Length != 1 && !(defs.Length == 0 && tank == "Structural"))
+                    throw new InvalidOperationException("Cannot verify independent B9PartSwitch modules: unknown or ambiguous tank type " + tank + ". Use After ModuleManager patches or static welding.");
+                IEnumerable<ConfigNode> nodes = subtype.nodes.Cast<ConfigNode>();
+                if (defs.Length == 1) nodes = nodes.Concat(defs[0].nodes.Cast<ConfigNode>());
+                foreach (ConfigNode resource in nodes.Where(n => n.name == "RESOURCE" || n.name.StartsWith("RESOURCE:", StringComparison.Ordinal)))
+                {
+                    string name = resource.GetValue("name");
+                    if (!string.IsNullOrEmpty(name)) resources.Add(name);
+                }
+            }
+            return resources;
+        }
+        static void PlanWeldB9Modules(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var groups = new List<List<WeldEngineModuleGroup>>();
+            var compatible = new Dictionary<string, List<WeldEngineModuleGroup>>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldB9))
+                {
+                    if (!RetainWeldConfigModule(source, module)) continue;
+                    string parent = module.GetValue("parentID");
+                    if (!string.IsNullOrEmpty(parent) && WeldConfigModules(source.Config).Count(m =>
+                        IsWeldB9(m) && m.GetValue("moduleID") == parent && RetainWeldConfigModule(source, m)) != 1)
+                        throw new InvalidOperationException("Cannot weld B9PartSwitch: missing or ambiguous retained parent " + parent);
+                    List<WeldEngineModuleGroup> group;
+                    // Linked switches and global part-property modifiers cannot be safely
+                    // consolidated merely by adding volume. Keep them independent.
+                    bool independent = WeldB9Linked(source, module) || WeldB9Subtypes(module).Any(s => WeldB9PartFields.Any(f => s.HasValue(f)));
+                    string key = WeldB9Signature(module);
+                    if (independent || !compatible.TryGetValue(key, out group))
+                    {
+                        group = new List<WeldEngineModuleGroup>();
+                        groups.Add(group);
+                        if (!independent) compatible.Add(key, group);
+                    }
+                    group.Add(new WeldEngineModuleGroup { Source = source, Module = module });
+                }
+            var definitions = new List<ConfigNode>();
+            foreach (var group in groups)
+            {
+                var first = group[0];
+                ConfigNode definition = group.Count > 1 ? MergeWeldB9Definition(group) : Copy(first.Module);
+                if (group.Count > 1)
+                {
+                    first.Source.GeneralModuleCopies.Add(first.Module, group.Count);
+                    foreach (var duplicate in group.Skip(1))
+                    {
+                        duplicate.Source.MergedModules.Add(duplicate.Module);
+                        duplicate.Source.MergedB9Modules.Add(duplicate.Module);
+                    }
+                }
+                first.Source.MergedDefinitions.Add(first.Module, definition);
+                definitions.Add(definition);
+            }
+            if (definitions.Count < 2)
+            {
+                if (definitions.Any(d => !string.IsNullOrEmpty(d.GetValue("parentID"))))
+                    throw new InvalidOperationException("Missing parent B9PartSwitch module in weld.");
+                return;
+            }
+            var tankTypes = GameDatabase.Instance.GetConfigNodes("B9_TANK_TYPE");
+            var managed = new HashSet<string>(StringComparer.Ordinal);
+            var globalFields = new HashSet<string>(StringComparer.Ordinal);
+            foreach (ConfigNode definition in definitions)
+            {
+                foreach (string resource in WeldB9Resources(definition, tankTypes))
+                    if (!managed.Add(resource))
+                        throw new InvalidOperationException("Cannot merge incompatible B9PartSwitch definitions that manage " + resource + ". Use matching tank setups or static welding.");
+                foreach (string field in WeldB9PartFields.Where(f => WeldB9Subtypes(definition).Any(s => s.HasValue(f))))
+                    if (!globalFields.Add(field))
+                        throw new InvalidOperationException("Multiple B9PartSwitch modules manage " + field + ". Use static welding.");
+            }
+            // Reserve all explicit IDs; rename collisions only where no parent/child
+            // references can be broken. Distinct resource sets may remain independent.
+            var reserved = new HashSet<string>(definitions.Select(d => d.GetValue("moduleID") ?? ""), StringComparer.Ordinal);
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var parents = new HashSet<string>(definitions.Select(d => d.GetValue("parentID")).Where(id => !string.IsNullOrEmpty(id)), StringComparer.Ordinal);
+            int ordinal = 0;
+            foreach (ConfigNode definition in definitions)
+            {
+                string id = definition.GetValue("moduleID") ?? "";
+                if (!string.IsNullOrEmpty(id) && used.Add(id)) continue;
+                if (parents.Contains(id)) throw new InvalidOperationException("Ambiguous linked B9PartSwitch moduleID: " + id);
+                string unique;
+                do { unique = "weldedB9_" + (++ordinal).ToString(CultureInfo.InvariantCulture); } while (!reserved.Add(unique));
+                used.Add(unique);
+                definition.SetValue("moduleID", unique, true);
+            }
+            foreach (string parent in parents)
+                if (!used.Contains(parent)) throw new InvalidOperationException("Missing parent B9PartSwitch module: " + parent);
+        }
+        static bool IsWeldVisualSwitcher(ConfigNode module)
+        {
+            string type = module.GetValue("name") ?? "";
+            if (type == "ModulePartVariants" || type == "KSPTextureSwitch" || type == "FStextureSwitch2" ||
+                type == "FSmeshSwitch" || type == "FStextureSwitch") return true;
+            if (type != "ModuleB9PartSwitch") return false;
+            return WeldB9Subtypes(module).Any(subtype =>
+                subtype.HasValue("transform") || subtype.HasValue("node") ||
+                subtype.nodes.Cast<ConfigNode>().Any(n => n.name == "TEXTURE" || n.name == "MATERIAL" ||
+                    n.name == "TRANSFORM" || n.name == "NODE" || n.name == "MODULE" ||
+                    new[] { "TEXTURE:", "MATERIAL:", "TRANSFORM:", "NODE:", "MODULE:" }.Any(prefix => n.name.StartsWith(prefix, StringComparison.Ordinal))));
+        }
+        static bool IsBakedWeldModule(Part part, ConfigNode module)
+        {
+            string type = module.GetValue("name") ?? "";
+            if (Baked.Contains(type) || IsWeldVisualSwitcher(module)) return true;
+            if (type != "ModuleB9PartSwitch" || part == null || part.partInfo == null || part.partInfo.partConfig == null) return false;
+            // A patch can turn an original fuel-only switch into a visual switch.
+            string id = module.GetValue("moduleID");
+            var patched = WeldConfigModules(part.partInfo.partConfig).Where(m => m.GetValue("name") == type).ToArray();
+            var exact = patched.Where(m => (m.GetValue("moduleID") ?? "") == (id ?? "")).ToArray();
+            return exact.Length != 0 ? exact.Any(IsWeldVisualSwitcher) :
+                string.IsNullOrEmpty(id) && patched.Any(IsWeldVisualSwitcher);
         }
         static IEnumerable<ConfigNode> WeldConfigModules(ConfigNode config)
         {
             return config.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal));
+        }
+        static bool IsWeldEngine(ConfigNode module)
+        {
+            string type = module.GetValue("name");
+            return type == "ModuleEngines" || type == "ModuleEnginesFX";
+        }
+        // Compare propulsion configuration, not cosmetic geometry or engine orientation.
+        internal static string WeldEngineConfigIdentity(Part part, ConfigNode config)
+        {
+            ConfigNode[] modules = config == null ? new ConfigNode[0] : WeldConfigModules(config).ToArray();
+            var live = new List<ModuleEngines>();
+            if (part.Modules != null)
+                foreach (PartModule module in part.Modules)
+                    if (module is ModuleEngines engine) live.Add(engine);
+            if (!modules.Any(IsWeldEngine) && live.Count == 0) return null;
+            var signature = new StringBuilder(part.partInfo != null ? part.partInfo.name : part.name);
+            foreach (ConfigNode module in modules.Where(m => IsWeldEngine(m) || m.GetValue("name") == "ModuleGimbal"))
+                signature.Append("\n").Append(WeldSignature(module));
+            if (config != null)
+                foreach (ConfigNode effect in WeldEffectStanzas(config))
+                    signature.Append("\n").Append(WeldSignature(effect));
+            if (config != null && modules.Any(LegacyEngineFXConverter.IsLegacyEngine))
+                foreach (ConfigNode.Value value in config.values)
+                    if (value.name.StartsWith("fx_", StringComparison.OrdinalIgnoreCase) || value.name.StartsWith("sound_", StringComparison.OrdinalIgnoreCase))
+                        signature.Append("\nlegacy:").Append(value.name).Append('=').Append(value.value);
+            // Same part definition can have different live propulsion values after scaling/switching.
+            foreach (ModuleEngines engine in live)
+                signature.Append("\nlive:").Append(engine.GetType().FullName).Append('|')
+                    .Append(engine.maxThrust.ToString("R", CultureInfo.InvariantCulture)).Append('|')
+                    .Append(engine.minThrust.ToString("R", CultureInfo.InvariantCulture)).Append('|')
+                    .Append(engine.heatProduction.ToString("R", CultureInfo.InvariantCulture));
+            return signature.ToString();
+        }
+        static string WeldEngineMismatch(Part first, Part other)
+        {
+            return "Cannot weld different engines. Only identical engines may be welded together: " +
+                (first.partInfo != null ? first.partInfo.title : first.name) + " and " +
+                (other.partInfo != null ? other.partInfo.title : other.name) + ". Deselect the different engine(s).";
+        }
+        internal static string WeldEngineSelectionError(IEnumerable<Part> parts)
+        {
+            Part first = null;
+            string identity = null;
+            foreach (Part part in parts)
+            {
+                if (part == null || part.partInfo == null) continue;
+                string current = WeldEngineConfigIdentity(part, part.partInfo.partConfig);
+                if (current == null) continue;
+                if (first == null) { first = part; identity = current; }
+                else if (!string.Equals(identity, current, StringComparison.Ordinal)) return WeldEngineMismatch(first, part);
+            }
+            return null;
+        }
+        static void ValidateWeldEngineConfigs(List<WeldSource> sources)
+        {
+            WeldSource first = null;
+            string identity = null;
+            foreach (WeldSource source in sources)
+            {
+                string current = WeldEngineConfigIdentity(source.Part, source.Config);
+                if (current == null) continue;
+                if (first == null) { first = source; identity = current; }
+                else if (!string.Equals(identity, current, StringComparison.Ordinal))
+                    throw new InvalidOperationException(WeldEngineMismatch(first.Part, source.Part));
+            }
+        }
+        static bool TryWeldEngineHeat(WeldSource source, ConfigNode module, out double heat)
+        {
+            heat = 0;
+            string[] values = module.GetValues("heatProduction");
+            if (values.Length != 0)
+                return values.Length == 1 && double.TryParse(values[0], NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out heat) && heat >= 0 && heat <= float.MaxValue;
+            // An omitted value is not necessarily zero. Resolve the matching live engine
+            // only when the configured and live engine order/types agree.
+            ConfigNode[] configured = WeldConfigModules(source.Config).Where(IsWeldEngine).ToArray();
+            var live = new List<ModuleEngines>();
+            if (source.Part.Modules != null)
+                foreach (PartModule item in source.Part.Modules)
+                    if (item is ModuleEngines engine) live.Add(engine);
+            if (configured.Length != live.Count) return false;
+            for (int i = 0; i < configured.Length; ++i)
+                if (configured[i].GetValue("name") != live[i].moduleName) return false;
+            int index = Array.IndexOf(configured, module);
+            if (index < 0) return false;
+            heat = live[index].heatProduction;
+            return heat >= 0 && heat <= float.MaxValue;
+        }
+        static bool TryWeldEngineThrust(ConfigNode module, string field, out double thrust)
+        {
+            thrust = 0;
+            string[] values = module.GetValues(field);
+            if (values.Length == 0) return field == "minThrust";
+            return values.Length == 1 && double.TryParse(values[0], NumberStyles.Float,
+                CultureInfo.InvariantCulture, out thrust) && thrust >= 0 && thrust <= float.MaxValue;
+        }
+        static readonly HashSet<string> GeneralWeldMergeTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "ModuleCommand", "ModuleSAS", "ModuleProbeControlPoint", "ModuleReactionWheel",
+            "ModuleColorChanger", "ModuleScienceContainer", "ModuleDataTransmitter",
+            "ModuleLiftingSurface", "FlagDecal", "FXModuleAnimateThrottle", "ModuleAlternator"
+        };
+        static bool IsGeneralWeldMerge(string type) { return GeneralWeldMergeTypes.Contains(type); }
+        static string WeldSignature(ConfigNode module)
+        {
+            var text = new StringBuilder(); WriteConfigNode(text, module, 0); return text.ToString();
+        }
+        static IEnumerable<ConfigNode> WeldEffectStanzas(ConfigNode config)
+        {
+            return config.nodes.Cast<ConfigNode>().Where(n => n.name == "EFFECTS" || n.name.StartsWith("EFFECTS:", StringComparison.Ordinal));
+        }
+        static bool IsWeldTransformField(string field)
+        {
+            return field.EndsWith("TransformName", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("transformName", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("transform", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase);
+        }
+        static IEnumerable<string> WeldEffectTransforms(ConfigNode node)
+        {
+            foreach (ConfigNode.Value value in node.values)
+                if (IsWeldTransformField(value.name) && !string.IsNullOrEmpty(value.value)) yield return value.value;
+            foreach (ConfigNode child in node.nodes)
+                foreach (string name in WeldEffectTransforms(child)) yield return name;
+        }
+        static bool IsWeldEffectField(string field)
+        {
+            return field.EndsWith("EffectName", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("effectName", StringComparison.OrdinalIgnoreCase);
+        }
+        static IEnumerable<string> WeldEffectReferences(ConfigNode node)
+        {
+            foreach (ConfigNode.Value value in node.values)
+                if (IsWeldEffectField(value.name) && !string.IsNullOrEmpty(value.value)) yield return value.value;
+            foreach (ConfigNode child in node.nodes)
+                foreach (string name in WeldEffectReferences(child)) yield return name;
+        }
+        static void PlanWeldEffects(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var owners = new Dictionary<string, List<WeldSource>>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+            {
+                // Include referenced names even if the source has no EFFECTS definition.
+                var names = WeldEffectStanzas(source.Config).SelectMany(n => n.nodes.Cast<ConfigNode>().Select(g => g.name))
+                    .Concat(WeldConfigModules(source.Config).SelectMany(WeldEffectReferences)).Distinct(StringComparer.Ordinal);
+                foreach (string name in names)
+                {
+                    List<WeldSource> list;
+                    if (!owners.TryGetValue(name, out list)) owners.Add(name, list = new List<WeldSource>());
+                    list.Add(source);
+                }
+            }
+            var used = new HashSet<string>(owners.Keys, StringComparer.Ordinal);
+            var defined = new HashSet<string>(sources.SelectMany(source => WeldEffectStanzas(source.Config))
+                .SelectMany(stanza => stanza.nodes.Cast<ConfigNode>()).Select(group => group.name), StringComparer.Ordinal);
+            foreach (string name in owners.Keys.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                if (!defined.Contains(name)) continue;
+                var groups = owners[name].GroupBy(source => source.EngineIdentity, StringComparer.Ordinal).ToList();
+                if (groups.Count < 2) continue;
+                int ordinal = 0;
+                foreach (var group in groups)
+                {
+                    string renamed;
+                    do { renamed = name + "_weld_" + (++ordinal).ToString(CultureInfo.InvariantCulture); }
+                    while (!used.Add(renamed));
+                    foreach (WeldSource source in group) source.EffectNames.Add(name, renamed);
+                }
+            }
+        }
+        static void RemapWeldEffectReferences(ConfigNode node, Dictionary<string, string> names)
+        {
+            foreach (ConfigNode.Value value in node.values)
+            {
+                string replacement;
+                if (IsWeldEffectField(value.name) && !string.IsNullOrEmpty(value.value) && names.TryGetValue(value.value, out replacement))
+                    value.value = replacement;
+            }
+            foreach (ConfigNode child in node.nodes) RemapWeldEffectReferences(child, names);
+        }
+        static void CopyWeldEffects(ConfigNode cfg, List<WeldSource> sources)
+        {
+            var stanzas = new Dictionary<string, ConfigNode>(StringComparer.Ordinal);
+            var signatures = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+            {
+                var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (ConfigNode original in WeldEffectStanzas(source.Config))
+                {
+                    ConfigNode target;
+                    if (!stanzas.TryGetValue(original.name, out target))
+                    {
+                        target = cfg.AddNode(original.name);
+                        stanzas.Add(original.name, target);
+                    }
+                    foreach (ConfigNode.Value value in original.values)
+                        if (!target.GetValues(value.name).Contains(value.value)) target.AddValue(value.name, value.value);
+                    // Repeated copies of the same engine share the same effect definitions and
+                    // named transforms; preserve intentional repeats within a source stanza.
+                    foreach (ConfigNode effect in original.nodes)
+                    {
+                        string renamed;
+                        ConfigNode copy = Copy(effect, source.EffectNames.TryGetValue(effect.name, out renamed) ? renamed : effect.name);
+                        RemapWeldTransformReferences(copy, source.TransformNames);
+                        string signature = original.name + "\n" + WeldSignature(copy);
+                        int count; counts.TryGetValue(signature, out count); counts[signature] = count + 1;
+                        if (signatures.Add(signature + "\n" + count.ToString(CultureInfo.InvariantCulture)))
+                            target.AddNode(copy);
+                    }
+                }
+            }
+        }
+        // Use the same identity for module consolidation and transform partitioning.
+        // Distinct configurations of the same engine part must not share thrust/gimbal groups.
+        static void ValidateWeldThrustTransforms(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            foreach (WeldSource source in sources)
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldEngine))
+                {
+                    if (module.name != "MODULE" || WeldBool(module, "nonThrustMotor", false)) continue;
+                    string name = module.GetValue("thrustVectorTransformName");
+                    if (string.IsNullOrEmpty(name)) continue; // Leave implicit/custom engine defaults alone.
+                    int count = source.Model.GetComponentsInChildren<Transform>(false).Count(t =>
+                        t.name == name && t.gameObject.activeInHierarchy && t.GetComponentInParent<Part>() == source.Part);
+                    if (count == 0)
+                        throw new InvalidOperationException("Cannot weld " + source.Part.partInfo.name +
+                            ": no active model transform named " + name + ". Check the config source and model replacement mods.");
+                }
+        }
+        static void PlanWeldEngineTransforms(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var modelNames = new Dictionary<WeldSource, HashSet<string>>();
+            var requests = new Dictionary<string, List<WeldSource>>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+            {
+                var names = new HashSet<string>(source.Model.GetComponentsInChildren<Transform>(false)
+                    .Where(t => t.gameObject.activeInHierarchy && t.GetComponentInParent<Part>() == source.Part)
+                    .Select(t => t.name), StringComparer.Ordinal);
+                modelNames.Add(source, names); used.UnionWith(names);
+                ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
+                source.EngineIdentity = source.Part.partInfo.name + "\n" + string.Join("\n", modules
+                    .Where(m => IsWeldEngine(m) || m.GetValue("name") == "ModuleGimbal")
+                    .Select(WeldSignature).Concat(WeldEffectStanzas(source.Config).Select(WeldSignature)).ToArray());
+                foreach (ConfigNode module in modules)
+                {
+                    string field = IsWeldEngine(module) ? "thrustVectorTransformName" :
+                        module.GetValue("name") == "ModuleGimbal" ? "gimbalTransformName" : null;
+                    if (field == null) continue;
+                    foreach (string name in module.GetValues(field))
+                    {
+                        if (string.IsNullOrEmpty(name)) continue;
+                        List<WeldSource> owners;
+                        if (!requests.TryGetValue(name, out owners)) requests.Add(name, owners = new List<WeldSource>());
+                        if (!owners.Contains(source)) owners.Add(source);
+                    }
+                }
+                foreach (string name in WeldEffectStanzas(source.Config).SelectMany(WeldEffectTransforms).Distinct(StringComparer.Ordinal))
+                {
+                    List<WeldSource> owners;
+                    if (!requests.TryGetValue(name, out owners)) requests.Add(name, owners = new List<WeldSource>());
+                    if (!owners.Contains(source)) owners.Add(source);
+                }
+            }
+            // Stable selection order, with names reserved globally to avoid collisions with existing suffixes.
+            foreach (string name in requests.Keys.OrderBy(n => n, StringComparer.Ordinal))
+            {
+                List<WeldSource> owners = requests[name];
+                var groups = owners.GroupBy(source => source.EngineIdentity, StringComparer.Ordinal).ToList();
+                bool unrelated = sources.Any(source => !owners.Contains(source) && modelNames[source].Contains(name));
+                if (groups.Count <= 1 && !unrelated) continue;
+                int ordinal = 0;
+                foreach (var group in groups)
+                {
+                    string numbered;
+                    do { numbered = name + "_" + (++ordinal).ToString(CultureInfo.InvariantCulture); }
+                    while (!used.Add(numbered));
+                    foreach (WeldSource source in group) source.TransformNames.Add(name, numbered);
+                }
+            }
+        }
+        // Rewrite known transform references in copied CFG nodes only, never the live model/config.
+        static void RemapWeldTransformReferences(ConfigNode node, Dictionary<string, string> names)
+        {
+            if (names.Count == 0) return;
+            foreach (ConfigNode.Value value in node.values)
+            {
+                string replacement;
+                if ((value.name.EndsWith("TransformName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("transformName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("transform", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase)) &&
+                    !string.IsNullOrEmpty(value.value) && names.TryGetValue(value.value, out replacement)) value.value = replacement;
+            }
+            foreach (ConfigNode child in node.nodes) RemapWeldTransformReferences(child, names);
+        }
+        static bool WeldBool(ConfigNode node, string field, bool fallback)
+        {
+            bool value; return bool.TryParse(node.GetValue(field), out value) ? value : fallback;
+        }
+        static void WeldNumber(ConfigNode result, IList<ConfigNode> modules, string field, double fallback,
+            Func<IEnumerable<double>, double> combine)
+        {
+            if (modules.Any(m => m.HasValue(field)))
+                result.SetValue(field, Number(combine(modules.Select(m => ConfigNumber(m, field, fallback)))), true);
+        }
+        static void WeldBoolean(ConfigNode result, IList<ConfigNode> modules, string field, bool fallback, bool any)
+        {
+            if (modules.Any(m => m.HasValue(field)))
+                result.SetValue(field, (any ? modules.Any(m => WeldBool(m, field, fallback)) :
+                    modules.All(m => WeldBool(m, field, fallback))).ToString(), true);
+        }
+        static bool IsWeldRateResource(ConfigNode node, bool includeConditional)
+        {
+            return node.name == "RESOURCE" || (includeConditional &&
+                node.name.StartsWith("RESOURCE:", StringComparison.Ordinal));
+        }
+        static void MergeWeldResourceRates(ConfigNode result, IList<ConfigNode> modules,
+            bool includeConditional = false)
+        {
+            // Keep separately conditioned output nodes separate, just like MODULE headers.
+            var groups = modules.SelectMany(m => m.nodes.Cast<ConfigNode>()
+                .Where(r => IsWeldRateResource(r, includeConditional)))
+                .GroupBy(r => new { Header = r.name, Resource = r.GetValue("name") ?? "" }).ToArray();
+            foreach (string header in result.nodes.Cast<ConfigNode>()
+                .Where(r => IsWeldRateResource(r, includeConditional))
+                .Select(r => r.name).Distinct(StringComparer.Ordinal).ToArray())
+                result.RemoveNodes(header);
+            foreach (var group in groups)
+            {
+                ConfigNode resource = Copy(group.First());
+                if (group.Any(r => r.HasValue("rate")))
+                    resource.SetValue("rate", Number(group.Sum(r => ConfigNumber(r, "rate", 0))), true);
+                result.AddNode(resource);
+            }
+        }
+        static string GeneralWeldKey(ConfigNode module)
+        {
+            string type = module.GetValue("name");
+            // Never merge different ModuleManager conditions: they may be mutually exclusive.
+            string key = module.name + "\n" + type;
+            if (type == "ModuleColorChanger")
+            {
+                string property = module.GetValue("shaderProperty");
+                if (string.IsNullOrEmpty(property)) property = module.GetValue("ShaderProperty");
+                // Different moduleIDs, renderer bindings, curves and controls are not interchangeable.
+                // In particular, do not merge an engine heatColor controller into pod lights.
+                return key + "\n" + property + "\n" + WeldSignature(module);
+            }
+            if (type == "FlagDecal")
+            {
+                string quad = module.GetValue("textureQuadName");
+                return key + "\n" + (string.IsNullOrEmpty(quad) ? WeldSignature(module) : quad);
+            }
+            // Different antenna types/packet settings remain independent; only exact duplicates combine.
+            if (type == "ModuleDataTransmitter") return key + "\n" + WeldSignature(module);
+            // Only consolidate identical throttle animations: different clips, engine IDs,
+            // response settings or other fields must keep their own definitions.
+            if (type == "FXModuleAnimateThrottle") return key + "\n" + WeldSignature(module);
+            return key;
+        }
+        static ConfigNode MergeGeneralWeldDefinition(IList<ConfigNode> modules)
+        {
+            ConfigNode result = Copy(modules[0]);
+            switch (result.GetValue("name"))
+            {
+                case "ModuleCommand":
+                    WeldNumber(result, modules, "minimumCrew", 0, v => v.Min());
+                    WeldBoolean(result, modules, "requiresPilot", true, false);
+                    WeldBoolean(result, modules, "requiresTelemetry", true, false);
+                    WeldBoolean(result, modules, "remoteControl", true, true);
+                    WeldBoolean(result, modules, "hasHibernation", false, true);
+                    ConfigNode firstPoint = modules.SelectMany(m => m.GetNodes("CONTROLPOINT")).FirstOrDefault();
+                    result.RemoveNodes("CONTROLPOINT");
+                    if (firstPoint != null) result.AddNode(Copy(firstPoint));
+                    MergeWeldResourceRates(result, modules);
+                    break;
+                case "ModuleSAS":
+                    WeldNumber(result, modules, "SASServiceLevel", 0, v => v.Max());
+                    WeldBoolean(result, modules, "RequireCrew", false, false);
+                    break;
+                case "ModuleProbeControlPoint":
+                    WeldNumber(result, modules, "minimumCrew", 1, v => v.Min());
+                    WeldBoolean(result, modules, "multiHop", false, true);
+                    break;
+                case "ModuleReactionWheel":
+                    foreach (string field in new[] { "PitchTorque", "YawTorque", "RollTorque" })
+                        result.SetValue(field, Number(modules.Sum(m => ConfigNumber(m, field, 5))), true);
+                    MergeWeldResourceRates(result, modules);
+                    break;
+                case "FXModuleAnimateThrottle":
+                    // Matching definitions use the first copy without scaling its animation settings.
+                    break;
+                case "ModuleAlternator":
+                    // Output rates are additive, including different resources in one alternator.
+                    MergeWeldResourceRates(result, modules, true);
+                    break;
+                case "ModuleScienceContainer":
+                    WeldNumber(result, modules, "storageRange", 1, v => v.Max());
+                    WeldBoolean(result, modules, "evaOnlyStorage", true, false);
+                    WeldBoolean(result, modules, "dataIsStorable", true, true);
+                    WeldBoolean(result, modules, "dataIsRecoverable", true, true);
+                    break;
+                case "ModuleDataTransmitter":
+                    if (WeldBool(result, "antennaCombinable", false))
+                    {
+                        double power = ConfigNumber(result, "antennaPower", 500000);
+                        double exponent = ConfigNumber(result, "antennaCombinableExponent", 0.75);
+                        result.SetValue("antennaPower", Number(power * Math.Pow(modules.Count, exponent)), true);
+                    }
+                    break;
+                case "ModuleLiftingSurface":
+                    result.SetValue("deflectionLiftCoeff", Number(modules.Sum(m => ConfigNumber(m, "deflectionLiftCoeff", 1.5))), true);
+                    break;
+            }
+            return result;
+        }
+        static void PlanGeneralWeldModules(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var groups = new Dictionary<string, List<WeldEngineModuleGroup>>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+                foreach (ConfigNode module in WeldConfigModules(source.Config))
+                {
+                    if (!IsGeneralWeldMerge(module.GetValue("name") ?? "")) continue;
+                    // If a throttle animation has a named transform remapped for this engine,
+                    // compare the exported binding as well as the original definition.
+                    string key = GeneralWeldKey(module);
+                    if (module.GetValue("name") == "FXModuleAnimateThrottle")
+                    {
+                        ConfigNode mapped = Copy(module);
+                        RemapWeldTransformReferences(mapped, source.TransformNames);
+                        RemapWeldEffectReferences(mapped, source.EffectNames);
+                        RemapWeldThrustProviderIndex(mapped, source, module);
+                        key = GeneralWeldKey(mapped);
+                    }
+                    else
+                    {
+                        int providerIndex;
+                        if (source.ThrustProviderIndices.TryGetValue(module, out providerIndex))
+                            key += "\nprovider=" + providerIndex.ToString(CultureInfo.InvariantCulture);
+                    }
+                    List<WeldEngineModuleGroup> group;
+                    if (!groups.TryGetValue(key, out group)) groups.Add(key, group = new List<WeldEngineModuleGroup>());
+                    group.Add(new WeldEngineModuleGroup { Source = source, Module = module });
+                }
+            foreach (var group in groups.Values)
+            {
+                if (group.Count < 2) continue;
+                var first = group[0];
+                first.Source.MergedDefinitions.Add(first.Module, MergeGeneralWeldDefinition(group.Select(g => g.Module).ToList()));
+                first.Source.GeneralModuleCopies.Add(first.Module, group.Count);
+                foreach (var duplicate in group.Skip(1)) duplicate.Source.MergedModules.Add(duplicate.Module);
+            }
+        }
+        // Merge repeated copies of the same engine part, not unrelated engines or distinct
+        // modes. A full serialized module signature includes conditional node names, IDs,
+        // propellants, curves and other values. The ordinal preserves intentional repeats
+        // within a single original part (including identical multi-nozzle modules).
+        static void PlanDuplicateEngineModules(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var groups = new Dictionary<string, List<WeldEngineModuleGroup>>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+            {
+                ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
+                if (!modules.Any(IsWeldEngine)) continue;
+                var occurrences = new Dictionary<string, int>(StringComparer.Ordinal);
+                foreach (ConfigNode module in modules)
+                {
+                    string type = module.GetValue("name") ?? "";
+                    if (IsBakedWeldModule(source.Part, module) || type == "Welded" || IsWeldJettison(module) || IsGeneralWeldMerge(type)) continue;
+                    // B9 has its own additive consolidation, not engine-copy semantics.
+                    if (IsWeldB9(module)) continue;
+                    double maxThrust = 0, minThrust = 0;
+                    // Do not consolidate a propulsion definition whose thrust is ambiguous.
+                    bool engine = IsWeldEngine(module);
+                    if (engine && (!TryWeldEngineThrust(module, "maxThrust", out maxThrust) ||
+                        !TryWeldEngineThrust(module, "minThrust", out minThrust)))
+                    {
+                        if (sources.Count(s => WeldConfigModules(s.Config).Any(IsWeldEngine)) > 1)
+                            throw new InvalidOperationException("Cannot combine engines with invalid or ambiguous thrust values: " + source.Part.partInfo.title);
+                        continue;
+                    }
+                    var signature = new StringBuilder();
+                    WriteConfigNode(signature, module, 0);
+                    string key = source.Part.partInfo.name + "\n" + signature.ToString();
+                    key += "\n" + source.EngineIdentity;
+                    int ordinal;
+                    occurrences.TryGetValue(key, out ordinal);
+                    occurrences[key] = ordinal + 1;
+                    List<WeldEngineModuleGroup> matches;
+                    if (!groups.TryGetValue(key, out matches))
+                        groups.Add(key, matches = new List<WeldEngineModuleGroup>());
+                    if (ordinal == matches.Count)
+                    {
+                        matches.Add(new WeldEngineModuleGroup { Source = source, Module = module });
+                        source.EngineModuleCopies.Add(module, 1);
+                        continue;
+                    }
+                    WeldEngineModuleGroup first = matches[ordinal];
+                    int copies = first.Source.EngineModuleCopies[first.Module] + 1;
+                    if (engine)
+                    {
+                        if (maxThrust * copies > float.MaxValue || minThrust * copies > float.MaxValue)
+                            throw new InvalidOperationException("Combined engine thrust exceeds the supported range.");
+                        double heat, previousHeat;
+                        if (!TryWeldEngineHeat(source, module, out heat) ||
+                            (!first.Source.EngineHeatTotals.TryGetValue(first.Module, out previousHeat) &&
+                             !TryWeldEngineHeat(first.Source, first.Module, out previousHeat)) ||
+                            previousHeat + heat > float.MaxValue)
+                            throw new InvalidOperationException("Cannot sum heatProduction for " + source.Part.partInfo.title +
+                                ": invalid or ambiguous value, or combined heat exceeds the supported range.");
+                        first.Source.EngineHeatTotals[first.Module] = previousHeat + heat;
+                    }
+                    source.DuplicateEngineModules.Add(module);
+                    if (engine) source.DuplicateEngineProviders.Add(module, first);
+                    first.Source.EngineModuleCopies[first.Module] = copies;
+                }
+            }
+        }
+        // Use the complete zero-based PartModule order, not an engine-only list.
+        // The preliminary pass supplies unique engine identities for general merging;
+        // the second pass counts only retained definitions after all merges are planned.
+        static void PlanWeldThrustProviderIndices(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            foreach (WeldSource source in sources)
+            {
+                source.WeldEngineIndices.Clear();
+                source.ThrustProviderIndices.Clear();
+                source.ThrustProviderWarnings.Clear();
+            }
+            int nextIndex = 0;
+            foreach (WeldSource source in sources)
+                foreach (ConfigNode module in WeldConfigModules(source.Config))
+                {
+                    if (!RetainWeldConfigModule(source, module)) continue;
+                    if (IsWeldEngine(module)) source.WeldEngineIndices.Add(module, nextIndex);
+                    ++nextIndex;
+                }
+            // A removed duplicate still refers to the retained engine, including multi-mode parts.
+            foreach (WeldSource source in sources)
+                foreach (var duplicate in source.DuplicateEngineProviders)
+                    source.WeldEngineIndices.Add(duplicate.Key,
+                        duplicate.Value.Source.WeldEngineIndices[duplicate.Value.Module]);
+            foreach (WeldSource source in sources)
+            {
+                // Resolve the original index before filtering: even omitted source modules
+                // occupy a slot in the original configuration.
+                ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
+                foreach (ConfigNode module in modules)
+                {
+                    if (IsBakedWeldModule(source.Part, module) || IsWeldJettison(module)) continue;
+                    string raw = module.GetValue("thrustProviderModuleIndex");
+                    if (raw == null && module.GetValue("name") != "ModuleSurfaceFX") continue;
+                    int localIndex, finalIndex;
+                    if (!int.TryParse(raw ?? "0", NumberStyles.Integer, CultureInfo.InvariantCulture, out localIndex) ||
+                        localIndex < 0 || localIndex >= modules.Length || !IsWeldEngine(modules[localIndex]) ||
+                        !source.WeldEngineIndices.TryGetValue(modules[localIndex], out finalIndex))
+                    {
+                        // Do not silently interpret an index pointing at a non-engine as an engine ordinal.
+                        source.ThrustProviderWarnings.Add((module.GetValue("name") ?? "(unnamed)") +
+                            ": cannot resolve source thrustProviderModuleIndex=" + (raw ?? "0") + "; review manually.");
+                        continue;
+                    }
+                    source.ThrustProviderIndices.Add(module, finalIndex);
+                }
+            }
+        }
+        static bool RetainWeldConfigModule(WeldSource source, ConfigNode module)
+        {
+            return !IsBakedWeldModule(source.Part, module) && module.GetValue("name") != "Welded" &&
+                !IsWeldJettison(module) && !IsExcludedExportModule(module) &&
+                !source.DuplicateEngineModules.Contains(module) && !source.MergedModules.Contains(module);
+        }
+        static void RemapWeldThrustProviderIndex(ConfigNode copy, WeldSource source, ConfigNode module)
+        {
+            int index;
+            if (source.ThrustProviderIndices.TryGetValue(module, out index))
+                copy.SetValue("thrustProviderModuleIndex", index.ToString(CultureInfo.InvariantCulture), true);
+        }
+        static ConfigNode CopyWeldEngineModule(WeldSource source, ConfigNode module)
+        {
+            ConfigNode merged;
+            ConfigNode copy = source.MergedDefinitions.TryGetValue(module, out merged) ? Copy(merged) : Copy(module);
+            RemapWeldTransformReferences(copy, source.TransformNames);
+            RemapWeldEffectReferences(copy, source.EffectNames);
+            RemapWeldNodeReferences(copy, source.AttachmentNodeNames);
+            RemapWeldThrustProviderIndex(copy, source, module);
+            Dictionary<string, string> legacyFields;
+            if (source.LegacyEngineEffectFields.TryGetValue(module, out legacyFields))
+            {
+                copy.SetValue("name", "ModuleEnginesFX", true);
+                foreach (var field in legacyFields) copy.SetValue(field.Key, field.Value, true);
+            }
+            int copies;
+            if (!source.EngineModuleCopies.TryGetValue(module, out copies) || copies <= 1) return copy;
+            if (IsWeldEngine(module))
+            {
+                // KSP engine modules can address multiple same-named thrust transforms.
+                // Preserve combined configured thrust and heat, without multiplying ISP or ratios.
+                foreach (string field in new[] { "maxThrust", "minThrust" })
+                {
+                    double thrust;
+                    if (module.GetValue(field) != null && TryWeldEngineThrust(module, field, out thrust))
+                        copy.SetValue(field, Number(thrust * copies), true);
+                }
+                double heat;
+                if (source.EngineHeatTotals.TryGetValue(module, out heat))
+                    copy.SetValue("heatProduction", Number(heat), true);
+            }
+            return copy;
+        }
+        // Plan after duplicate consolidation: retain the original ConfigNode identities for
+        // live module matching, heat/thrust totals, and provider index remapping.
+        static void PlanLegacyWeldEffects(List<WeldSource> sources, bool removeFunctionality)
+        {
+            var usedTransforms = new HashSet<string>(StringComparer.Ordinal);
+            var usedGroups = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WeldSource source in sources)
+            {
+                usedTransforms.UnionWith(source.Model.GetComponentsInChildren<Transform>(true).Select(t => t.name));
+                usedTransforms.UnionWith(source.TransformNames.Values);
+                usedGroups.UnionWith(WeldEffectStanzas(source.Config).SelectMany(n => n.nodes.Cast<ConfigNode>().Select(g => g.name)));
+                usedGroups.UnionWith(WeldConfigModules(source.Config).SelectMany(WeldEffectReferences));
+                usedGroups.UnionWith(source.EffectNames.Values);
+            }
+            var sharedGroups = new Dictionary<string, string>(StringComparer.Ordinal);
+            for (int index = 0; index < sources.Count; ++index)
+            {
+                WeldSource source = sources[index];
+                ConfigNode[] modules = WeldConfigModules(source.Config).Where(LegacyEngineFXConverter.IsLegacyEngine).ToArray();
+                if (modules.Length == 0) continue;
+                foreach (ConfigNode module in modules)
+                    source.LegacyEngineEffectFields.Add(module, new Dictionary<string, string>(StringComparer.Ordinal));
+                int slot = 0;
+                foreach (ConfigNode.Value value in source.Config.values)
+                {
+                    if (removeFunctionality)
+                    {
+                        if (LegacyEngineFXConverter.IsEngineEffect(value)) source.ConvertedLegacyValues.Add(value);
+                        continue;
+                    }
+                    LegacyEngineFXConverter.Definition definition = LegacyEngineFXConverter.Parse(value);
+                    if (definition == null) continue;
+                    source.ConvertedLegacyValues.Add(value);
+                    var groups = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (ConfigNode module in modules)
+                    {
+                        // Retain a preexisting explicit binding and merge into its copied group.
+                        string group = module.GetValue(definition.Field);
+                        string mapped;
+                        if (!string.IsNullOrEmpty(group) && source.EffectNames.TryGetValue(group, out mapped)) group = mapped;
+                        if (string.IsNullOrEmpty(group))
+                        {
+                            string key = source.EngineIdentity + "\n" + definition.Field;
+                            if (!sharedGroups.TryGetValue(key, out group))
+                            {
+                                group = UniqueLegacyName(usedGroups, "weld_legacy_" + definition.Field.Replace("EffectName", ""));
+                                sharedGroups.Add(key, group);
+                            }
+                        }
+                        source.LegacyEngineEffectFields[module][definition.Field] = group;
+                        groups.Add(group);
+                    }
+                    string transformName = null;
+                    if (!definition.Audio)
+                    {
+                        transformName = UniqueLegacyName(usedTransforms, "engine_" + index.ToString(CultureInfo.InvariantCulture) + "_fx_" + (slot++).ToString(CultureInfo.InvariantCulture));
+                        source.LegacyTransforms.Add(CreateLegacyWeldTransform(source, modules, definition, transformName));
+                    }
+                    foreach (string group in groups.OrderBy(g => g, StringComparer.Ordinal))
+                        source.LegacyEffects.Add(new WeldLegacyEffect { Group = group, Node = LegacyEngineFXConverter.CreateEffect(definition, transformName) });
+                }
+            }
+        }
+        static string UniqueLegacyName(HashSet<string> used, string stem)
+        {
+            string name = stem;
+            int suffix = 0;
+            while (!used.Add(name)) name = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+            return name;
+        }
+        static WeldLegacyTransform CreateLegacyWeldTransform(WeldSource source, ConfigNode[] modules,
+            LegacyEngineFXConverter.Definition definition, string name)
+        {
+            // Legacy positions are in the source part frame, not in mesh vertices.
+            // KSP's default PART rescaleFactor is 1.25; use the loaded definition for
+            // the live part even when generating from the original disk config.
+            float positionScale = (float)ConfigNumber(source.Part.partInfo.partConfig, "rescaleFactor", 1.25);
+            if (!(positionScale > 0) || float.IsInfinity(positionScale)) positionScale = 1f;
+            Vector3 position = definition.Position * positionScale;
+            Vector3 direction = definition.Direction.normalized;
+            Vector3 up = Mathf.Abs(Vector3.Dot(direction, Vector3.up)) > 0.999f ? Vector3.forward : Vector3.up;
+            Quaternion rotation = Quaternion.LookRotation(direction, up);
+            Transform root = source.Part.transform;
+            Vector3 worldPosition = root.TransformPoint(position);
+            Quaternion worldRotation = root.rotation * rotation;
+            var names = new HashSet<string>(modules.SelectMany(m => m.GetValues("thrustVectorTransformName")), StringComparer.Ordinal);
+            // Parent to the closest active thrust transform so the emitter follows gimbal
+            // motion. Fall back to the rigid source wrapper if none is exported.
+            Transform parent = source.Model.GetComponentsInChildren<Transform>(false)
+                .Where(t => t.gameObject.activeInHierarchy && t.GetComponentInParent<Part>() == source.Part && names.Contains(t.name))
+                .Where(t => Mathf.Abs(t.lossyScale.x) > 1e-6f && Mathf.Abs(t.lossyScale.y) > 1e-6f && Mathf.Abs(t.lossyScale.z) > 1e-6f)
+                .OrderBy(t => (t.position - worldPosition).sqrMagnitude).FirstOrDefault();
+            if (parent == null)
+                return new WeldLegacyTransform { Name = name, Position = position, Rotation = rotation, Scale = Vector3.one };
+            Vector3 scale = parent.lossyScale;
+            return new WeldLegacyTransform { Name = name, Parent = parent,
+                Position = parent.InverseTransformPoint(worldPosition), Rotation = Quaternion.Inverse(parent.rotation) * worldRotation,
+                Scale = new Vector3(1f / Mathf.Abs(scale.x), 1f / Mathf.Abs(scale.y), 1f / Mathf.Abs(scale.z)) };
+        }
+        static void CopyLegacyWeldEffects(ConfigNode cfg, List<WeldSource> sources)
+        {
+            var entries = sources.SelectMany(s => s.LegacyEffects).ToArray();
+            if (entries.Length == 0) return;
+            ConfigNode stanza = cfg.GetNode("EFFECTS") ?? cfg.AddNode("EFFECTS");
+            var added = new HashSet<string>(StringComparer.Ordinal);
+            foreach (WeldLegacyEffect entry in entries)
+            {
+                // One audio definition per identical clip/group; particle entries have
+                // unique transform names and must all survive engine consolidation.
+                if (!added.Add(entry.Group + "\n" + WeldSignature(entry.Node))) continue;
+                ConfigNode group = stanza.GetNode(entry.Group) ?? stanza.AddNode(entry.Group);
+                group.AddNode(Copy(entry.Node));
+            }
         }
         static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig)
         {
@@ -1520,6 +2817,8 @@ namespace PartSculptor
                 if (exclusion != null)
                     throw new InvalidOperationException("Cannot weld " + p.partInfo.title + ": " + exclusion);
             }
+            string engineError = WeldEngineSelectionError(parts);
+            if (engineError != null) throw new InvalidOperationException(engineError);
             var reached = ConnectedWeldParts(anchor, selected);
             if (reached.Count != parts.Count) throw new InvalidOperationException("Selected parts must form one connected assembly.");
             var result = new List<WeldSource>();
@@ -1578,6 +2877,23 @@ namespace PartSculptor
                     Log.Info("[weld-config] " + p.partInfo.name + " basis=" +
                         (useOriginalConfig ? "original disk file " + source.OriginalPath : "loaded after ModuleManager") +
                         "; configured modules=" + string.Join(", ", WeldConfigModules(source.Config).Select(m => m.GetValue("name") ?? "(unnamed)").ToArray()));
+                result.Add(source);
+            }
+            ValidateWeldEngineConfigs(result);
+            ValidateWeldThrustTransforms(result, removeFunctionality);
+            PlanWeldAttachmentNodes(result);
+            PlanWeldEngineTransforms(result, removeFunctionality);
+            PlanWeldEffects(result, removeFunctionality);
+            PlanDuplicateEngineModules(result, removeFunctionality);
+            PlanWeldThrustProviderIndices(result, removeFunctionality);
+            PlanGeneralWeldModules(result, removeFunctionality);
+            PlanWeldB9Modules(result, removeFunctionality);
+            PlanLegacyWeldEffects(result, removeFunctionality);
+            // General module consolidation changes the absolute engine slots.
+            PlanWeldThrustProviderIndices(result, removeFunctionality);
+            foreach (WeldSource source in result)
+            {
+                Part p = source.Part;
                 Part prefab = p.partInfo.partPrefab;
                 float baseMass = prefab != null ? prefab.mass : p.mass;
                 double baseCost = p.partInfo.cost;
@@ -1587,7 +2903,12 @@ namespace PartSculptor
                 source.Mass = baseMass; source.DryCost = baseCost;
                 var situation = default(ModifierStagingSituation);
                 // Bake modifiers only if their module will not exist in the exported config.
-                var retained = RetainedWeldModules(p, removeFunctionality, source.Config);
+                var omitted = new HashSet<ConfigNode>(source.DuplicateEngineModules);
+                omitted.UnionWith(source.MergedModules);
+                // Do not bake the removed B9 switcher's live mass/cost: its share is
+                // already represented by the summed volume and subtype modifiers.
+                omitted.ExceptWith(source.MergedB9Modules);
+                var retained = RetainedWeldModules(p, removeFunctionality, source.Config, omitted);
                 foreach (PartModule m in p.Modules)
                 {
                     if (m == null || !m.isEnabled || retained.Contains(m)) continue;
@@ -1599,13 +2920,54 @@ namespace PartSculptor
                 if (!(source.Mass > 0) || double.IsInfinity(source.Mass))
                     throw new InvalidOperationException("Invalid dry mass: " + p.name);
                 Number(source.DryCost);
-                result.Add(source);
             }
             return result;
         }
         static Vector3 WeldPoint(WeldSource source, Vector3 point) { return source.Position + source.Rotation * point; }
         static bool InternalNode(AttachNode node, HashSet<Part> selected)
         { return node != null && node.attachedPart != null && selected.Contains(node.attachedPart); }
+        static string WeldStackNodeId(int sourceIndex, int nodeIndex, AttachNode node)
+        {
+            string id = Regex.Replace(node.id ?? "node", "[^A-Za-z0-9_-]+", "_");
+            return "p" + sourceIndex + "_" + nodeIndex + "_" + id;
+        }
+        static void PlanWeldAttachmentNodes(List<WeldSource> sources)
+        {
+            var selected = new HashSet<Part>(sources.Select(s => s.Part));
+            for (int i = 0; i < sources.Count; ++i)
+            {
+                WeldSource source = sources[i];
+                int ordinal = 0;
+                foreach (AttachNode node in source.Part.attachNodes)
+                {
+                    if (node == null || node == source.Part.srfAttachNode || InternalNode(node, selected)) continue;
+                    string renamed = WeldStackNodeId(i, ordinal++, node);
+                    // Ambiguous duplicate IDs use the first exported node, matching normal lookup order.
+                    if (node.id != null && !source.AttachmentNodeNames.ContainsKey(node.id))
+                        source.AttachmentNodeNames.Add(node.id, renamed);
+                }
+            }
+        }
+        static bool IsWeldNodeReference(string field)
+        {
+            return field == "bodyLiftOnlyAttachName" || field == "attachNodeName";
+        }
+        static string RemapWeldNodeName(string value, Dictionary<string, string> names)
+        {
+            string renamed;
+            if (value != null && names.TryGetValue(value, out renamed)) return renamed;
+            // Also accept the full node_stack_* spelling if supplied by a module.
+            const string prefix = "node_stack_";
+            if (value != null && value.StartsWith(prefix, StringComparison.Ordinal) &&
+                names.TryGetValue(value.Substring(prefix.Length), out renamed)) return prefix + renamed;
+            return value;
+        }
+        static void RemapWeldNodeReferences(ConfigNode node, Dictionary<string, string> names)
+        {
+            foreach (ConfigNode.Value field in node.values)
+                if (IsWeldNodeReference(field.name)) field.value = RemapWeldNodeName(field.value, names);
+            foreach (ConfigNode child in node.nodes) RemapWeldNodeReferences(child, names);
+        }
         static void AddWeldedNode(ConfigNode cfg, WeldSource source, string key, string oldKey, AttachNode node)
         {
             string text = Vector(WeldPoint(source, node.position)) + ", " + Vector(source.Rotation * node.orientation) + ", " + node.size.ToString(CultureInfo.InvariantCulture);
@@ -1629,9 +2991,14 @@ namespace PartSculptor
         static bool SkipWeldValue(string key)
         {
             return SkipValue(key) || key.StartsWith("node_", StringComparison.Ordinal) ||
-                key == "attachRules" || key == "description" || key == "module" ||
+                key == "attachRules" || key == "description" || key == "module" || key == "author" ||
                 key == "crashTolerance" || key == "maxTemp" || key == "breakingForce" ||
                 key == "breakingTorque" || key == "entryCost" || key == "MODEL";
+        }
+        static string[] WeldUnconvertedValues(WeldSource source, string key)
+        {
+            return source.Config.values.Cast<ConfigNode.Value>().Where(v => v.name == key && !source.ConvertedLegacyValues.Contains(v))
+                .Select(v => v.value).ToArray();
         }
         static void CopyWeldValues(ConfigNode cfg, List<WeldSource> sources)
         {
@@ -1641,13 +3008,13 @@ namespace PartSculptor
                 foreach (ConfigNode.Value field in source.Config.values)
                 {
                     string key = field.name;
-                    if (SkipWeldValue(key) || !seen.Add(key)) continue;
-                    string[] first = source.Config.GetValues(key);
+                    if (SkipWeldValue(key) || source.ConvertedLegacyValues.Contains(field) || !seen.Add(key)) continue;
+                    string[] first = WeldUnconvertedValues(source, key);
                     double minimum = double.PositiveInfinity;
-                    bool numeric = first.Length == 1;
+                    bool numeric = first.Length == 1 && !IsWeldNodeReference(key);
                     foreach (WeldSource candidate in sources)
                     {
-                        string[] values = candidate.Config.GetValues(key);
+                        string[] values = candidate.ConvertedLegacyValues.Count == 0 ? candidate.Config.GetValues(key) : WeldUnconvertedValues(candidate, key);
                         if (values.Length == 0) continue;
                         double value;
                         if (values.Length != 1 || !double.TryParse(values[0], NumberStyles.Float,
@@ -1656,7 +3023,7 @@ namespace PartSculptor
                         minimum = Math.Min(minimum, value);
                     }
                     if (numeric) cfg.AddValue(key, Number(minimum));
-                    else foreach (string value in first) cfg.AddValue(key, value);
+                    else foreach (string value in first) cfg.AddValue(key, IsWeldNodeReference(key) ? RemapWeldNodeName(value, source.AttachmentNodeNames) : value);
                 }
             }
         }
@@ -1664,15 +3031,92 @@ namespace PartSculptor
         {
             if (cfg.GetValue(key) == null) cfg.AddValue(key, value);
         }
-        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, bool removeFunctionality)
+        // Use the literal issue URL and literal \n for paragraphs.
+        internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";
+        const string WeldDescriptionNotice = "This part was welded with GURU tools. Use at your own risk. The supervisor did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
+            WeldIssueUrl + "\\n" +
+            "and send us a bug report!\\n\\n" +
+            "If you messed this part up you may find it at \\GameData\\PartSculptor\\Exports and delete it";
+        static string WeldDescription(string original)
+        {
+            string text = (original ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");
+            if (text.Contains(WeldDescriptionNotice)) return text;
+            // A previous notice may have been truncated by CFG comment parsing. Replace it rather than append twice.
+            int previous = text.IndexOf("This part was welded with GURU tools. Use at your own risk.", StringComparison.Ordinal);
+            if (previous >= 0) text = text.Substring(0, previous).TrimEnd();
+            return (text.Length == 0 ? "" : text + "\\n\\n") + WeldDescriptionNotice;
+        }
+        internal static string RestoreWeldDescription(string description)
+        {
+            // Some CFG readers interpret a literal URL's // as a comment. Only repair
+            // a truncated English notice, not an independently translated description.
+            if (string.IsNullOrEmpty(description) || !description.Contains("This part was welded with GURU tools. Use at your own risk."))
+                return description;
+            string normalized = LocalizationValue(description);
+            return normalized.Contains(WeldDescriptionNotice) ? description : WeldDescription(description).Replace("\\n", "\n");
+        }
+        // Reinsert the required notice after preview edits, without touching other
+        // lines or source comments in the ordinary, line-oriented CFG format.
+        static string EnsureWeldDescription(string text)
+        {
+            string description = ReadPartDisplayField(text, "description") ?? "";
+            string updated = WeldDescription(ResolveDisplayText(description));
+            return description == updated ? text : SetPartDisplayField(text, "description", updated);
+        }
+        // Titles are display text, not internal identifiers. Keep ordinary titles readable
+        // in the CFG; store exact text separately if it contains CFG syntax or edge whitespace.
+        internal static string WeldTitleError(string title)
+        {
+            return string.IsNullOrWhiteSpace(title) ? "Part title must not be empty." : null;
+        }
+        internal const string WeldTitleEncodedKey = "encodedPartTitle";
+        static string WeldTitleConfigValue(string title, string name, out string encoded)
+        {
+            string error = WeldTitleError(title);
+            if (error != null) throw new ArgumentException(error);
+            string safe = Regex.Replace(title, @"[\x00-\x1F\x7F{}=#\\<>]", " ").Replace("//", "/ /").Trim();
+            // A run of three or more slashes can leave a second comment delimiter.
+            while (safe.Contains("//")) safe = safe.Replace("//", "/ /");
+            if (string.IsNullOrWhiteSpace(safe)) safe = name;
+            encoded = safe == title ? null : Convert.ToBase64String(Encoding.UTF8.GetBytes(title)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return safe;
+        }
+        internal static string DecodeWeldTitle(string fallback, string encoded)
+        {
+            if (string.IsNullOrEmpty(encoded)) return fallback;
+            try
+            {
+                string padded = encoded.Replace('-', '+').Replace('_', '/').PadRight(encoded.Length + (4 - encoded.Length % 4) % 4, '=');
+                string title = new UTF8Encoding(false, true).GetString(Convert.FromBase64String(padded));
+                return WeldTitleError(title) == null ? title : fallback;
+            }
+            catch (FormatException) { return fallback; }
+            catch (DecoderFallbackException) { return fallback; }
+        }
+        internal static void ValidateWeldTitleConfig(string text, string name, string title)
+        {
+            string encoded;
+            string expected = WeldTitleConfigValue(title, name, out encoded);
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root == null ? null : (root.name == "PART" ? root : root.GetNode("PART"));
+            if (cfg == null || cfg.GetValues("title").Length != 1 || cfg.GetValue("title") != expected)
+                throw new InvalidOperationException("Change the part title in the welding window, not in the config preview.");
+            var markers = cfg.GetNodes("MODULE").Where(m => m.GetValue("name") == "Welded").ToArray();
+            if ((encoded != null && (markers.Length != 1 || markers[0].GetValues(WeldTitleEncodedKey).Length != 1 ||
+                markers[0].GetValue(WeldTitleEncodedKey) != encoded)) ||
+                (encoded == null && markers.Any(m => m.GetValues(WeldTitleEncodedKey).Length != 0)))
+                throw new InvalidOperationException("Keep the generated Welded title metadata. Change the title in the welding window instead.");
+        }
+        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality)
         {
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
             CopyWeldValues(cfg, sources);
             cfg.AddValue("name", name); cfg.AddValue("module", "Part");
-            cfg.AddValue("title", first.GetValue("title") ?? sources[0].Part.partInfo.title ?? name);
-            cfg.AddValue("description", first.GetValue("description") ?? "");
-            WeldDefault(cfg, "author", "PartSculptor");
+            string encodedTitle;
+            cfg.AddValue("title", WeldTitleConfigValue(title, name, out encodedTitle));
+            cfg.AddValue("description", WeldDescription(ResolveDisplayText(first.GetValue("description"))));
+            cfg.AddValue("author", "PartSculptorWelder");
             WeldDefault(cfg, "manufacturer", "PartSculptor");
             WeldDefault(cfg, "category", "Structural");
             WeldDefault(cfg, "subcategory", "0");
@@ -1700,7 +3144,8 @@ namespace PartSculptor
                 {
                     crewCapacity += p.CrewCapacity;
                     foreach (ConfigNode module in WeldConfigModules(original))
-                        if (!Baked.Contains(module.GetValue("name") ?? "") && module.GetValue("name") != "Welded") cfg.AddNode(Copy(module));
+                        if (RetainWeldConfigModule(source, module))
+                            cfg.AddNode(CopyWeldEngineModule(source, module));
                     // KSP PART supports one INTERNAL. Anchor comes first, then stable selection order.
                     if (retainedIVA == null)
                         foreach (ConfigNode iva in original.GetNodes("INTERNAL")) { retainedIVA = Copy(iva); break; }
@@ -1715,8 +3160,7 @@ namespace PartSculptor
                 {
                     if (node == null || node == p.srfAttachNode || InternalNode(node, selected)) continue;
                     // Prefix all external IDs and include an ordinal for duplicate/sanitized names.
-                    string id = Regex.Replace(node.id ?? "node", "[^A-Za-z0-9_-]+", "_");
-                    AddWeldedNode(cfg, source, "node_stack_p" + i + "_" + nodeIndex++ + "_" + id, "node_stack_" + node.id, node);
+                    AddWeldedNode(cfg, source, "node_stack_" + WeldStackNodeId(i, nodeIndex++, node), "node_stack_" + node.id, node);
                     stack = true;
                 }
                 AttachNode surface = p.srfAttachNode;
@@ -1742,6 +3186,8 @@ namespace PartSculptor
                     welded.Flow &= r.flowState;
                 }
             }
+            if (!removeFunctionality) CopyWeldEffects(cfg, sources);
+            if (!removeFunctionality) CopyLegacyWeldEffects(cfg, sources);
             cfg.AddValue("CrewCapacity", crewCapacity.ToString(CultureInfo.InvariantCulture));
             if (retainedIVA != null) cfg.AddNode(retainedIVA);
             if (externalSurfaceCount > 1) throw new InvalidOperationException("A welded part can have only one external surface-attachment node.");
@@ -1762,7 +3208,10 @@ namespace PartSculptor
             cfg.AddValue("breakingForce", Number(force)); cfg.AddValue("breakingTorque", Number(torque));
             WeldDefault(cfg, "dragModelType", "default"); WeldDefault(cfg, "maximum_drag", "0.2");
             WeldDefault(cfg, "minimum_drag", "0.2"); WeldDefault(cfg, "angularDrag", "2");
-            cfg.AddNode("MODULE").AddValue("name", "Welded");
+            var weldedMarker = cfg.AddNode("MODULE");
+            weldedMarker.AddValue("name", "Welded");
+            if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
+            RemoveExcludedExportModules(cfg);
             EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
             return cfg;
@@ -1778,7 +3227,53 @@ namespace PartSculptor
         {
             return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type);
         }
-        static string WeldReport(List<WeldSource> sources, ConfigNode finalConfig, bool removeFunctionality)
+        static bool IsWeldJettison(ConfigNode module)
+        {
+            return (module.name == "MODULE" || module.name.StartsWith("MODULE:", StringComparison.Ordinal)) &&
+                module.GetValues("name").Any(n => n == "ModuleJettison");
+        }
+        const string WeldJettisonBegin = "// PartSculptor commented ModuleJettison begin";
+        const string WeldJettisonEnd = "// PartSculptor commented ModuleJettison end";
+        static string WeldJettisonDefinition(ConfigNode module)
+        {
+            var text = new StringBuilder();
+            WriteConfigNode(text, module, 0);
+            return text.ToString();
+        }
+        // The complete definitions are comments at PART scope, not children of the marker.
+        // Regenerate the source definitions rather than depending on ConfigNode preserving comments.
+        static string WeldJettisonComments(List<WeldSource> sources, List<ConfigNode> previewModules)
+        {
+            var text = new StringBuilder();
+            Action<ConfigNode> appendModule = module =>
+            {
+                using (var reader = new StringReader(WeldJettisonDefinition(module)))
+                {
+                    string line;
+                    while ((line = reader.ReadLine()) != null)
+                        text.Append("\t// ").AppendLine(line);
+                }
+            };
+            text.Append("\t").AppendLine(WeldJettisonBegin);
+            for (int i = 0; i < sources.Count; ++i)
+            {
+                WeldSource source = sources[i];
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldJettison))
+                {
+                    text.Append("\t// Source #").Append(i + 1).Append(": ")
+                        .AppendLine(WeldCommentSafe(source.Config.GetValue("name") ?? source.Part.partInfo.name));
+                    appendModule(module);
+                }
+            }
+            foreach (ConfigNode module in previewModules)
+            {
+                text.AppendLine("\t// ModuleJettison from edited preview (disabled)");
+                appendModule(module);
+            }
+            text.Append("\t").AppendLine(WeldJettisonEnd);
+            return text.ToString();
+        }
+        static string WeldReport(List<WeldSource> sources, ConfigNode finalConfig, bool removeFunctionality, int previewJettisonCount)
         {
             var report = new StringBuilder();
             const string indent = "\t\t";
@@ -1843,10 +3338,59 @@ namespace PartSculptor
                     comment("  Source #" + (i + 1) + " " + (original.GetValue("name") ?? part.partInfo.name) +
                         ": " + type + counts);
                     if (configCount > 0)
-                        comment("    " + (removeFunctionality ? "Removed by static weld option." : "Configured instances retained by generated weld."));
+                    {
+                        int duplicates = sources[i].DuplicateEngineModules.Count(m => m.GetValue("name") == type);
+                        if (type == "ModuleJettison")
+                            comment("    " + configCount + " ModuleJettison definition(s) commented out; not active in the welded part.");
+                        else if (removeFunctionality) comment("    Removed by static weld option.");
+                        else if (WeldConfigModules(original).Where(m => m.GetValue("name") == type).All(m => IsBakedWeldModule(part, m)))
+                            comment("    Baked visual variant switch; not active in the welded part.");
+                        else
+                        {
+                            if (duplicates > 0)
+                                comment("    " + duplicates + " duplicate engine-part module definition(s) removed; matching definition retained from an earlier source.");
+                            int mergedCount = sources[i].MergedModules.Count(m => m.GetValue("name") == type);
+                            if (mergedCount > 0)
+                                comment("    " + mergedCount + " definition(s) merged/deduplicated into the retained " + type + ".");
+                            int baked = WeldConfigModules(original).Count(m => m.GetValue("name") == type && IsBakedWeldModule(part, m));
+                            if (baked > 0) comment("    " + baked + " visual variant switch(es) baked and omitted.");
+                            if (configCount > duplicates + mergedCount + baked) comment("    Configured instances retained by generated weld.");
+                            foreach (ConfigNode retained in WeldConfigModules(original).Where(m => m.GetValue("name") == type))
+                            {
+                                int copies;
+                                if (sources[i].GeneralModuleCopies.TryGetValue(retained, out copies))
+                                    comment("    Retained " + type + " combines " + copies + " source definitions." +
+                                        (type == "ModuleAlternator" ? " Output resource rates summed by resource and condition." :
+                                        type == "FXModuleAnimateThrottle" ? " Identical throttle animation definitions retained once." :
+                                        type == "ModuleB9PartSwitch" ? " Base volume and additive subtype mass/cost/volume summed." : ""));
+                                if (sources[i].EngineModuleCopies.TryGetValue(retained, out copies) && copies > 1)
+                                    comment("    Retained definition represents " + copies + " identical source copies" +
+                                        (IsWeldEngine(retained) ? "; configured thrust summed. Heat production summed." : "; other module parameters retained once."));
+                            }
+                        }
+                    }
                 }
             }
             if (!any) comment(useOriginalConfig ? "  None detected in original configs." : "  None detected in source configs or live modules.");
+            if (previewJettisonCount > 0)
+                comment(previewJettisonCount + " additional ModuleJettison definition(s) from edited preview commented out.");
+            foreach (WeldSource source in sources)
+                foreach (var rename in source.TransformNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    comment("Engine/gimbal transform: " + source.Part.partInfo.name + ": " + rename.Key + " -> " + rename.Value);
+            foreach (WeldSource source in sources)
+                foreach (var rename in source.EffectNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    comment("Effect group: " + source.Part.partInfo.name + ": " + rename.Key + " -> " + rename.Value);
+            foreach (WeldSource source in sources)
+                foreach (var rename in source.AttachmentNodeNames.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+                    comment("Attachment node: " + source.Part.partInfo.name + ": " + rename.Key + " -> " + rename.Value);
+            foreach (WeldSource source in sources)
+                foreach (string warning in source.ThrustProviderWarnings)
+                    comment("Thrust provider warning: " + source.Part.partInfo.name + ": " + warning);
+            if (!finalConfig.HasValue("bodyLiftOnlyAttachName") &&
+                sources.Any(source => source.Config.HasValue("bodyLiftOnlyAttachName")))
+                comment("Body lift attachment restriction cleared: the original node is not retained by this weld.");
+            if (sources.Any(source => source.ThrustProviderIndices.Count > 0))
+                comment("Thrust provider indices refer to zero-based order of all MODULE definitions in the generated config. Review if conditional patches or preview edits change module order.");
             comment("Final config functional module counts (after any preview edits):");
             var finalModules = finalConfig.nodes.Cast<ConfigNode>()
                 .Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal))
@@ -1854,15 +3398,90 @@ namespace PartSculptor
             bool finalAny = false;
             foreach (var group in finalModules) { finalAny = true; comment("  " + group.Count() + " x " + group.Key); }
             if (!finalAny) comment("  None.");
+            if (sources.Any(source => source.MergedModules.Any(m => m.GetValue("name") == "ModuleLiftingSurface")))
+                comment("Merged lifting surfaces use the first lift transform/orientation and summed lift; review aerodynamic center and drag.");
             comment("Retained modules are experimental: verify transforms, animations, effects, node IDs,");
             comment("module dependencies, resource use and mass/cost modifiers before flight.");
             report.Append(indent).AppendLine(WeldCommentEnd);
             return report.ToString();
         }
-        static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality)
+        // Stock Part.CheckBodyLiftAttachment expects an existing stack node ID.
+        // The original command pod's bottom node may have been consumed by the weld.
+        // Validate the final PART, including edited previews, rather than guessing a
+        // replacement node on a different source part.
+        static string ValidateWeldBodyLiftAttachment(string text, ConfigNode cfg)
+        {
+            const string field = "bodyLiftOnlyAttachName";
+            const string restriction = "bodyLiftOnlyUnattachedLift";
+            const string prefix = "node_stack_";
+            string[] references = cfg.GetValues(field);
+            string id = references.Length == 1 ? (references[0] ?? "").Trim() : "";
+            if (id.StartsWith(prefix, StringComparison.Ordinal)) id = id.Substring(prefix.Length);
+            bool valid = id.Length != 0 && cfg.HasValue(prefix + id);
+            if (valid)
+                return references[0] == id ? text : SetPartDisplayField(text, field, id);
+            if (references.Length == 0 && !WeldBool(cfg, restriction, false)) return text;
+            // Omit the name entirely, restoring the stock default; clear the flag too.
+            // Preserve unrelated preview comments and formatting.
+            foreach (Match line in PartDisplayFields(text, field).Reverse())
+                text = text.Remove(line.Index, line.Length);
+            return SetPartDisplayField(text, restriction, "False");
+        }
+        static bool NormalizeWeldLiftingSurfaceNodes(ConfigNode cfg)
+        {
+            bool changed = false;
+            const string prefix = "node_stack_";
+            foreach (ConfigNode module in WeldConfigModules(cfg))
+            {
+                if (module.GetValue("name") != "ModuleLiftingSurface" || !WeldBool(module, "nodeEnabled", false)) continue;
+                string id = (module.GetValue("attachNodeName") ?? "").Trim();
+                if (id.StartsWith(prefix, StringComparison.Ordinal)) id = id.Substring(prefix.Length);
+                if (id.Length != 0 && cfg.HasValue(prefix + id))
+                {
+                    if (module.GetValue("attachNodeName") != id)
+                    { module.SetValue("attachNodeName", id, true); changed = true; }
+                    continue;
+                }
+                // The original node was consumed by welding. Do not bind to an unrelated node.
+                module.SetValue("nodeEnabled", "False", true);
+                changed = true;
+            }
+            return changed;
+        }
+        static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality, List<ConfigNode> previewJettison = null)
         {
             ConfigNode root = ConfigNode.Parse(text);
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            string validatedBodyLift = ValidateWeldBodyLiftAttachment(text, cfg);
+            if (validatedBodyLift != text)
+            {
+                text = validatedBodyLift;
+                root = ConfigNode.Parse(text);
+                cfg = root.name == "PART" ? root : root.GetNode("PART");
+                if (ValidateWeldBodyLiftAttachment(text, cfg) != text)
+                    throw new InvalidOperationException("Invalid body-lift attachment reference. Use one field per line in the config preview.");
+            }
+            if (NormalizeWeldLiftingSurfaceNodes(cfg))
+            {
+                var normalizedLift = new StringBuilder(); WriteConfigNode(normalizedLift, cfg, 0); text = normalizedLift.ToString();
+            }
+            // A manual preview edit can re-enable or add Jettison modules. Disable them too.
+            ConfigNode[] activeJettison = WeldConfigModules(cfg).Where(IsWeldJettison).ToArray();
+            if (previewJettison == null) previewJettison = new List<ConfigNode>();
+            if (activeJettison.Length != 0)
+            {
+                // Identical re-enabled source definitions are already preserved in the report.
+                var originals = sources.SelectMany(source => WeldConfigModules(source.Config))
+                    .Where(IsWeldJettison).Select(WeldJettisonDefinition).ToList();
+                foreach (ConfigNode module in activeJettison)
+                {
+                    int index = originals.IndexOf(WeldJettisonDefinition(module));
+                    if (index >= 0) originals.RemoveAt(index);
+                    else previewJettison.Add(module);
+                    cfg.RemoveNode(module);
+                }
+                var cleaned = new StringBuilder(); WriteConfigNode(cleaned, cfg, 0); text = cleaned.ToString();
+            }
             var markers = cfg.GetNodes("MODULE").Where(m => m.GetValue("name") == "Welded").ToArray();
             if (markers.Length != 1)
             {
@@ -1873,10 +3492,15 @@ namespace PartSculptor
             // Strip only our previous generated report; preserve other preview comments where possible.
             text = Regex.Replace(text, @"(?m)^[ \t]*" + Regex.Escape(WeldCommentBegin) +
                 @"[ \t]*\r?\n[\s\S]*?^[ \t]*" + Regex.Escape(WeldCommentEnd) + @"[ \t]*(?:\r?\n|$)", "");
-            string report = WeldReport(sources, cfg, removeFunctionality);
+            text = Regex.Replace(text, @"(?m)^[ \t]*" + Regex.Escape(WeldJettisonBegin) +
+                @"[ \t]*\r?\n[\s\S]*?^[ \t]*" + Regex.Escape(WeldJettisonEnd) + @"[ \t]*(?:\r?\n|$)", "");
+            string report = WeldReport(sources, cfg, removeFunctionality, previewJettison.Count);
+            bool hasJettison = previewJettison.Count > 0 || sources.Any(source => WeldConfigModules(source.Config).Any(IsWeldJettison));
+            string jettisonComments = hasJettison ? WeldJettisonComments(sources, previewJettison) : "";
             // Identify a direct PART/MODULE name value, not a nested module or a comment.
             int depth = 0;
             string pending = null, topNode = null;
+            int pendingStart = -1, topNodeStart = -1;
             foreach (Match match in Regex.Matches(text, @"[^\r\n]+(?:\r?\n|$)"))
             {
                 string line = match.Value;
@@ -1888,15 +3512,28 @@ namespace PartSculptor
                     if (depth == 2 && topNode == "MODULE" && Regex.IsMatch(code, @"^name\s*=\s*Welded$"))
                     {
                         int offset = match.Index + match.Length;
-                        return text.Insert(offset, (line.EndsWith("\n", StringComparison.Ordinal) ? "" : Environment.NewLine) + report);
+                        string reported = text.Insert(offset, (line.EndsWith("\n", StringComparison.Ordinal) ? "" : Environment.NewLine) + report);
+                        if (!hasJettison) return reported;
+                        if (topNodeStart >= 0 && Regex.IsMatch(text.Substring(topNodeStart, match.Index - topNodeStart),
+                            @"\A[ \t]*MODULE[ \t]*(?:\r?\n[ \t]*)?\{"))
+                            return reported.Insert(topNodeStart, jettisonComments);
+                        break; // Fall back to canonical formatting if the module start is ambiguous.
                     }
                     continue;
                 }
                 foreach (char ch in code)
                 {
-                    if (ch == '{') { if (depth == 1) topNode = (pending ?? "").Trim(); ++depth; pending = null; }
-                    else if (ch == '}') { --depth; if (depth == 1) topNode = null; pending = null; }
-                    else pending = (pending ?? "") + ch;
+                    if (ch == '{')
+                    {
+                        if (depth == 1) { topNode = (pending ?? "").Trim(); topNodeStart = pendingStart; }
+                        ++depth; pending = null; pendingStart = -1;
+                    }
+                    else if (ch == '}') { --depth; if (depth == 1) { topNode = null; topNodeStart = -1; } pending = null; pendingStart = -1; }
+                    else
+                    {
+                        if (pending == null) pendingStart = match.Index;
+                        pending = (pending ?? "") + ch;
+                    }
                 }
                 if (pending != null) pending = pending.Trim();
             }
@@ -1904,34 +3541,44 @@ namespace PartSculptor
             var canonical = new StringBuilder(); WriteConfigNode(canonical, cfg, 0);
             string formatted = canonical.ToString();
             if (formatted == text) throw new InvalidOperationException("Cannot locate the Welded module for its report.");
-            return AddWeldReport(formatted, sources, removeFunctionality);
+            return AddWeldReport(formatted, sources, removeFunctionality, previewJettison);
         }
-        static string WeldedText(List<WeldSource> sources, string name, bool removeFunctionality)
+        static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality)
         {
-            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, removeFunctionality), 0);
+            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality), 0);
             return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, bool removeFunctionality, bool useOriginalConfig = true)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
-            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, removeFunctionality);
+            string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
+            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
+            string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             string parent = Path.GetFullPath(ExportParent());
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
             List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
-            string configText = WeldedText(sources, name, removeFunctionality);
+            string configText = WeldedText(sources, name, title, removeFunctionality);
+            string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));
             if (editedConfig != null)
             {
                 if (!string.Equals(configText, editBaseline, StringComparison.Ordinal))
                     throw new InvalidOperationException("Saved config edits are out of date. Reopen Preview config and reset to generated.");
                 ValidateEditedConfig(editedConfig, name);
+                ConfigNode editedRoot = ConfigNode.Parse(editedConfig);
+                ConfigNode editedPart = editedRoot.name == "PART" ? editedRoot : editedRoot.GetNode("PART");
+                if (WeldConfigModules(editedPart).Any(IsWeldVisualSwitcher))
+                    throw new InvalidOperationException("Cannot re-add a visual variant switcher: the active variant is already baked into the welded model.");
+                ValidateWeldTitleConfig(editedConfig, name, title);
                 configText = editedConfig;
                 configText = EnsureExportOrganizer(configText);
+                configText = EnsureWeldDescription(configText);
                 configText = AddWeldReport(configText, sources, removeFunctionality);
             }
+            ValidateWeldTitleConfig(configText, name, title);
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);
             string temporary = Path.Combine(KSPUtil.ApplicationRootPath, ".PartSculptorWeld-" + Guid.NewGuid().ToString("N"));
@@ -1940,7 +3587,7 @@ namespace PartSculptor
             {
                 var writer = new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality, null);
                 writer.SaveWelded(sources, Path.Combine(temporary, "model.mu"), name);
-                File.WriteAllText(Path.Combine(temporary, "part.cfg"), configText, new UTF8Encoding(false));
+                WriteLocalizedPartConfig(temporary, name, configText, title, displayDescription);
                 Directory.Move(temporary, destination);
                 return destination;
             }
@@ -1958,8 +3605,15 @@ namespace PartSculptor
         readonly string gameData, folder;
         readonly bool freezeEffects, removeIVA;
         bool bakeSkinnedMeshes; // Enabled only by SaveWelded, not single-part exports.
+        Dictionary<string, string> weldTransformNames;
+        List<MorphedPartExporter.WeldLegacyTransform> weldLegacyTransforms;
+        // Dedicated export diagnostics stay enabled even with normal debug logging off.
+        static readonly KSP_Log.Log WeldVariantLog = new KSP_Log.Log("PartSculptor", KSP_Log.Log.LEVEL.DETAIL);
         FaceMorphSupport morph;
         readonly List<Material> materials = new List<Material>();
+        readonly List<Material> weldMaterialSnapshots = new List<Material>();
+        int weldSourceIndex;
+        readonly Dictionary<Material, Material> sourceMaterialCopies = new Dictionary<Material, Material>();
         readonly List<TextureRecord> textures = new List<TextureRecord>();
         int renderCount, solidCount;
         // Prepared once per source, only during export (never in the window GUI).
@@ -2041,29 +3695,47 @@ namespace PartSculptor
         internal void SaveWelded(List<MorphedPartExporter.WeldSource> sources, string path, string name)
         {
             bakeSkinnedMeshes = true;
-            using (var w = new BinaryWriter(File.Create(path), new UTF8Encoding(false)))
+            try
             {
-                w.Write(76543); w.Write(5); w.Write(name);
-                TransformRecord(w, name, Vector3.zero, Quaternion.identity, Vector3.one, "Untagged", 0);
-                for (int i = 0; i < sources.Count; ++i)
+                using (var w = new BinaryWriter(File.Create(path), new UTF8Encoding(false)))
                 {
-                    var source = sources[i];
-                    part = source.Part; morph = source.Morph;
-                    int beforeRender = renderCount, beforeSolid = solidCount;
-                    PrepareExportColliders(source.Model);
-                    // Keep every model-local transform (including the sculpted root scale),
-                    // under a new wrapper in the reference part's coordinate system.
-                    w.Write(Child);
-                    TransformRecord(w, "welded_part_" + i, source.Position, source.Rotation, Vector3.one, "Untagged", 0);
-                    w.Write(Child); WriteObject(w, source.Model); w.Write(EndChild);
-                    w.Write(EndChild);
-                    ValidateGeometry(beforeRender, beforeSolid);
+                    w.Write(76543); w.Write(5); w.Write(name);
+                    TransformRecord(w, name, Vector3.zero, Quaternion.identity, Vector3.one, "Untagged", 0);
+                    for (int i = 0; i < sources.Count; ++i)
+                    {
+                        var source = sources[i];
+                        part = source.Part; morph = source.Morph; weldTransformNames = source.TransformNames;
+                        weldLegacyTransforms = source.LegacyTransforms;
+                        weldSourceIndex = i;
+                        sourceMaterialCopies.Clear();
+                        if (!source.Model.gameObject.activeInHierarchy)
+                            throw new InvalidOperationException("Inactive source model: " + part.name);
+                        WeldVariantLog.Info("[weld-variant] " + name + "/" + i + " " + part.partInfo.name +
+                            "; exporting live active GameObjects only");
+                        Welded.LogGeometryInventory(part, source.Model, "weld-source", name + "/" + i);
+                        int beforeRender = renderCount, beforeSolid = solidCount;
+                        PrepareExportColliders(source.Model);
+                        // Keep every model-local transform (including the sculpted root scale),
+                        // under a new wrapper in the reference part's coordinate system.
+                        w.Write(Child);
+                        TransformRecord(w, "welded_part_" + source.Part.partInfo.name + "_" + i.ToString(CultureInfo.InvariantCulture), source.Position, source.Rotation, Vector3.one, "Untagged", 0);
+                        w.Write(Child); WriteObject(w, source.Model); w.Write(EndChild);
+                        WriteLegacyTransforms(w, null);
+                        w.Write(EndChild);
+                        ValidateGeometry(beforeRender, beforeSolid);
+                    }
+                    // One shared material/texture table for the entire MU, not one per part.
+                    w.Write(Materials); w.Write(materials.Count);
+                    foreach (Material material in materials) WriteMaterial(w, material);
+                    w.Write(Textures); w.Write(textures.Count);
+                    foreach (TextureRecord texture in textures) { w.Write(texture.FileName); w.Write(texture.Normal ? 1 : 0); }
                 }
-                // One shared material/texture table for the entire MU, not one per part.
-                w.Write(Materials); w.Write(materials.Count);
-                foreach (Material material in materials) WriteMaterial(w, material);
-                w.Write(Textures); w.Write(textures.Count);
-                foreach (TextureRecord texture in textures) { w.Write(texture.FileName); w.Write(texture.Normal ? 1 : 0); }
+            }
+            finally
+            {
+                foreach (Material snapshot in weldMaterialSnapshots) UnityEngine.Object.Destroy(snapshot);
+                weldMaterialSnapshots.Clear();
+                sourceMaterialCopies.Clear();
             }
         }
         static void F(BinaryWriter w, float v)
@@ -2156,7 +3828,7 @@ namespace PartSculptor
             var recovery = new List<Collider>();
             var disabledRings = new List<MeshCollider>();
             bool hasSolid = false;
-            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            foreach (Collider c in bakeSkinnedMeshes ? model.GetComponentsInChildren<Collider>(false) : part.GetComponentsInChildren<Collider>(true))
             {
                 if (c == null || c.GetComponentInParent<Part>() != part) continue;
                 Collider original = FindPrefabCollider(part, c);
@@ -2222,18 +3894,35 @@ namespace PartSculptor
             }
         }
 
+        void WriteLegacyTransforms(BinaryWriter w, Transform parent)
+        {
+            if (weldLegacyTransforms == null) return;
+            foreach (var effect in weldLegacyTransforms)
+                if (ReferenceEquals(effect.Parent, parent))
+                {
+                    w.Write(Child);
+                    TransformRecord(w, effect.Name, effect.Position, effect.Rotation, effect.Scale, "Untagged", 0);
+                    w.Write(EndChild);
+                }
+        }
         void WriteObject(BinaryWriter w, Transform t)
         {
+            // The live hierarchy is the sole authority. Never serialize an inactive
+            // object, even if a variant definition would enable it on the prefab.
+            if (!t.gameObject.activeInHierarchy || t.GetComponentInParent<Part>() != part)
+                throw new InvalidOperationException("Inactive or foreign export object: " + t.name);
             // KSP applies editor selection layers at runtime. Keep interaction tags
             // but do not bake temporary editor layers into the new asset.
-            TransformRecord(w, t.name, t.localPosition, t.localRotation, t.localScale, t.tag, 0);
+            string exportName;
+            if (weldTransformNames == null || !weldTransformNames.TryGetValue(t.name, out exportName)) exportName = t.name;
+            TransformRecord(w, exportName, t.localPosition, t.localRotation, t.localScale, t.tag, 0);
             if (!bakeSkinnedMeshes && t.GetComponent<SkinnedMeshRenderer>() != null)
                 throw new InvalidOperationException("Skinned meshes are not supported: " + t.name);
             if (!freezeEffects && (t.GetComponent<Animation>() != null || t.GetComponent<Animator>() != null || t.GetComponent<Light>() != null || t.GetComponent<ParticleSystem>() != null))
                 throw new InvalidOperationException("Animated/effect model: " + t.name + ". Use Static snapshot to freeze visible geometry.");
             MeshRenderer renderer = t.GetComponent<MeshRenderer>();
             MeshFilter filter = t.GetComponent<MeshFilter>();
-            bool hasVisual = renderer != null && renderer.enabled;
+            bool hasVisual = renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy;
             if (hasVisual)
             {
                 if (filter == null || filter.sharedMesh == null) throw new InvalidOperationException("Missing visual mesh: " + t.name);
@@ -2275,8 +3964,9 @@ namespace PartSculptor
                 if (!trigger) ++solidCount;
             }
             foreach (Transform child in t)
-                if (child.gameObject.activeSelf && child.GetComponentInParent<Part>() == part)
+                if (child.gameObject.activeInHierarchy && child.GetComponentInParent<Part>() == part)
                 { w.Write(Child); WriteObject(w, child); w.Write(EndChild); }
+            WriteLegacyTransforms(w, t);
         }
         void WriteBakedSkin(BinaryWriter w, SkinnedMeshRenderer skin)
         {
@@ -2285,10 +3975,11 @@ namespace PartSculptor
             var bakedMesh = new Mesh();
             try
             {
-                // Unity 2019 BakeMesh captures the current pose in renderer-local
-                // coordinates. Keep the existing transform hierarchy and its scale.
-                // Only serialize static geometry; never alter the live skin or bones.
+                // Unity 2019 can bake the hierarchy scale into the vertex positions.
+                // The MU retains that same hierarchy, so remove the baked scale when
+                // the live renderer bounds show it has already been applied.
                 skin.BakeMesh(bakedMesh);
+                NormalizeBakedSkin(skin, bakedMesh);
                 WriteVisualMesh(w, skin, bakedMesh);
             }
             catch (Exception ex)
@@ -2297,22 +3988,164 @@ namespace PartSculptor
             }
             finally { UnityEngine.Object.Destroy(bakedMesh); }
         }
+        // Compare the two coordinate conventions against the live renderer. Some
+        // skins already return unscaled local vertices; do not divide those again.
+        // Use complete hierarchy matrices rather than localScale: ReStock often
+        // places a factor of ten on a parent, not the renderer itself.
+        static void NormalizeBakedSkin(SkinnedMeshRenderer skin, Mesh mesh)
+        {
+            Transform t = skin.transform;
+            Matrix4x4 localToWorld = t.localToWorldMatrix;
+            Matrix4x4 poseOnly = Matrix4x4.TRS(t.position, t.rotation, Vector3.one);
+            Matrix4x4 correction = t.worldToLocalMatrix * poseOnly;
+            float determinant = correction.determinant;
+            if (float.IsNaN(determinant) || float.IsInfinity(determinant) || determinant == 0f)
+                throw new InvalidOperationException("Invalid baked skin transform: " + skin.name);
+            Vector3[] vertices = mesh.vertices;
+            if (vertices.Length == 0)
+                throw new InvalidOperationException("Empty baked skin: " + skin.name);
+            Bounds live = skin.bounds;
+            Bounds rawWorld = SkinWorldBounds(vertices, localToWorld);
+            Bounds poseWorld = SkinWorldBounds(vertices, poseOnly);
+            float rawError = SkinBoundsError(rawWorld, live);
+            float poseError = SkinBoundsError(poseWorld, live);
+            // Skin bounds can be conservative. Only correct if there is clear
+            // evidence of duplicated scaling rather than a small bounds difference.
+            bool correct = rawError > 0.05f && poseError < rawError * 0.8f;
+            if (correct)
+            {
+                for (int i = 0; i < vertices.Length; ++i)
+                    vertices[i] = correction.MultiplyVector(vertices[i]);
+                mesh.vertices = vertices;
+                // For a non-uniform or mirrored hierarchy, normals transform
+                // by inverse transpose, tangents by the vertex linear transform.
+                Matrix4x4 normalMatrix = correction.inverse.transpose;
+                Vector3[] normals = mesh.normals;
+                for (int i = 0; i < normals.Length; ++i)
+                    normals[i] = normalMatrix.MultiplyVector(normals[i]).normalized;
+                if (normals.Length == vertices.Length) mesh.normals = normals;
+                Vector4[] tangents = mesh.tangents;
+                for (int i = 0; i < tangents.Length; ++i)
+                {
+                    Vector4 v = tangents[i];
+                    Vector3 direction = correction.MultiplyVector(new Vector3(v.x, v.y, v.z)).normalized;
+                    tangents[i] = new Vector4(direction.x, direction.y, direction.z,
+                        determinant < 0f ? -v.w : v.w);
+                }
+                if (tangents.Length == vertices.Length) mesh.tangents = tangents;
+                mesh.RecalculateBounds();
+            }
+            WeldVariantLog.Info("[weld-skin] " + ColliderPath(t) + "; corrected=" + correct +
+                "; hierarchyScale=" + t.lossyScale.ToString("F4") +
+                "; live=" + Welded.GeometryBounds(live) +
+                "; rawWorld=" + Welded.GeometryBounds(rawWorld) +
+                "; poseWorld=" + Welded.GeometryBounds(poseWorld) +
+                "; exportedLocal=" + Welded.GeometryBounds(mesh.bounds));
+        }
+        static Bounds SkinWorldBounds(Vector3[] vertices, Matrix4x4 matrix)
+        {
+            Bounds result = new Bounds(matrix.MultiplyPoint3x4(vertices[0]), Vector3.zero);
+            for (int i = 1; i < vertices.Length; ++i)
+                result.Encapsulate(matrix.MultiplyPoint3x4(vertices[i]));
+            return result;
+        }
+        static float SkinBoundsError(Bounds candidate, Bounds live)
+        {
+            float size = Mathf.Max(live.size.magnitude, 0.00001f);
+            return ((candidate.size - live.size).magnitude +
+                (candidate.center - live.center).magnitude) / size;
+        }
         void WriteVisualMesh(BinaryWriter w, Renderer renderer, Mesh mesh)
         {
+            if (!renderer.gameObject.activeInHierarchy || !renderer.enabled)
+                throw new InvalidOperationException("Inactive or disabled export renderer: " + renderer.name);
+            if (bakeSkinnedMeshes)
+                WeldVariantLog.Info("[weld-variant] source=" + weldSourceIndex + "; part=" + part.partInfo.name +
+                    "; exportedMesh=" + ColliderPath(renderer.transform) + "; mesh=" + mesh.name +
+                    "; vertices=" + mesh.vertexCount + "; active=" + renderer.gameObject.activeInHierarchy +
+                    "; enabled=" + renderer.enabled + "; type=" + renderer.GetType().Name +
+                    "; localScale=" + renderer.transform.localScale.ToString("F4") +
+                    "; lossyScale=" + renderer.transform.lossyScale.ToString("F4") +
+                    "; exportedBounds " + Welded.GeometryBounds(mesh.bounds) +
+                    "; liveWorldBounds " + Welded.GeometryBounds(renderer.bounds));
             w.Write(Filter); WriteMesh(w, mesh, true);
             w.Write(RendererRecord); w.Write((byte)(renderer.shadowCastingMode != ShadowCastingMode.Off ? 1 : 0));
             w.Write((byte)(renderer.receiveShadows ? 1 : 0));
             Material[] slots = renderer.sharedMaterials;
             if (slots.Length != mesh.subMeshCount) throw new InvalidOperationException("Material/submesh mismatch: " + renderer.name);
             w.Write(slots.Length);
-            foreach (Material m in slots)
+            for (int slot = 0; slot < slots.Length; ++slot)
             {
+                Material m = slots[slot];
                 if (m == null) throw new InvalidOperationException("Missing material: " + renderer.name);
+                if (bakeSkinnedMeshes) m = SnapshotWeldMaterial(renderer, slot, m);
                 int index = materials.IndexOf(m);
                 if (index < 0) { index = materials.Count; materials.Add(m); }
                 w.Write(index);
             }
             ++renderCount;
+        }
+        Material SnapshotWeldMaterial(Renderer renderer, int slot, Material original)
+        {
+            // Unity's per-material block overrides the renderer-wide block. Read both
+            // without instantiating renderer.materials or touching the editor model.
+            var block = new MaterialPropertyBlock();
+            renderer.GetPropertyBlock(block, slot);
+            if (block.isEmpty) renderer.GetPropertyBlock(block);
+            if (block.isEmpty || original.shader == null)
+            {
+                // Do not defer reading a live/shared material until the end of
+                // the whole weld, when a different source instance may own it.
+                Material liveCopy = CopySourceMaterial(original);
+                LogWeldMaterial(renderer, slot, liveCopy, "live material");
+                return liveCopy;
+            }
+            Material snapshot = null;
+            Shader shader = original.shader;
+            for (int i = 0; i < shader.GetPropertyCount(); ++i)
+            {
+                if (shader.GetPropertyType(i) != ShaderPropertyType.Texture) continue;
+                string property = shader.GetPropertyName(i);
+                Texture texture = block.GetTexture(property);
+                Vector4 st = block.GetVector(property + "_ST");
+                // Unity 2019 returns null/zero for absent block properties. Do not
+                // bake transient editor highlight colors or overwrite unset UVs.
+                if (texture == null && st == Vector4.zero) continue;
+                if (snapshot == null)
+                {
+                    snapshot = new Material(original);
+                    weldMaterialSnapshots.Add(snapshot);
+                }
+                if (texture != null) snapshot.SetTexture(property, texture);
+                if (st != Vector4.zero)
+                {
+                    snapshot.SetTextureScale(property, new Vector2(st.x, st.y));
+                    snapshot.SetTextureOffset(property, new Vector2(st.z, st.w));
+                }
+            }
+            if (snapshot == null)
+            {
+                snapshot = CopySourceMaterial(original);
+            }
+            LogWeldMaterial(renderer, slot, snapshot, "live material/property block");
+            return snapshot;
+        }
+        Material CopySourceMaterial(Material original)
+        {
+            Material copy;
+            if (!sourceMaterialCopies.TryGetValue(original, out copy))
+            {
+                copy = new Material(original);
+                sourceMaterialCopies.Add(original, copy);
+                weldMaterialSnapshots.Add(copy);
+            }
+            return copy;
+        }
+        void LogWeldMaterial(Renderer renderer, int slot, Material material, string basis)
+        {
+            Texture main = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
+            WeldVariantLog.Info("[weld-variant] source=" + weldSourceIndex + "; part=" + part.partInfo.name + "; mesh=" + ColliderPath(renderer.transform) +
+                "; slot=" + slot + "; material=" + material.name + "; mainTexture=" + (main == null ? "(none)" : main.name) + "; " + basis);
         }
         static void WriteCollider(BinaryWriter w, Collider c, bool trigger)
         {

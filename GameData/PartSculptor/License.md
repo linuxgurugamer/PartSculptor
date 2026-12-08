@@ -1,6 +1,3 @@
-Category icon used under license from <a href="https://www.flaticon.com/free-icons/welding" title="welding icons">Welding icons created by Iconjam - Flaticon</a>
-
------------------------------------------------------------------------
 
 Attribution-NonCommercial-ShareAlike 4.0 International
 

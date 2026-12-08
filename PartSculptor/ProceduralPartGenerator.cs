@@ -857,7 +857,7 @@ namespace PartSculptor
                 float w=(window.width-40)/3,y=window.height-42;
                 if(GUI.Button(new Rect(10,y,w,32),"Reset to generated")){draft=generatedConfig;status="";}
                 if(GUI.Button(new Rect(20+w,y,w,32),"Save"))
-                {try{MorphedPartExporter.ValidateEditedConfig(draft,exportPartName,generated: true);fuelConfig.ValidatePreview(draft,generatedConfig);savedConfig=draft;savedBaseline=generatedConfig;savedGeometryKey=geometryKey;requestedConfig=false;status="Config edits saved.";failed=false;}catch(Exception ex){status=ex.Message;failed=true;}}
+                {try{MorphedPartExporter.ValidateEditedConfig(draft,exportPartName,generated: true);fuelConfig.ValidatePreview(draft,generatedConfig);draft=MorphedPartExporter.StripExcludedExportModules(draft);savedConfig=draft;savedBaseline=generatedConfig;savedGeometryKey=geometryKey;requestedConfig=false;status="Config edits saved.";failed=false;}catch(Exception ex){status=ex.Message;failed=true;}}
                 if(GUI.Button(new Rect(30+2*w,y,w,32),"Cancel")){requestedConfig=false;status="";failed=false;}
                 GUI.DragWindow();return;
             }
@@ -1194,6 +1194,9 @@ namespace PartSculptor
                 db.databaseModel.Add(model);db.databaseModelFiles.Add(modelFile);
                 if(!db.ExistsModel(url+"/model"))throw new InvalidOperationException("The model registry did not recognize the new model URL.");
                 var source=configFile.configs[0];
+                // The new localization file will be registered on restart; resolve its values for immediate use.
+                foreach (string field in new[] { "title", "description" })
+                    source.config.SetValue(field, MorphedPartExporter.ResolveExportLocalization(destination, source.config.GetValue(field)), true);
                 GeneratedFuelConfig.ResolveForLiveCompile(source.config);
                 // Live compilation bypasses ModuleManager; keep the disk config conditional.
                 const string organizerNode = "VABORGANIZER:NEEDS[VABOrganizer]";

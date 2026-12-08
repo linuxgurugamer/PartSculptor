@@ -21,7 +21,7 @@ class WeldParts0608(unittest.TestCase):
         self.assertIn('source.Position + source.Rotation * point', SRC)
         self.assertIn('source.Rotation * node.orientation', SRC)
     def test_internal_nodes_and_surface_limit(self):
-        for text in ('InternalNode(node, selected)', 'InternalNode(surface, selected)', 'externalSurfaceCount > 1', '"node_stack_p" + i + "_" + nodeIndex++', 'surfaceSource.Part.srfAttachNode'):
+        for text in ('InternalNode(node, selected)', 'InternalNode(surface, selected)', 'externalSurfaceCount > 1', '"node_stack_" + WeldStackNodeId(i, nodeIndex++, node)', 'surfaceSource.Part.srfAttachNode'):
             self.assertIn(text, CFG)
     def test_combined_mass_cost_and_resources(self):
         for text in ('source.Mass += mm.GetModuleMass(baseMass, situation)', 'source.DryCost += cm.GetModuleCost((float)baseCost, situation)', 'baseCost -= r.amount * r.info.unitCost'):
@@ -39,6 +39,6 @@ class WeldParts0608(unittest.TestCase):
         self.assertIn('NameInUse(name, parent)', EXPORT)
         self.assertIn('ValidateEditedConfig(editedConfig, name)', EXPORT)
         self.assertIn('string.Equals(configText, editBaseline, StringComparison.Ordinal)', EXPORT)
-        self.assertLess(EXPORT.index('writer.SaveWelded'), EXPORT.index('File.WriteAllText'))
-        self.assertLess(EXPORT.index('File.WriteAllText'), EXPORT.index('Directory.Move'))
+        self.assertLess(EXPORT.index('writer.SaveWelded'), EXPORT.index('WriteLocalizedPartConfig'))
+        self.assertLess(EXPORT.index('WriteLocalizedPartConfig'), EXPORT.index('Directory.Move'))
         self.assertIn('Directory.Delete(temporary, true)', EXPORT)

@@ -1,5 +1,89 @@
 Changelog
 
+0.0.6.96
+	Guard Part.force_activate(bool) against NE_Science.Lab.OnStart on unstarted welded engine parts. Keep normal staging and other activation calls unchanged; do not replay the blocked startup request. Retain Kemini modules; science functionality requires flight testing.
+
+0.0.6.95
+	Install an optional HarmonyKSP hook at ModuleEngines.Activate to repair null event caches on the actual welded engine instance, correlate instance IDs, and log activation exceptions without suppressing them. Existing exports can be tested without re-welding.
+
+0.0.6.94
+	Bind missing stock engine Activate/Shutdown event caches in flight OnLoad on welded parts, before possible early activation. Preserve existing event objects, staging and stock engine initialization; log binding results.
+
+0.0.6.93
+	Diagnose welded engine activation failures with read-only startup field and Activate IL-offset logging. Validate explicitly named thrust transforms; disable stale ModuleLiftingSurface attachment restrictions; retain distinct ModuleColorChanger definitions.
+
+0.0.6.92
+	Warn that original-config welding still uses loaded meshes, which may differ from the original config when mods such as ReStock replace models.
+
+0.0.6.91
+	Merge compatible resource-only ModuleB9PartSwitch definitions when welding: sum live baseVolume and additive subtype fields, preserve the common selected subtype, avoid baking merged B9 mass/cost twice, and reject overlapping incompatible switches or ambiguous parent links.
+
+0.0.6.90
+	Convert legacy ModuleEngines to ModuleEnginesFX in retained weld configs; convert engine sound/particle groups into EFFECTS with per-source MU emitter transforms, preserving existing engine consolidation, thrust and heat totals.
+
+0.0.6.89
+	Disable incompatible engine rows as soon as an engine is selected for welding. Select all/branch respect the same engine identity and connectivity rules; removing the last selected engine unlocks other types.
+
+0.0.6.88
+	Sum heatProduction when consolidating identical engines. Reject mixed engine types/configurations/live propulsion values in weld preview and export, including static snapshots; non-engine parts remain allowed.
+
+0.0.6.87
+	Correct double scaling of baked skinned meshes during welding (ReStock Vector DeformingPipes and Boot). Compare live and predicted world bounds, remove already-baked hierarchy scaling without changing source objects, preserve normals/tangents and log [weld-skin] decisions.
+
+0.0.6.86
+	Add read-only welded geometry diagnostics: source inventory (including skipped variants), exported mesh bounds, and loaded prefab/editor geometry and patched MODEL configuration. Keep the live-only exporter unchanged while investigating oversized or duplicate geometry.
+
+0.0.6.85
+	Remove variant-definition visibility and material overrides; weld only live active GameObjects with enabled renderers, and log actual exported geometry. Preserve engine EFFECTS and source wrapper naming.
+
+0.0.6.84
+	Capture selected stock variants and B9 subtypes per live source instance; use consistent variant visibility for mesh/collider/engine transform export, snapshot selected materials separately, and log selected variants and exported textures.
+
+0.0.6.83
+	Name welded model wrappers with the source part name and index; bake active visual variants and renderer texture overrides; preserve EFFECTS stanzas with collision-safe effect and transform bindings.
+
+0.0.6.82
+	Clear invalid body-lift attachment references in welded configs (including edited previews), disable the associated attachment-only lift restriction, normalize surviving node IDs, and log early welded marker startup.
+
+0.0.6.81
+	Leave untouched baked welded parts passive during flight startup; add bounded, debug-gated welded flight physics and collider diagnostics.
+
+0.0.6.80
+	Prefix the initial welded part title with Welded, while retaining manual title editing.
+
+0.0.6.79
+	Remap welded attachment-node references, write per-part title/description localization files, always use the morphed organizer subcategory, and fix the weld disclaimer typo.
+
+0.0.6.78
+	Count all retained MODULE definitions when remapping welded thrustProviderModuleIndex values; resolve source indices against the complete source module list and recalculate after all module merges.
+
+0.0.6.77
+	Remap welded thrustProviderModuleIndex values to zero-based retained engine order, including duplicate and multi-mode engines.
+
+0.0.6.76
+	Consolidate identical FXModuleAnimateThrottle definitions and merge ModuleAlternator output rates by resource and condition when welding.
+
+0.0.6.75
+	Merge command, SAS, reaction wheel, science container, duplicate transmitter, lifting surface, color changer and flag modules when welding; partition colliding thrust and gimbal transform names by engine configuration.
+
+0.0.6.74
+	Consolidate identical module definitions across repeated copies of the same engine part, sum configured engine thrust, preserve distinct engine modes and report duplicate removals.
+
+0.0.6.73
+	Set the generated welded part author to PartSculptorWelder instead of inheriting the source part author.
+
+0.0.6.72
+	Open the selected part controls from Vessel Inspector; preserve welded ModuleJettison definitions as disabled comments and report them.
+
+0.0.6.71
+	Always omit ModuleCargoPart and ModuleInventoryPart from exported and welded configs, including edited previews.
+
+0.0.6.70
+	Add a required editable welded-part title, independent of the internal name; preserve titles containing CFG syntax.
+
+0.0.6.69
+	Highlight invalid weld names in red; manage and delete verified welded exports; center the amber restart message and add confirmed restart; append the GURU tools disclaimer to welded descriptions.
+
 0.0.6.68
 	Omit patch-added live-only module diagnostics and live instance counts from original-config weld reports; preserve patched-mode diagnostics and original comments.
 

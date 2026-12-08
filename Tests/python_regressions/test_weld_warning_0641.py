@@ -15,7 +15,7 @@ class WeldWarning0641(unittest.TestCase):
         self.assertIn('if ((features & WeldFeatures.IVA) != 0) items.Add("IVA");', LABEL)
         self.assertNotIn('Functional modules and one IVA are retained', SRC)
     def test_module_warnings_distinguish_config_and_runtime(self):
-        self.assertIn('!Baked.Contains(m.GetValue("name") ?? "")', FEATURES)
+        self.assertIn('!IsBakedWeldModule(p, m)', FEATURES)
         self.assertIn('!retained.Contains(m)', FEATURES)
         self.assertIn('if ((features & WeldFeatures.ConfigModules) != 0)', WARN)
         self.assertIn('if ((features & WeldFeatures.RuntimeModules) != 0)', WARN)

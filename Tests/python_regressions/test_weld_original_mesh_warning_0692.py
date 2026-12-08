@@ -1,0 +1,19 @@
+"""Source checks for the original-config welding warning."""
+import unittest
+from pathlib import Path
+SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+DRAW = SRC.split('static void DrawWeld(int id)', 1)[1].split('bool staticOnly =', 1)[0]
+MESSAGE = 'Meshes are using the loaded meshes.  If a mod (such as Restock) replaces the meshes, then you may run into problems using the new mesh with the old config'
+
+class WeldOriginalMeshWarning0692(unittest.TestCase):
+    def test_exact_warning_only_for_original_config(self):
+        warning_block = DRAW.rsplit('if (weldUseOriginalConfig)', 1)[1]
+        self.assertIn('GUILayout.Label("' + MESSAGE + '", warning);', warning_block)
+        self.assertEqual(SRC.count(MESSAGE), 1)
+
+    def test_bold_yellow_wrapped_warning(self):
+        self.assertIn('new GUIStyle(wrap) { fontStyle = FontStyle.Bold }', DRAW)
+        self.assertIn('warning.normal.textColor = Color.yellow;', DRAW)
+        self.assertIn('wordWrap = true', DRAW)
+
+if __name__ == '__main__': unittest.main()

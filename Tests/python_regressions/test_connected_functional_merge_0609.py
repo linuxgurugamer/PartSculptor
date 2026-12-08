@@ -13,7 +13,7 @@ class ConnectedFunctionalWeld0609(unittest.TestCase):
             self.assertIn(token, CONN)
         self.assertIn('ConnectedWeldParts(anchor, selected)', PREP)
     def test_selection_frontier_prunes_disconnected_branches(self):
-        for token in ('eligible.Contains(p) && (wasSelected || weldFrontier.Contains(p))', 'SelectBranch(weldAnchor, eligible)', 'UpdateWeldSelection(previousSelection)', 'weldSelection.UnionWith(eligible)'):
+        for token in ('(wasSelected || (!incompatible && weldFrontier.Contains(p)))', 'SelectBranch(weldAnchor, eligible)', 'UpdateWeldSelection(previousSelection)', 'SelectConnectedWeldParts(weldAnchor, eligible, false)'):
             self.assertIn(token, DRAW)
         self.assertIn('weldSelection.IntersectWith(MorphedPartExporter.ConnectedWeldParts(weldAnchor, weldSelection, true))', SRC)
     def test_functionality_retained_by_default_warning_acknowledged(self):

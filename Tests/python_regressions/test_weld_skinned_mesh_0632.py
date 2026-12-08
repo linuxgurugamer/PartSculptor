@@ -27,7 +27,7 @@ class WeldSkinnedMesh(unittest.TestCase):
     def test_visible_owned_meshes(self):
         self.assertIn('foreach (SkinnedMeshRenderer skin in t.GetComponents<SkinnedMeshRenderer>())', OBJECT)
         self.assertIn('if (!skin.enabled || !skin.gameObject.activeInHierarchy) continue;', OBJECT)
-        self.assertIn('child.gameObject.activeSelf && child.GetComponentInParent<Part>() == part', OBJECT)
+        self.assertIn('child.gameObject.activeInHierarchy && child.GetComponentInParent<Part>() == part', OBJECT)
 
     def test_transform_and_renderer_coexistence(self):
         self.assertIn('t.localPosition, t.localRotation, t.localScale', OBJECT)

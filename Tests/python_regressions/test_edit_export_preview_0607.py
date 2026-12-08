@@ -49,8 +49,8 @@ class EditExportPreview0607(unittest.TestCase):
         self.assertIn('string.Equals(configText, editBaseline, StringComparison.Ordinal)', EXPORT)
         self.assertLess(EXPORT.index('ValidateEditedConfig(editedConfig, name)'), EXPORT.index('Directory.CreateDirectory(parent)'))
         self.assertIn('configText = editedConfig;', EXPORT)
-        self.assertIn('File.WriteAllText(configPath, configText, new UTF8Encoding(false))', EXPORT)
-        self.assertLess(EXPORT.index('File.WriteAllText'), EXPORT.index('Directory.Move(temporary, destination)'))
+        self.assertIn('WriteLocalizedPartConfig(temporary, name, configText, displayTitle, displayDescription)', EXPORT)
+        self.assertLess(EXPORT.index('WriteLocalizedPartConfig'), EXPORT.index('Directory.Move(temporary, destination)'))
 
     def test_validation_protects_export_identity_and_baked_model(self):
         for fragment in ('ConfigNode.Parse(text)', 'depth != 0', 'parts.Length != 1',

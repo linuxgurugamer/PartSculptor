@@ -13,10 +13,10 @@ class WeldConfig0610(unittest.TestCase):
         self.assertIn('GUILayout.Button("Weld parts...", actionStyle, actionSize)', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
     def test_reference_metadata(self):
         self.assertIn('ConfigNode first = sources[0].Config;', CFG)
-        self.assertIn('cfg.AddValue("title", first.GetValue("title")', CFG)
-        self.assertIn('cfg.AddValue("description", first.GetValue("description")', CFG)
+        self.assertIn('cfg.AddValue("title", WeldTitleConfigValue(title, name, out encodedTitle))', CFG)
+        self.assertIn('cfg.AddValue("description", WeldDescription(ResolveDisplayText(first.GetValue("description")))', CFG)
     def test_minimum_across_all_configs(self):
-        for token in ('foreach (WeldSource source in sources)', 'foreach (WeldSource candidate in sources)', 'if (values.Length == 0) continue;', 'double.TryParse(values[0]', 'minimum = Math.Min(minimum, value)', 'if (numeric) cfg.AddValue(key, Number(minimum));', 'else foreach (string value in first) cfg.AddValue(key, value);'):
+        for token in ('foreach (WeldSource source in sources)', 'foreach (WeldSource candidate in sources)', 'if (values.Length == 0) continue;', 'double.TryParse(values[0]', 'minimum = Math.Min(minimum, value)', 'if (numeric) cfg.AddValue(key, Number(minimum));', 'else foreach (string value in first) cfg.AddValue(key, IsWeldNodeReference(key) ? RemapWeldNodeName(value, source.AttachmentNodeNames) : value);'):
             self.assertIn(token, VALUES)
         self.assertIn('CopyWeldValues(cfg, sources)', CFG)
         self.assertIn('entryCost = Math.Min(entryCost, ConfigNumber(original, "entryCost", double.PositiveInfinity))', CFG)

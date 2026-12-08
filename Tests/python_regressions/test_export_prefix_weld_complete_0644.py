@@ -18,7 +18,9 @@ class ExportPrefixWeldComplete(unittest.TestCase):
         draw = E.split('static void DrawWeld(int id)',1)[1].split('internal static void Open(',1)[0]
         self.assertIn('failed = false;\n                        weldCompletionPending = true;', draw)
         self.assertIn('welding && weldCompletionPending && Event.current.type == EventType.Layout', E)
-        complete = E.split('static void DrawWeldComplete(int id)',1)[1].split('static void DrawWeld(int id)',1)[0]
-        self.assertEqual(complete.count('GUI.Button('),1)
+        complete = E.split('static void DrawWeldComplete(int id)',1)[1].split('static GUIStyle InvalidNameStyle(',1)[0]
+        self.assertEqual(complete.count('GUI.Button('),2)
         self.assertIn('"Close"',complete)
-        self.assertIn('GUILayout.Label(status, wrap)',complete)
+        self.assertIn('status, wrap)',complete)
+        self.assertIn('Confirm restart',complete)
+        self.assertIn('Restart KSP to load the new part.',complete)

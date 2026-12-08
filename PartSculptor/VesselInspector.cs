@@ -76,6 +76,7 @@ namespace PartSculptor
         // its PartModule host does not gain/lose controls between passes.
         ModulePartSculptor queuedPresetEditorOwner;
         bool presetEditorToggleQueued;
+        ModulePartSculptor queuedControlsOwner;
         bool settingsToggleQueued;
         readonly ScaleSettingsWindow settingsWindow = new ScaleSettingsWindow();
         ScaledValuesWindow selectedReport = new ScaledValuesWindow();
@@ -127,6 +128,17 @@ namespace PartSculptor
                 if (visible && HighLogic.LoadedSceneIsEditor &&
                     target != null && target.part != null && IsCurrentCraftPart(target.part))
                     ScalePresetEditor.Toggle(target);
+            }
+            // Open or select the requested controls window outside the inspector's IMGUI pass.
+            ModulePartSculptor controlsTarget = queuedControlsOwner;
+            queuedControlsOwner = null;
+            if (visible && HighLogic.LoadedSceneIsEditor && controlsTarget != null &&
+                controlsTarget.part != null && IsCurrentCraftPart(controlsTarget.part))
+            {
+                if (ModulePartSculptor.ControlsWindowVisible)
+                    ModulePartSculptor.RequestControlsWindowPart(controlsTarget.part);
+                else
+                    controlsTarget.ToggleControlsWindow();
             }
             SyncInspectOnlyLock();
             if (!visible || (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight))
@@ -388,6 +400,7 @@ namespace PartSculptor
             queuedPart = null;
             queuedPresetEditorOwner = null;
             presetEditorToggleQueued = false;
+            queuedControlsOwner = null;
             settingsToggleQueued = false;
             settingsWindow.Close();
         }
@@ -431,6 +444,7 @@ namespace PartSculptor
             selectionQueued = false;
             queuedPresetEditorOwner = null;
             presetEditorToggleQueued = false;
+            queuedControlsOwner = null;
             settingsToggleQueued = false;
             settingsWindow.Close();
         }
@@ -675,6 +689,16 @@ namespace PartSculptor
             {
                 if (GUILayout.Button("Generate procedural part...", GUILayout.Width(250f)))
                     ProceduralPartWindow.Open();
+                if (GUILayout.Button("Manage welded parts...", GUILayout.Width(250f)))
+                    WeldedPartsWindow.Open();
+                ModulePartSculptor controlsTarget = selectedPart != null
+                    ? selectedPart.FindModuleImplementing<ModulePartSculptor>() : null;
+                bool controlsEnabled = GUI.enabled;
+                GUI.enabled = controlsEnabled && controlsTarget != null;
+                if (GUILayout.Button(new GUIContent("Open controls window...",
+                    "Open PartSculptor controls for the selected part"), GUILayout.Width(250f)))
+                    queuedControlsOwner = controlsTarget;
+                GUI.enabled = controlsEnabled;
 
                 GUILayout.Space(3f);
                 Rect separator = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true));

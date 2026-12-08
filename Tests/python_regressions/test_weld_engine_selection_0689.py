@@ -1,0 +1,57 @@
+"""Source integration checks for engine-aware selection; see manual editor cases."""
+import unittest
+from pathlib import Path
+SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+
+def section(start, end):
+    return SRC.split(start, 1)[1].split(end, 1)[0]
+
+CACHE = section('static void RefreshWeldCache()', 'static string SelectedWeldEngineIdentity()')
+IDENTITY = section('static string SelectedWeldEngineIdentity()', 'static void SelectBranch(')
+BULK = section('static void SelectConnectedWeldParts(', 'static void UpdateWeldSelection(')
+UPDATE = section('static void UpdateWeldSelection(', 'static string WeldConfigBasis()')
+DRAW = section('static void DrawWeld(', 'internal static void Open(')
+
+class WeldEngineSelection0689(unittest.TestCase):
+    def test_cache_reuses_final_identity_and_clears(self):
+        self.assertIn('MorphedPartExporter.WeldEngineConfigIdentity(candidate,', CACHE)
+        self.assertIn('candidate.partInfo.partConfig', CACHE)
+        self.assertIn('if (identity != null) weldEngineIdentities[candidate] = identity;', CACHE)
+        self.assertIn('weldEngineIdentities.Clear();', section('static void ClearWeldCache()', 'internal static void OpenWeld('))
+        self.assertNotIn('WeldEngineConfigIdentity(', DRAW)
+
+    def test_reference_preferred_and_no_engine_unlocks(self):
+        self.assertIn('weldSelection.Contains(weldAnchor)', IDENTITY)
+        self.assertIn('weldSelection.Contains(candidate)', IDENTITY)
+        self.assertIn('return null;', IDENTITY)
+        self.assertIn('selectedIdentity == null || !weldEngineIdentities.TryGetValue(p, out identity)', IDENTITY)
+        self.assertIn('StringComparison.Ordinal', IDENTITY)
+        self.assertLess(UPDATE.index('ConnectedWeldParts(weldAnchor, weldSelection, true)'), UPDATE.index('SelectedWeldEngineIdentity()'))
+        self.assertIn('weldIncompatibleEngines.Clear();', UPDATE)
+        self.assertIn('if (!CompatibleWeldEngine(candidate, selectedEngine)) weldIncompatibleEngines.Add(candidate);', UPDATE)
+
+    def test_rows_disable_additions_but_allow_removal(self):
+        self.assertIn('weldIncompatibleEngines.Contains(p)', DRAW)
+        self.assertIn('(wasSelected || (!incompatible && weldFrontier.Contains(p)))', DRAW)
+        self.assertIn('[Different engine]', DRAW)
+        self.assertIn('if (selected) weldSelection.Add(p); else weldSelection.Remove(p);', DRAW)
+        self.assertEqual(DRAW.count('UpdateWeldSelection(previousSelection);'), 2)
+
+    def test_bulk_buttons_use_same_connected_filter(self):
+        self.assertIn('if (all) SelectConnectedWeldParts(weldAnchor, eligible, false);', DRAW)
+        self.assertIn('SelectConnectedWeldParts(p, eligible, true);', SRC)
+        self.assertIn('string identity = SelectedWeldEngineIdentity();', BULK)
+        self.assertLess(BULK.index('if (!CompatibleWeldEngine(current, identity)) continue;'), BULK.index('weldSelection.Add(current);'))
+        self.assertLess(BULK.index('if (identity == null) weldEngineIdentities.TryGetValue(current, out identity);'), BULK.index('foreach (Part child in current.children)'))
+        self.assertIn('!descendantsOnly && parent != null && eligible.Contains(parent)', BULK)
+        self.assertIn('child.parent == current && eligible.Contains(child)', BULK)
+        self.assertIn('if (weldEngineError != null) return;', BULK)
+        self.assertNotIn('weldSelection.UnionWith(eligible)', DRAW)
+
+    def test_final_validation_remains_independent(self):
+        self.assertIn('WeldEngineSelectionError(weldSelection)', UPDATE)
+        self.assertIn('weldSelection.Count >= 2 && weldEngineError == null', DRAW)
+        self.assertIn('WeldEngineSelectionError(parts);', SRC)
+        self.assertIn('ValidateWeldEngineConfigs(result);', SRC)
+
+if __name__ == '__main__': unittest.main()
