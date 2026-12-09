@@ -11,7 +11,7 @@
         "MAJOR": 0,
         "MINOR": 0,
         "PATCH": 6,
-        "BUILD": 113
+        "BUILD": 114
     },
     "KSP_VERSION": {
         "MAJOR": 1,
@@ -29,4 +29,3 @@
         "PATCH": 99
     }
 }
- 

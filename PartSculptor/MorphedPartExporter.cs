@@ -3534,6 +3534,7 @@ namespace PartSculptor
             WeldDefault(cfg, "minimum_drag", "0.2"); WeldDefault(cfg, "angularDrag", "2");
             var weldedMarker = cfg.AddNode("MODULE");
             weldedMarker.AddValue("name", "Welded");
+            weldedMarker.AddValue("version", CurrentWeldModVersion());
             if (subassemblyOnly) weldedMarker.AddValue("subassemblyOnly", "True");
             if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
             RemoveExcludedExportModules(cfg);
@@ -3824,10 +3825,25 @@ namespace PartSculptor
                 var cleaned = new StringBuilder(); WriteConfigNode(cleaned, cfg, 0); text = cleaned.ToString();
             }
             var markers = cfg.GetNodes("MODULE").Where(m => m.GetValue("name") == "Welded").ToArray();
-            if (markers.Length != 1)
+            bool normalizeMarker = markers.Length != 1;
+            ConfigNode weldedMarker;
+            if (normalizeMarker)
             {
                 foreach (ConfigNode marker in markers) cfg.RemoveNode(marker);
-                cfg.AddNode("MODULE").AddValue("name", "Welded");
+                weldedMarker = cfg.AddNode("MODULE");
+                weldedMarker.AddValue("name", "Welded");
+            }
+            else weldedMarker = markers[0];
+            // Stamp the producing DLL version even after manual preview edits.
+            // Keep the existing marker in place so module indices do not shift.
+            if (weldedMarker.GetValues("version").Length != 1 || weldedMarker.GetValue("version") != modVersion)
+            {
+                while (weldedMarker.HasValue("version")) weldedMarker.RemoveValue("version");
+                weldedMarker.AddValue("version", modVersion);
+                normalizeMarker = true;
+            }
+            if (normalizeMarker)
+            {
                 var normalized = new StringBuilder(); WriteConfigNode(normalized, cfg, 0); text = normalized.ToString();
             }
             // Strip only our previous generated report; preserve other preview comments where possible.

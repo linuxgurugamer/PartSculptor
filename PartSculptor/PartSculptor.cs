@@ -33,6 +33,8 @@ namespace PartSculptor
 
     public class Welded: PartModule
     {
+        // Version of the DLL which produced this weld; older exports may omit it.
+        [KSPField] public string version = "";
         // Only present for titles requiring exact preservation across CFG parsing.
         [KSPField] public string encodedPartTitle = "";
         // A subassembly still needs a registered PART for craft loading.

@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.114
+	Stamp the Welded module with version from the running DLL AssemblyVersion in previews and final exports; keep the existing PART-level modVersion and correct stale or duplicate module version values.
+
 0.0.6.113
 	Block functional welds containing stock/RealChute parachutes until deployment animation and canopy export is supported. Validate final config and preview edits; retain explicit static snapshots and normal parachutes. Log actual ModuleParachute.OnStart IL, model bindings and null fields on existing welds without suppressing exceptions.
 
