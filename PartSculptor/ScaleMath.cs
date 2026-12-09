@@ -255,6 +255,25 @@ namespace PartSculptor
                 Math.Min(volumeFactor, Math.Min(allowedX, allowedZ))));
         }
 
+        internal static bool SameScaleFactor(double x, double y, double z)
+        {
+            if (!PositiveFinite(x) || !PositiveFinite(y) || !PositiveFinite(z)) return false;
+            double tolerance = 1e-5d * Math.Max(x, Math.Max(y, z));
+            return Math.Abs(x - y) <= tolerance && Math.Abs(x - z) <= tolerance;
+        }
+
+        internal static double LimitWheelFactor(double requested, double allowedX,
+            double allowedY, double allowedZ, double oldVolume, double allowedVolume)
+        {
+            if (!PositiveFinite(requested) || !PositiveFinite(allowedX) ||
+                !PositiveFinite(allowedY) || !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume)) return 1d;
+            if (requested < 1d)
+                return Math.Min(1d, Math.Max(requested, Math.Max(allowedX, Math.Max(allowedY, allowedZ))));
+            double volumeFactor = Math.Pow(Math.Max(1d, allowedVolume / oldVolume), 1d / 3d);
+            return Math.Max(1d, Math.Min(requested,
+                Math.Min(volumeFactor, Math.Min(allowedX, Math.Min(allowedY, allowedZ)))));
+        }
+
         // Absolute post-load correction for a pair of connected stack nodes.
         // After applying it once the resulting correction is exactly zero;
         // never compound the previous position delta.

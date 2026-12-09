@@ -53,11 +53,54 @@ namespace PartSculptor
                 Log.Info("[weld-engine] activation hook installed; MVID=" + target.Module.ModuleVersionId);
                 InstallStageContext(harmony, methodType, patch);
                 InstallForceActivateGuard(harmony, methodType, patch);
+                InstallParachuteDiagnostics(harmony, methodType, patch);
             }
             catch (Exception ex)
             {
                 Log.Info("[weld-engine] activation hook installation failed: " + ex);
             }
+        }
+
+        private static void InstallParachuteDiagnostics(object harmony, Type methodType, MethodInfo patch)
+        {
+            try
+            {
+                MethodInfo target = typeof(ModuleParachute).GetMethod("OnStart", new[] { typeof(PartModule.StartState) });
+                if (target == null) throw new MissingMethodException("ModuleParachute.OnStart");
+                var flags = BindingFlags.Static | BindingFlags.NonPublic;
+                object prefix = Activator.CreateInstance(methodType, new object[]
+                    { typeof(WeldEngineActivationHook).GetMethod(nameof(BeforeParachuteStart), flags) });
+                object finalizer = Activator.CreateInstance(methodType, new object[]
+                    { typeof(WeldEngineActivationHook).GetMethod(nameof(AfterParachuteStart), flags) });
+                patch.Invoke(harmony, new object[] { target, prefix, null, null, finalizer });
+                Log.Info("[weld-parachute] OnStart diagnostics installed");
+            }
+            catch (Exception ex) { Log.Info("[weld-parachute] hook installation failed: " + ex); }
+        }
+
+        private static void BeforeParachuteStart(ModuleParachute __instance)
+        {
+            try
+            {
+                if (__instance != null && IsWelded(__instance.part))
+                    Welded.LogParachuteStartup(__instance, "OnStart entry");
+            }
+            catch (Exception ex) { Log.Info("[weld-parachute] prefix diagnostic failed: " + ex); }
+        }
+
+        private static Exception AfterParachuteStart(ModuleParachute __instance, Exception __exception)
+        {
+            if (__exception == null) return null;
+            try
+            {
+                if (__instance != null && IsWelded(__instance.part))
+                {
+                    Welded.LogParachuteStartup(__instance, "OnStart exception");
+                    Log.Info("[weld-parachute] OnStart exception: " + __exception);
+                }
+            }
+            catch (Exception ex) { Log.Info("[weld-parachute] finalizer diagnostic failed: " + ex); }
+            return __exception;
         }
 
         private static void InstallStageContext(object harmony, Type methodType, MethodInfo patch)
@@ -99,7 +142,7 @@ namespace PartSculptor
             return __exception;
         }
 
-        // Block part-level force activation of welded engine parts except during
+        // Block part-level force activation of welded engine/parachute parts except during
         // StageManager.ActivateStage. This applies both before and after startup.
         private static void InstallForceActivateGuard(object harmony, Type methodType, MethodInfo patch)
         {
@@ -113,7 +156,18 @@ namespace PartSculptor
                     BindingFlags.Static | BindingFlags.NonPublic);
                 object prefix = Activator.CreateInstance(methodType, new object[] { guard });
                 patch.Invoke(harmony, new object[] { target, prefix, null, null, null });
-                Log.Info("[weld-engine] stage-only force_activate guard installed");
+                Log.Info("[weld-engine] stage-only force_activate guard installed; engines and parachutes; overload=bool");
+                // Some callers use the parameterless entry point. Protect it too,
+                // rather than depending on its forwarding implementation.
+                var noArgs = typeof(Part).GetMethod("force_activate",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+                    null, Type.EmptyTypes, null);
+                if (noArgs != null)
+                {
+                    prefix = Activator.CreateInstance(methodType, new object[] { guard });
+                    patch.Invoke(harmony, new object[] { noArgs, prefix, null, null, null });
+                    Log.Info("[weld-engine] stage-only force_activate guard installed; engines and parachutes; overload=none");
+                }
             }
             catch (Exception ex)
             {
@@ -124,10 +178,29 @@ namespace PartSculptor
         private static bool BeforeForceActivate(Part __instance)
         {
             if (!HighLogic.LoadedSceneIsFlight || __instance == null) return true;
+            bool hasEngine, hasParachute;
             try
             {
-                if (!IsWelded(__instance) || __instance.Modules == null ||
-                    __instance.FindModuleImplementing<ModuleEngines>() == null) return true;
+                if (!IsWelded(__instance)) return true;
+                hasEngine = false;
+                hasParachute = false;
+                // Stock may force activate before the live module list exists.
+                // The compiled PART config can still identify protected modules.
+                if (__instance.Modules != null)
+                {
+                    hasEngine = __instance.FindModuleImplementing<ModuleEngines>() != null;
+                    hasParachute = __instance.FindModuleImplementing<ModuleParachute>() != null ||
+                        __instance.Modules.Contains("RealChuteModule") || __instance.Modules.Contains("RealChuteFAR");
+                }
+                ConfigNode config = __instance.partInfo == null ? null : __instance.partInfo.partConfig;
+                if (config != null)
+                    foreach (ConfigNode module in config.GetNodes("MODULE"))
+                    {
+                        string moduleName = module.GetValue("name");
+                        hasEngine |= moduleName == "ModuleEngines" || moduleName == "ModuleEnginesFX";
+                        hasParachute |= moduleName == "ModuleParachute" || moduleName == "RealChuteModule" || moduleName == "RealChuteFAR";
+                    }
+                if (!hasEngine && !hasParachute) return true;
             }
             catch (Exception ex)
             {
@@ -151,13 +224,14 @@ namespace PartSculptor
                 Log.Info("[weld-engine] blocked non-staging force_activate; part=" +
                     __instance.name + "#" + __instance.GetInstanceID() +
                     "; started=" + __instance.started + "; packed=" + __instance.packed +
+                    "; engine=" + hasEngine + "; parachute=" + hasParachute +
                     "; caller=" + trace);
             }
             catch (Exception ex)
             {
                 Log.Info("[weld-engine] blocked force_activate; staging verification failed: " + ex);
             }
-            // Never replay blocked requests: ignition remains under staging control.
+            // Never replay blocked requests: ignition and deployment remain under staging control.
             return false;
         }
 

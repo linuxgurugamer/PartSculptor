@@ -253,6 +253,7 @@ namespace PartSculptor
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
         static bool weldCompleted, weldCompletionPending, confirmRestart;
+        static bool weldAsSubassembly;
         static string restartError, weldLiveStartError;
         static Vector2 weldLiveErrorScroll;
         static string completedWeldDestination;
@@ -315,6 +316,7 @@ namespace PartSculptor
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
             weldUseOriginalConfig = true;
+            weldAsSubassembly = false;
             confirmWeldWarning = false;
             weldRevision = 0;
             ClearWeldCache();
@@ -496,7 +498,7 @@ namespace PartSculptor
         }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly);
         }
         static void DrawWeldComplete(int id)
         {
@@ -508,7 +510,7 @@ namespace PartSculptor
             bool loading = weldLiveLoad != null && weldLiveLoad.Busy;
             bool inserted = weldLiveLoad != null && weldLiveLoad.Success;
             string liveMessage = weldLiveLoad == null
-                ? (weldLiveStartError ?? "Experimental: load this export now, without applying a new ModuleManager patch pass. Save your craft first.")
+                ? (weldLiveStartError ?? (weldAsSubassembly ? "Experimental: insert and save the welded part in Subassemblies before restarting. ModuleManager patches require a restart. Save your craft first." : "Experimental: load this export now, without applying a new ModuleManager patch pass. Save your craft first."))
                 : weldLiveLoad.Message;
             bool reportInsertionError = !string.IsNullOrEmpty(weldLiveStartError) ||
                 (weldLiveLoad != null && !loading && (!inserted || weldLiveLoad.ReportBug));
@@ -536,7 +538,8 @@ namespace PartSculptor
             else
             {
                 GUI.Label(new Rect(Padding, window.height / 2f - 90f, bodyWidth, 66f),
-                    inserted ? "Welded part loaded into the editor catalog." : "Restart KSP to load the new part.", restart);
+                    inserted ? (weldAsSubassembly ? "Welded subassembly saved." : "Welded part loaded into the editor catalog.") :
+                    (weldAsSubassembly ? "Insert subassembly to finish saving." : "Restart KSP to load the new part."), restart);
                 GUI.Label(new Rect(Padding, window.height / 2f - 24f, bodyWidth, 86f), liveMessage, wrap);
             }
             bool enabled = GUI.enabled;
@@ -544,7 +547,7 @@ namespace PartSculptor
                 !WeldedRuntimeLoader.Busy && !string.IsNullOrEmpty(completedWeldDestination);
             float insertWidth = Mathf.Min(300f, bodyWidth);
             if (GUI.Button(new Rect((window.width - insertWidth) * .5f, window.height / 2f + 66f, insertWidth, 32f),
-                "Insert part (experimental)"))
+                weldAsSubassembly ? "Insert subassembly (experimental)" : "Insert part (experimental)"))
             {
                 weldLiveStartError = null;
                 weldLiveErrorScroll = Vector2.zero;
@@ -685,6 +688,16 @@ namespace PartSculptor
                 status = "Config source changed to " + WeldConfigBasis() + ". Preview will be regenerated.";
             }
             GUILayout.Label("Active config source: " + WeldConfigBasis(), wrap);
+            bool subassembly = GUILayout.Toggle(weldAsSubassembly, "Save as subassembly instead of a regular catalog part (experimental)");
+            if (subassembly != weldAsSubassembly)
+            {
+                weldAsSubassembly = subassembly;
+                ++weldRevision;
+                ClearPreview();
+                confirmWeldWarning = false;
+            }
+            if (weldAsSubassembly)
+                GUILayout.Label("After exporting, click Insert subassembly (experimental) to save it in the current game's Subassemblies. The underlying PART and model must remain in GameData. Save your craft first. Do not restart before insertion succeeds.", wrap);
             GUILayout.Label("Original file comments are preserved in either mode. Live geometry, resources, mass, cost and crew are still combined from the vessel.", wrap);
             GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
             warning.normal.textColor = Color.yellow;
@@ -695,6 +708,13 @@ namespace PartSculptor
             }
             bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
+            bool parachuteError = !removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldParachute);
+            if (parachuteError)
+            {
+                var chuteErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
+                chuteErrorStyle.normal.textColor = Color.red;
+                GUILayout.Label(MorphedPartExporter.WeldParachuteError, chuteErrorStyle);
+            }
             bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None;
             GUILayout.Label(weldFeatures != MorphedPartExporter.WeldFeatures.None ? (removeWeldFunctionality ? weldRemoveWarning : weldRetainWarning) :
                 "Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; the title comes from the title field and the description from the reference part. The original vessel is unchanged.", hasFunctionality ? warning : wrap);
@@ -716,7 +736,7 @@ namespace PartSculptor
             bool enabled = GUI.enabled;
             try
             {
-                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && titleError == null && (!hasFunctionality || confirmWeldWarning);
+                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !parachuteError && titleError == null && (!hasFunctionality || confirmWeldWarning);
                 if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
                 if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                 {
@@ -725,7 +745,7 @@ namespace PartSculptor
                         ValidateWeldWarning();
                         if (savedConfig != null && savedWeldRevision != weldRevision)
                             throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
-                        completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig);
+                        completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly);
                         status = "Exported to " + completedWeldDestination;
                         failed = false;
                         weldCompletionPending = true;
@@ -956,7 +976,12 @@ namespace PartSculptor
                     if ((welding && previewWeldRevision != weldRevision) || !string.Equals(generated, previewBaseline, StringComparison.Ordinal))
                         throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
                     MorphedPartExporter.ValidateEditedConfig(previewText, name);
-                    if (welding) MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
+                    if (welding)
+                    {
+                        MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
+                        MorphedPartExporter.ValidateWeldDestination(previewText, weldAsSubassembly);
+                        MorphedPartExporter.ValidateWeldParachuteConfig(previewText);
+                    }
                     if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
                     previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
                     savedConfig = previewText;
@@ -2294,6 +2319,28 @@ namespace PartSculptor
         {
             return config.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal));
         }
+        // Static MU exports cannot carry deployment animations or inactive canopy geometry.
+        internal static bool IsWeldParachuteModule(string type)
+        {
+            return type == "ModuleParachute" || type == "RealChuteModule" || type == "RealChuteFAR";
+        }
+        internal const string WeldParachuteError = "Functional parachute welding is not supported: the exported model does not preserve deployment animations or inactive canopy geometry. Keep parachutes separate, or explicitly select a static snapshot (no working parachute).";
+        internal static bool HasWeldParachute(Part p)
+        {
+            if (p == null) return false;
+            if (p.Modules != null)
+                foreach (PartModule module in p.Modules)
+                    if (module != null && (module is ModuleParachute || IsWeldParachuteModule(module.moduleName))) return true;
+            ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
+            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldParachuteModule));
+        }
+        internal static void ValidateWeldParachuteConfig(string text)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldParachuteModule)))
+                throw new InvalidOperationException(WeldParachuteError);
+        }
         // PartInfo metadata describes each original part, not the resulting weld.
         // Match the exact module name; leave ModulePartInfoInPAW and single-part exports alone.
         static bool IsWeldPartInfo(string type)
@@ -3121,6 +3168,9 @@ namespace PartSculptor
                         "; configured modules=" + string.Join(", ", WeldConfigModules(source.Config).Select(m => m.GetValue("name") ?? "(unnamed)").ToArray()));
                 result.Add(source);
             }
+            if (!removeFunctionality && result.Any(source => HasWeldParachute(source.Part) ||
+                WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldParachuteModule))))
+                throw new InvalidOperationException(WeldParachuteError);
             ValidateWeldEngineConfigs(result);
             ValidateWeldThrustTransforms(result, removeFunctionality);
             PlanWeldAttachmentNodes(result);
@@ -3349,12 +3399,34 @@ namespace PartSculptor
                 (encoded == null && markers.Any(m => m.GetValues(WeldTitleEncodedKey).Length != 0)))
                 throw new InvalidOperationException("Keep the generated Welded title metadata. Change the title in the welding window instead.");
         }
+        internal static void ValidateWeldDestination(string text, bool subassemblyOnly)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root == null ? null : (root.name == "PART" ? root : root.GetNode("PART"));
+            if (cfg == null) throw new InvalidOperationException("Cannot parse the weld destination.");
+            var markers = cfg.GetNodes("MODULE").Where(m => m.GetValue("name") == "Welded").ToArray();
+            if (markers.Length != 1)
+            {
+                // Ordinary weld previews historically allow report generation to
+                // normalize missing or duplicate markers. Subassembly mode does not.
+                if (subassemblyOnly || markers.Any(m => m.GetValues("subassemblyOnly").Length != 0))
+                    throw new InvalidOperationException("Keep the generated Welded marker.");
+                return;
+            }
+            string[] values = markers[0].GetValues("subassemblyOnly");
+            bool value = false;
+            if (values.Length > 1 || (values.Length == 1 && !bool.TryParse(values[0], out value)) ||
+                value != subassemblyOnly ||
+                (subassemblyOnly && (cfg.GetValues("category").Length != 1 ||
+                    !string.Equals(cfg.GetValue("category"), "none", StringComparison.OrdinalIgnoreCase))))
+                throw new InvalidOperationException("Change the weld destination in the welding window, not in the config preview.");
+        }
         // Record the exporter assembly version, not the source part's metadata.
         static string CurrentWeldModVersion()
         {
             return typeof(MorphedPartExporter).Assembly.GetName().Version.ToString(4);
         }
-        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality)
+        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false)
         {
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
@@ -3367,6 +3439,10 @@ namespace PartSculptor
             cfg.AddValue("author", "PartSculptorWelder");
             WeldDefault(cfg, "manufacturer", "PartSculptor");
             WeldDefault(cfg, "category", "Structural");
+            if (subassemblyOnly) cfg.SetValue("category", "none", true);
+            else if (string.Equals(cfg.GetValue("category"), "none", StringComparison.OrdinalIgnoreCase) &&
+                WeldedRuntimeLoader.IsSubassemblyOnly(sources[0].Part.partInfo))
+                cfg.SetValue("category", "Structural", true);
             WeldDefault(cfg, "subcategory", "0");
             WeldDefault(cfg, "TechRequired", "start");
             cfg.AddValue("scale", "1"); cfg.AddValue("rescaleFactor", "1");
@@ -3458,6 +3534,7 @@ namespace PartSculptor
             WeldDefault(cfg, "minimum_drag", "0.2"); WeldDefault(cfg, "angularDrag", "2");
             var weldedMarker = cfg.AddNode("MODULE");
             weldedMarker.AddValue("name", "Welded");
+            if (subassemblyOnly) weldedMarker.AddValue("subassemblyOnly", "True");
             if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
             RemoveExcludedExportModules(cfg);
             RemoveWeldPartInfoModules(cfg);
@@ -3807,25 +3884,26 @@ namespace PartSculptor
             if (formatted == text) throw new InvalidOperationException("Cannot locate the Welded module for its report.");
             return AddWeldReport(formatted, sources, removeFunctionality, previewJettison);
         }
-        static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality)
+        static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false)
         {
-            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality), 0);
+            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly), 0);
             return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
-            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality);
+            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality, subassemblyOnly);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             string parent = Path.GetFullPath(ExportParent());
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
+            if (subassemblyOnly) WeldedRuntimeLoader.ValidateNewSubassemblyName(name);
             List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
-            string configText = WeldedText(sources, name, title, removeFunctionality);
+            string configText = WeldedText(sources, name, title, removeFunctionality, subassemblyOnly);
             string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));
             if (editedConfig != null)
             {
@@ -3843,6 +3921,8 @@ namespace PartSculptor
                 configText = AddWeldReport(configText, sources, removeFunctionality);
             }
             ValidateWeldTitleConfig(configText, name, title);
+            ValidateWeldDestination(configText, subassemblyOnly);
+            ValidateWeldParachuteConfig(configText);
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);
             string temporary = Path.Combine(KSPUtil.ApplicationRootPath, ".PartSculptorWeld-" + Guid.NewGuid().ToString("N"));

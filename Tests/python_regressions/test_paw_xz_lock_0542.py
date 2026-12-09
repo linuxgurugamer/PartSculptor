@@ -11,7 +11,7 @@ RUNNER = (ROOT/'Tests/RegressionRunner/Program.cs').read_text()
 class PawXZLock0542(unittest.TestCase):
     def test_paw_both_axes_and_priority(self):
         body = MOD.split('void OnAxisChanged(',1)[1].split('void OnSymAxisChanged(',1)[0]
-        self.assertIn('bool linkedXZ = !lockAxes && lockMorphXZ &&', body)
+        self.assertIn('bool linkedXZ = !ProportionsLocked && lockMorphXZ &&', body)
         self.assertIn('(field.name == "scaleX" || field.name == "scaleZ")', body)
         self.assertLess(body.index('if (lockAxes)'), body.index('else if (linkedXZ)'))
         self.assertIn('field.name == "scaleX" ? 0 : 2, uiValue', body)

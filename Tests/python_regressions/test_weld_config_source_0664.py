@@ -4,7 +4,7 @@ from pathlib import Path
 SRC = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
 class WeldConfigSource0664(unittest.TestCase):
     def test_choice_and_preview_invalidation(self):
-        for token in ('weldUseOriginalConfig = true;', 'After ModuleManager patches', 'Original config files', 'weldUseOriginalConfig = configSource == 0;', '++weldRevision; confirmWeldWarning = false;', 'name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig)', 'savedBaseline, removeWeldFunctionality, weldUseOriginalConfig)'):
+        for token in ('weldUseOriginalConfig = true;', 'After ModuleManager patches', 'Original config files', 'weldUseOriginalConfig = configSource == 0;', '++weldRevision; confirmWeldWarning = false;', 'name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly)', 'savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly)'):
             self.assertIn(token, SRC)
     def test_selected_source_used(self):
         for token in ('source.Config = useOriginalConfig ? originalPlan.Source : p.partInfo.partConfig;', 'if (useOriginalConfig) throw new InvalidOperationException', 'RetainedWeldModules(p, removeFunctionality, source.Config, omitted)', 'source.Config.values', 'candidate.Config.GetValues(key)', 'ConfigNode original = source.Config;', 'WeldConfigModules(original)', 'ConfigNode first = sources[0].Config;'):

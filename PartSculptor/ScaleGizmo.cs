@@ -552,7 +552,7 @@ namespace PartSculptor
                     "  Ctrl = lock X/Z (Y independent)\n" +
                     "  Shift+Ctrl = X/Z + snap\n" +
                     "  Esc / right-click = cancel\n" +
-                    "  Lock proportions = " + (module.lockAxes ? "On" : "Off") + " (part PAW)\n" +
+                    "  Lock proportions = " + (module.WheelProportionsRequired ? "Required (wheel)" : module.ProportionsLocked ? "On" : "Off") + " (part PAW)\n" +
                     "  Lock X/Z = " + (module.lockMorphXZ ? "On" : "Off") + " (part PAW)");
             }
             else

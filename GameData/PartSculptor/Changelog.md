@@ -1,5 +1,23 @@
 Changelog
 
+0.0.6.113
+	Block functional welds containing stock/RealChute parachutes until deployment animation and canopy export is supported. Validate final config and preview edits; retain explicit static snapshots and normal parachutes. Log actual ModuleParachute.OnStart IL, model bindings and null fields on existing welds without suppressing exceptions.
+
+0.0.6.112
+	Initialize temporary welded subassemblies through stock craft loading rather than serializing an inactive prefab clone. Preserve default resources, restore ship globals, clean up temporary objects, and report the failed subassembly phase. Protect both force_activate overloads for welded engines and stock/RealChute parachutes, including early config-based detection.
+
+0.0.6.111
+	Index live-loaded welded parts in Janitor's Closet using its existing scanner and current config references; preserve user filters and refresh on editor return. Add an experimental subassembly destination: export a hidden registered PART, insert it, save a one-part stock subassembly in the current save, and refresh the subassembly list.
+
+0.0.6.110
+	Extend the staging-only force_activate guard to welded stock parachutes and RealChute modules. Recheck the Welder category registration and refresh the catalog after editor startup settles; restore missing live weld search tags and log actual visible icons and rejecting filters to diagnose runtime insertion after revert.
+
+0.0.6.109
+	Keep experimentally inserted welded part and icon prefabs alive across scene changes, retain successful registrations in memory, restore missing registrations and refresh the catalog when returning to the editor. Log part availability and R&D status without unlocking research.
+
+0.0.6.108
+	Require proportional scaling for stock ModuleWheel and KSPWheel modules/components, including KSPWheelCollider. Lock PAW and controls, override Ctrl, reject nonproportional presets and child scaling, and preserve ratios at safety limits.
+
 0.0.6.107
 	After successful experimental insertion, tell the user to select the part from the Welder category or search for "weld".
 

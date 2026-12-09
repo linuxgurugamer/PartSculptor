@@ -10,7 +10,7 @@ class StageOnlyGuard(unittest.TestCase):
         for token in ('InstallForceActivateGuard(harmony, methodType, patch)', 'typeof(Part).GetMethod("force_activate"', 'new[] { typeof(bool) }', 'nameof(BeforeForceActivate)', 'patch.Invoke(harmony, new object[] { target, prefix, null, null, null })'):
             self.assertIn(token,H)
     def test_guard_scoped_to_flight_weld_engine_regardless_of_started(self):
-        for token in ('!HighLogic.LoadedSceneIsFlight', '__instance == null', '!IsWelded(__instance)', '__instance.Modules == null', 'FindModuleImplementing<ModuleEngines>() == null'):
+        for token in ('!HighLogic.LoadedSceneIsFlight', '__instance == null', '!IsWelded(__instance)', '__instance.Modules != null', 'FindModuleImplementing<ModuleEngines>() != null', 'FindModuleImplementing<ModuleParachute>() != null', 'if (!hasEngine && !hasParachute) return true;'):
             self.assertIn(token,G)
         self.assertNotIn('|| __instance.started',G)
         self.assertNotIn('NE_Science',G)

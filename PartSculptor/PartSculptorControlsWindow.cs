@@ -124,7 +124,7 @@ namespace PartSculptor
             if (controlsWindowOwner != this) return;
             float[] axes = { scaleX, scaleY, scaleZ };
             for (int i = 0; i < 3; ++i)
-                if (force || (!controlsScaleDirty[i] && !(lockAxes && controlsScaleDriver >= 0 && controlsScaleDirty[controlsScaleDriver])))
+                if (force || (!controlsScaleDirty[i] && !(ProportionsLocked && controlsScaleDriver >= 0 && controlsScaleDirty[controlsScaleDriver])))
                     controlsScaleText[i] = axes[i].ToString("0.###", CultureInfo.InvariantCulture);
             if (force)
             {
@@ -209,18 +209,18 @@ namespace PartSculptor
             // Linked edits must agree with the existing proportions. One
             // changed field drives its linked axes; conflicting staged edits
             // are not silently overwritten or applied in arbitrary order.
-            int driver = lockAxes ? first : lockMorphXZ ? xz : -1;
+            int driver = ProportionsLocked ? first : lockMorphXZ ? xz : -1;
             if (driver >= 0)
             {
                 float factor = requested[driver] / before[driver];
                 for (int axis = 0; axis < 3; ++axis)
                 {
-                    if (axis == driver || (!lockAxes && axis == 1) ||
+                    if (axis == driver || (!ProportionsLocked && axis == 1) ||
                         Mathf.Abs(requested[axis] - before[axis]) < 1e-5f) continue;
                     if (Mathf.Abs(requested[axis] - before[axis] * factor) > 0.001f)
                     {
                         controlsStatus = "Scale entries conflict with " +
-                            (lockAxes ? "Lock proportions" : "Lock X/Z") +
+                            (ProportionsLocked ? "Lock proportions" : "Lock X/Z") +
                             ". Change one linked axis or unlock it.";
                         return;
                     }
@@ -228,7 +228,7 @@ namespace PartSculptor
             }
 
             EditorUndoSupport.RecordBeforeChange();
-            if (lockAxes)
+            if (ProportionsLocked)
                 SetGizmoAxis(first, requested[first]);
             else if (lockMorphXZ && xz >= 0)
             {
@@ -261,6 +261,7 @@ namespace PartSculptor
 
         private void SetControlsPerPartLock(bool morph, bool enabled)
         {
+            if (!morph && WheelProportionsRequired) return;
             if (morph ? lockMorphXZ == enabled : lockAxes == enabled) return;
             EditorUndoSupport.RecordBeforeChange();
             if (morph) lockMorphXZ = enabled;
@@ -287,7 +288,7 @@ namespace PartSculptor
                         ? counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
                     if (other == null) continue;
                     if (morph) other.lockMorphXZ = enabled;
-                    else other.lockAxes = enabled;
+                    else other.lockAxes = other.WheelProportionsRequired || enabled;
                     if (counterpart.PartActionWindow != null)
                         counterpart.PartActionWindow.displayDirty = true;
                 }
@@ -345,7 +346,7 @@ namespace PartSculptor
         {
             controlsScaleText[axis] = text;
             controlsScaleDirty[axis] = true;
-            if (!lockAxes) return;
+            if (!ProportionsLocked) return;
             controlsScaleDriver = axis;
             for (int i = 0; i < 3; ++i)
                 if (i != axis) controlsScaleDirty[i] = false;
@@ -371,7 +372,7 @@ namespace PartSculptor
                 if (!TryControlsFloat(controlsScaleText[i], out value) ||
                     value < Settings.MinScale || value > Settings.MaxScale) return false;
                 if (controlsScaleText[i] == before[i].ToString("0.###", CultureInfo.InvariantCulture)) continue;
-                if (lockAxes)
+                if (ProportionsLocked)
                 {
                     ScaleMath.Axes linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                         i, value, true, Settings.MinScale, Settings.MaxScale);
@@ -411,8 +412,12 @@ namespace PartSculptor
             }
             using (new GUILayout.HorizontalScope())
             {
-                bool choice = GUILayout.Toggle(lockAxes, "Lock proportions");
-                if (choice != lockAxes) SetControlsPerPartLock(false, choice);
+                bool lockEnabled = GUI.enabled;
+                GUI.enabled = lockEnabled && !WheelProportionsRequired;
+                bool choice = GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired
+                    ? "Lock proportions (required for wheels)" : "Lock proportions");
+                GUI.enabled = lockEnabled;
+                if (!WheelProportionsRequired && choice != lockAxes) SetControlsPerPartLock(false, choice);
                 GUILayout.FlexibleSpace();
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && HasControlsScaleChange();
@@ -483,6 +488,8 @@ namespace PartSculptor
                     ResetScale();
                     RefreshControlsWindowEdits(true);
                 }
+                bool swapEnabled = GUI.enabled;
+                GUI.enabled = swapEnabled && !WheelProportionsRequired;
                 if (GUILayout.Button("Swap X / Z"))
                 {
                     EditorUndoSupport.RecordBeforeChange();
@@ -490,6 +497,7 @@ namespace PartSculptor
                     SwapXZ();
                     RefreshControlsWindowEdits(true);
                 }
+                GUI.enabled = swapEnabled;
             }
         }
 

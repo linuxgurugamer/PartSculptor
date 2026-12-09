@@ -35,6 +35,8 @@ namespace PartSculptor
     {
         // Only present for titles requiring exact preservation across CFG parsing.
         [KSPField] public string encodedPartTitle = "";
+        // A subassembly still needs a registered PART for craft loading.
+        [KSPField] public bool subassemblyOnly = false;
 
         // Read-only, bounded samples of the first seconds of active flight.
         // Keep these on the marker so existing welded exports also diagnose
@@ -139,6 +141,28 @@ namespace PartSculptor
             try
             {
                 MethodInfo method = typeof(ModuleEngines).GetMethod("Activate", Type.EmptyTypes);
+                LogMethodIL(method, 0xdd - 48, 0xdd + 32, "weld-engine", "ModuleEngines.Activate");
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-engine] IL unavailable: " + ex.Message); }
+        }
+
+        private static bool parachuteILLogged;
+        private static void LogParachuteIL()
+        {
+            if (parachuteILLogged) return;
+            parachuteILLogged = true;
+            try
+            {
+                MethodInfo method = typeof(ModuleParachute).GetMethod("OnStart", new[] { typeof(PartModule.StartState) });
+                LogMethodIL(method, 0x1de - 64, 0x1de + 48, "weld-parachute", "ModuleParachute.OnStart");
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-parachute] IL unavailable: " + ex.Message); }
+        }
+
+        private static void LogMethodIL(MethodInfo method, int startOffset, int endOffset, string category, string label)
+        {
+            try
+            {
                 if (method == null || method.GetMethodBody() == null) return;
                 byte[] il = method.GetMethodBody().GetILAsByteArray();
                 var codes = new Dictionary<ushort, System.Reflection.Emit.OpCode>();
@@ -148,7 +172,7 @@ namespace PartSculptor
                         var op = (System.Reflection.Emit.OpCode)field.GetValue(null);
                         codes[unchecked((ushort)op.Value)] = op;
                     }
-                GeometryLog.Info("[weld-engine] ModuleEngines.Activate IL; MVID=" + method.Module.ModuleVersionId);
+                GeometryLog.Info("[" + category + "] " + label + " IL; MVID=" + method.Module.ModuleVersionId);
                 for (int i = 0; i < il.Length; )
                 {
                     int offset = i;
@@ -175,7 +199,7 @@ namespace PartSculptor
                         default: size = 4; break;
                     }
                     if (i + size > il.Length || size < 0) break;
-                    if (offset >= 0xdd - 48 && offset <= 0xdd + 32)
+                    if (offset >= startOffset && offset <= endOffset)
                     {
                         string operand = size == 0 ? "" : BitConverter.ToString(il, i, size);
                         if (member)
@@ -187,12 +211,74 @@ namespace PartSculptor
                             }
                             catch (Exception) { /* keep the raw token */ }
                         }
-                        GeometryLog.Info("[weld-engine] IL_" + offset.ToString("x4") + " " + op.Name + " " + operand);
+                        GeometryLog.Info("[" + category + "] IL_" + offset.ToString("x4") + " " + op.Name + " " + operand);
                     }
                     i += size;
                 }
             }
-            catch (Exception ex) { GeometryLog.Info("[weld-engine] IL unavailable: " + ex.Message); }
+            catch (Exception ex) { GeometryLog.Info("[" + category + "] IL unavailable: " + ex.Message); }
+        }
+
+        // Read only: inspect the actual loaded model, including inactive transforms.
+        // Never manufacture placeholder clips/canopies or suppress a stock exception.
+        internal static void LogParachuteStartup(ModuleParachute chute, string phase)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || chute == null || chute.part == null) return;
+            try
+            {
+                LogParachuteIL();
+                Part owner = chute.part;
+                string prefix = "[weld-parachute] " + phase + "; part=" + owner.name + "#" + owner.GetInstanceID() +
+                    "; chute=" + chute.GetInstanceID() + "; started=" + owner.started + "; packed=" + owner.packed;
+                GeometryLog.Info(prefix);
+                Transform model = owner.transform.Find("model");
+                Transform[] transforms = model == null ? new Transform[0] : model.GetComponentsInChildren<Transform>(true);
+                Animation[] animations = model == null ? new Animation[0] : model.GetComponentsInChildren<Animation>(true);
+                GeometryLog.Info(prefix + "; model=" + (model == null ? "missing" : "present") + "; animationComponents=" + animations.Length);
+                var flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                foreach (string name in new[] { "capName", "canopyName", "semiDeployedAnimation", "fullyDeployedAnimation" })
+                {
+                    FieldInfo field = typeof(ModuleParachute).GetField(name, flags);
+                    string value = field == null ? null : field.GetValue(chute) as string;
+                    GeometryLog.Info(prefix + "; " + name + "=" + (value ?? "<missing field or null>"));
+                    if (string.IsNullOrEmpty(value)) continue;
+                    int matches = 0;
+                    if (name.EndsWith("Animation", StringComparison.Ordinal))
+                    {
+                        foreach (Animation animation in animations)
+                            if (animation != null && animation.GetClip(value) != null)
+                            {
+                                ++matches;
+                                GeometryLog.Info(prefix + "; clip=" + value + "; path=" + GeometryPath(animation.transform, model));
+                            }
+                    }
+                    else
+                    {
+                        foreach (Transform transform in transforms)
+                            if (transform != null && transform.name == value)
+                            {
+                                ++matches;
+                                GeometryLog.Info(prefix + "; transform=" + GeometryPath(transform, model) + "; active=" + transform.gameObject.activeInHierarchy);
+                            }
+                    }
+                    GeometryLog.Info(prefix + "; binding=" + name + "; matches=" + matches);
+                }
+                foreach (FieldInfo field in typeof(ModuleParachute).GetFields(flags | BindingFlags.DeclaredOnly))
+                {
+                    if (field.FieldType.IsValueType) continue;
+                    object value = field.GetValue(chute);
+                    if (value == null || (value is UnityEngine.Object && (UnityEngine.Object)value == null))
+                        GeometryLog.Info(prefix + "; null field=" + field.Name);
+                }
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-parachute] diagnostic failed: " + ex); }
+        }
+
+        private void LogWeldParachuteStartup(string phase)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.Modules == null) return;
+            foreach (PartModule module in part.Modules)
+                if (module is ModuleParachute chute) LogParachuteStartup(chute, phase);
         }
 
         private void LogWeldEngineStartup(string phase)
@@ -300,6 +386,7 @@ namespace PartSculptor
             base.OnLoad(node);
             LogWeldStartup("marker OnLoad");
             LogWeldEngineStartup("marker OnLoad");
+            LogWeldParachuteStartup("marker OnLoad");
             BindWeldEngineEvents();
         }
 
@@ -308,6 +395,7 @@ namespace PartSculptor
             base.OnStart(state);
             LogWeldStartup("marker OnStart");
             LogWeldEngineStartup("marker OnStart");
+            LogWeldParachuteStartup("marker OnStart");
             if (HighLogic.LoadedSceneIsEditor)
             {
                 LogLoadedWeldGeometry("editor OnStart", true);
@@ -433,6 +521,11 @@ namespace PartSculptor
                         HighLogic.CurrentGame != null &&
                         HighLogic.CurrentGame.Mode == Game.Modes.CAREER;
             }
+            if (WheelProportionsRequired)
+            {
+                Fields["lockAxes"].guiActiveEditor = false;
+                Events["SwapXZ"].guiActiveEditor = false;
+            }
             // Keep the controls-window opener and welding action visible in the editor.
             BaseEvent opener = Events["ToggleControlsWindow"];
             if (opener != null) opener.guiActiveEditor = true;
@@ -489,6 +582,42 @@ namespace PartSculptor
         [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
             affectSymCounterparts = UI_Scene.Editor)]
         public bool lockAxes = false;
+
+        // Mandatory wheel lock is separate from the saved user preference.
+        internal bool WheelProportionsRequired { get; private set; }
+        internal bool ProportionsLocked { get { return WheelProportionsRequired || lockAxes; } }
+
+        internal static bool IsWheelModuleName(string name)
+        {
+            // Includes stock ModuleWheelBase/Motor/Lock and all KSPWheel
+            // modules (Base, SidedModel, Rotation, Brakes, Tracks,
+            // WaterPropulsion, Damage, DustEffects, Collider, etc.).
+            return !string.IsNullOrEmpty(name) &&
+                (name.StartsWith("ModuleWheel", StringComparison.OrdinalIgnoreCase) ||
+                 name.StartsWith("KSPWheel", StringComparison.OrdinalIgnoreCase));
+        }
+
+        private void DetectWheelProportions()
+        {
+            if (WheelProportionsRequired || part == null) return;
+            foreach (PartModule module in part.Modules)
+                if (module != null && (IsWheelModuleName(module.moduleName) ||
+                    IsWheelModuleName(module.GetType().Name)))
+                {
+                    WheelProportionsRequired = true;
+                    break;
+                }
+            // KSPWheelCollider can be a component rather than a PartModule.
+            if (!WheelProportionsRequired)
+                foreach (Component component in part.GetComponentsInChildren<Component>(true))
+                    if (component != null && IsWheelModuleName(component.GetType().Name) &&
+                        component.GetComponentInParent<Part>() == part)
+                    {
+                        WheelProportionsRequired = true;
+                        break;
+                    }
+            if (WheelProportionsRequired) lockAxes = true;
+        }
 
         [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Stretch children",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
@@ -1855,6 +1984,7 @@ namespace PartSculptor
             copyAttachedMorphSteps = CopyAttachedMorphStepsGlobal;
             if (!hasSavedLockAxes)
                 lockAxes = Settings.LockProportionsDefault;
+            DetectWheelProportions();
             if (!hasSavedLockMorphXZ)
                 lockMorphXZ = Settings.LockMorphXZDefault;
             // Saved craft are seeded as already joined. OnEditorPartPlaced
@@ -1969,6 +2099,7 @@ namespace PartSculptor
                 Log.Info("PartSculptor [piston-passive] " + part.name + "; stock flight initialization retained");
                 return;
             }
+            DetectWheelProportions();
             lastBase = BaseFactor;
             // Bind AFTER all stock/third-party modules have completed OnStart.
             // The current runtime values provide the native baselines; prefab
@@ -2192,9 +2323,16 @@ namespace PartSculptor
                 "; old=" + ScaleDebug.Format(oldValue) +
                 "; lock proportions=" + lockAxes + "; lock X/Z=" + lockMorphXZ);
             Vector3 before = new Vector3(lastX, lastY, lastZ);
-            bool linkedXZ = !lockAxes && lockMorphXZ &&
+            bool linkedXZ = !ProportionsLocked && lockMorphXZ &&
                 (field.name == "scaleX" || field.name == "scaleZ");
-            if (lockAxes)
+            if (WheelProportionsRequired)
+            {
+                int axis = field.name == "scaleX" ? 0 : field.name == "scaleY" ? 1 : 2;
+                ScaleMath.Axes target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                    axis, uiValue, true, Settings.MinScale, Settings.MaxScale);
+                scaleX = (float)target.X; scaleY = (float)target.Y; scaleZ = (float)target.Z;
+            }
+            else if (lockAxes)
             {
                 float oldV, newV;
                 switch (field.name)
@@ -2348,16 +2486,32 @@ namespace PartSculptor
         {
             Transform t = part.transform;
             Vector3 before = Target;
-            scaleX = Clamp(scaleX * AxisFactor(frame, t.right, ratio));
-            scaleY = Clamp(scaleY * AxisFactor(frame, t.up, ratio));
-            scaleZ = Clamp(scaleZ * AxisFactor(frame, t.forward, ratio));
+            Vector3 factors = new Vector3(AxisFactor(frame, t.right, ratio),
+                AxisFactor(frame, t.up, ratio), AxisFactor(frame, t.forward, ratio));
+            if (WheelProportionsRequired)
+            {
+                // A nonuniform parent edit must not distort a wheel or propagate
+                // through an unscaled wheel to its descendants.
+                if (!ScaleMath.SameScaleFactor(factors.x, factors.y, factors.z)) return false;
+                ScaleMath.Axes uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                    0, before.x * factors.x, true, Settings.MinScale, Settings.MaxScale);
+                scaleX = (float)uniform.X; scaleY = (float)uniform.Y; scaleZ = (float)uniform.Z;
+            }
+            else
+            {
+                scaleX = Clamp(scaleX * AxisFactor(frame, t.right, ratio));
+                scaleY = Clamp(scaleY * AxisFactor(frame, t.up, ratio));
+                scaleZ = Clamp(scaleZ * AxisFactor(frame, t.forward, ratio));
+            }
             Vector3 requested = Target;
             if (!ValidateScaleChange(before, null))
             {
                 RefreshDisplays();
                 return false;
             }
-            bool fullyApplied = (Target - requested).sqrMagnitude < 1e-10f;
+            bool fullyApplied = (Target - requested).sqrMagnitude < 1e-10f &&
+                (!WheelProportionsRequired ||
+                 (Target - Vector3.Scale(before, factors)).sqrMagnitude < 1e-8f);
             lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
             if ((Target - before).sqrMagnitude > 1e-10f)
                 SetPresetDisplay("Custom");
@@ -3547,6 +3701,11 @@ namespace PartSculptor
             if (!CanUseScaleGizmo || axis < 0 || axis > 2) return;
             Vector3 before = Target;
             ScaleMath.Axes target;
+            if (WheelProportionsRequired)
+            {
+                temporaryLockProportions = true;
+                temporaryLockXZ = false;
+            }
             if (temporaryLockProportions)
                 target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     axis, value, true, Settings.MinScale, Settings.MaxScale);
@@ -3701,6 +3860,12 @@ namespace PartSculptor
         public void ResetScale()
         {
             if (IgnoreKerbalOrFlag) return;
+            if (WheelProportionsRequired && !ScaleMath.SameScaleFactor(scaleX, scaleY, scaleZ))
+            {
+                limitWarning = "Wheel parts require proportional scaling; use Revert part to stock to restore original dimensions";
+                UpdateCalculatedValues();
+                return;
+            }
             ScaleDebug.Info(part, "ui", "reset scale requested");
             Vector3 before = Target;
             scaleX = scaleY = scaleZ = 1f;
@@ -3731,6 +3896,7 @@ namespace PartSculptor
         public void SwapXZ()
         {
             if (IgnoreKerbalOrFlag) return;
+            if (WheelProportionsRequired) return;
             ScaleDebug.Info(part, "ui", "swap X/Z requested");
             Vector3 before = Target;
             float t = scaleX; scaleX = scaleZ; scaleZ = t;
@@ -4028,6 +4194,7 @@ namespace PartSculptor
                 (Time.frameCount - geometryInitializedFrame < 150 || nodeHistory.ChangedExternally(part)))
                 RepairStockServoNodes();
             AttachmentLoadFix.Poll();
+            if (WheelProportionsRequired) lockAxes = true;
             if (lockAxes != lastLoggedLockAxes)
             {
                 ScaleDebug.Change(part, "ui", "Lock proportions", lastLoggedLockAxes, lockAxes);
@@ -4189,9 +4356,18 @@ namespace PartSculptor
                 source.orientation.x, source.orientation.y, source.orientation.z,
                 desiredDiameter, currentDiameter);
             Vector3 before = Target;
-            scaleX = Clamp((float)(before.x * multiplier.X));
-            scaleY = Clamp((float)(before.y * multiplier.Y));
-            scaleZ = Clamp((float)(before.z * multiplier.Z));
+            if (WheelProportionsRequired)
+            {
+                ScaleMath.Axes uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                    0, before.x * ratio, true, Settings.MinScale, Settings.MaxScale);
+                scaleX = (float)uniform.X; scaleY = (float)uniform.Y; scaleZ = (float)uniform.Z;
+            }
+            else
+            {
+                scaleX = Clamp((float)(before.x * multiplier.X));
+                scaleY = Clamp((float)(before.y * multiplier.Y));
+                scaleZ = Clamp((float)(before.z * multiplier.Z));
+            }
             if ((Target - before).sqrMagnitude < 1e-10f) return;
             ScaleDebug.Info(part, "node match", "attached to " + part.parent.name +
                 "; target diameter=" + ScaleDebug.Format(desiredDiameter) +
@@ -5396,6 +5572,23 @@ namespace PartSculptor
             }
 
             Vector3 linkedRequested = Target;
+            if (WheelProportionsRequired)
+            {
+                lockAxes = true;
+                if (!ScaleMath.SameScaleFactor(Target.x / (double)before.x,
+                    Target.y / (double)before.y, Target.z / (double)before.z))
+                {
+                    scaleX = before.x; scaleY = before.y; scaleZ = before.z;
+                    lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+                    limitWarning = "Wheel parts require proportional scaling";
+                    WarnOnce(limitWarning);
+                    return false;
+                }
+                linkedXZ = false;
+                scaleX = LimitCareerAxis(before.x, scaleX, Settings.MinScale, Settings.MaxScale);
+                scaleY = LimitCareerAxis(before.y, scaleY, Settings.MinScale, Settings.MaxScale);
+                scaleZ = LimitCareerAxis(before.z, scaleZ, Settings.MinScale, Settings.MaxScale);
+            }
             // TweakScale Science's allowGrow=false is meaningful for the
             // PartSculptor UI too. Do not alter already-saved craft dimensions;
             // simply block further growth past their existing value or 1x.
@@ -5441,7 +5634,25 @@ namespace PartSculptor
             if (oldVolume > allowed) allowed = oldVolume;
             if (!(allowed > 0d) || double.IsNaN(allowed)) allowed = 0d;
             double targetVolume = StretchVolumeFactor;
-            if (linkedXZ)
+            if (WheelProportionsRequired)
+            {
+                // Reconcile independent safety/career clamps into one factor.
+                double originalVolume = oldVolume * FaceMorphMath.VolumeFactor(GetMorphFace(0), GetMorphFace(1)) *
+                    ProceduralMeshBuilder.VolumeFactor(proceduralRings) * proceduralVertexVolumeFactor;
+                double requestedFactor = linkedRequested.x / (double)before.x;
+                double factor = ScaleMath.LimitWheelFactor(requestedFactor,
+                    scaleX / (double)before.x, scaleY / (double)before.y, scaleZ / (double)before.z,
+                    originalVolume, Math.Max(allowed, originalVolume));
+                scaleX = (float)(before.x * factor);
+                scaleY = (float)(before.y * factor);
+                scaleZ = (float)(before.z * factor);
+                if (Math.Abs(factor - requestedFactor) > 1e-7d && string.IsNullOrEmpty(limitWarning))
+                {
+                    limitWarning = "Limited by proportional wheel scaling safety limits";
+                    WarnOnce(limitWarning);
+                }
+            }
+            else if (linkedXZ)
             {
                 // Independent career/behavior clamps must not break the linked
                 // aspect ratio. Limit both axes by the stricter common factor.
@@ -5568,6 +5779,8 @@ namespace PartSculptor
             }
             if (displayScaleSafety == "OK") WarnOnce("");
             else WarnOnce(displayScaleSafety);
+            if (WheelProportionsRequired)
+                displayScaleSafety += "; wheel proportions locked";
         }
 
         static float Div(float a, float b) { return Mathf.Abs(b) < 1e-9f ? 1f : a / b; }

@@ -22,7 +22,7 @@ class ControlsSections0633(unittest.TestCase):
         headings = ['Scaling', 'Attachment options', 'Morphing', 'Presets', 'Actions']
         positions = [scroll.index('DrawControlsSection("'+h+'");') for h in headings]
         self.assertEqual(positions, sorted(positions))
-        self.assertIn('GUILayout.Toggle(lockAxes, "Lock proportions")', ROW)
+        self.assertIn('GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired', ROW)
         self.assertIn('DrawControlsSharedToggles();', scroll[positions[1]:positions[2]])
         self.assertIn('DrawControlsNumericTilt();', scroll[positions[2]:positions[3]])
         self.assertIn('DrawControlsPresets();', scroll[positions[3]:positions[4]])
@@ -37,7 +37,7 @@ class ControlsSections0633(unittest.TestCase):
         axes, apply = ROW.split('new GUILayout.HorizontalScope()', 2)[1:]
         self.assertIn('DrawControlsAxis(2,', axes)
         self.assertNotIn('GUILayout.Button', axes)
-        self.assertLess(apply.index('GUILayout.Toggle(lockAxes, "Lock proportions")'), apply.index('GUILayout.FlexibleSpace();'))
+        self.assertLess(apply.index('GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired'), apply.index('GUILayout.FlexibleSpace();'))
         self.assertLess(apply.index('GUILayout.FlexibleSpace();'), apply.index('GUILayout.Button("Apply"'))
         self.assertIn('GUI.enabled = enabled && HasControlsScaleChange();', apply)
         self.assertIn('ApplyControlsScale();', ROW)
@@ -54,7 +54,7 @@ class ControlsSections0633(unittest.TestCase):
         self.assertEqual(SCALE.count('EditorUndoSupport.RecordBeforeChange();'), 1)
 
     def test_existing_linked_and_unlinked_paths(self):
-        self.assertIn('if (lockAxes)\n                SetGizmoAxis(first, requested[first]);', SCALE)
+        self.assertIn('if (ProportionsLocked)\n                SetGizmoAxis(first, requested[first]);', SCALE)
         self.assertIn('else if (lockMorphXZ && xz >= 0)', SCALE)
         self.assertIn('SetGizmoAxis(xz, requested[xz]);', SCALE)
         self.assertIn('if (heightFirst) SetGizmoAxis(1, requested.y);', SCALE)

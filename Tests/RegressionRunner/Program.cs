@@ -420,6 +420,12 @@ internal static class Program
         Equal(ScaleMath.LimitLinkedXZFactor(2, 1, 2, 4, 100), 1, "PAW XZ no growth");
         Equal(ScaleMath.LimitLinkedXZFactor(2, 2, 2, 4, 4), 1, "PAW XZ grandfathered volume");
         Equal(ScaleMath.LimitLinkedXZFactor(0.75, 0.75, 0.75, 4, 4), 0.75, "PAW XZ shrink");
+        Equal(ScaleMath.SameScaleFactor(2, 2, 2) ? 1 : 0, 1, "wheel uniform");
+        Equal(ScaleMath.SameScaleFactor(2, 1, 2) ? 1 : 0, 0, "wheel nonuniform");
+        Equal(ScaleMath.LimitWheelFactor(2, 2, 2, 2, 1, 3.375), 1.5, "wheel volume cap");
+        Equal(ScaleMath.LimitWheelFactor(2, 2, 1.25, 1.5, 1, 100), 1.25, "wheel career cap");
+        Equal(ScaleMath.LimitWheelFactor(0.25, 0.5, 0.6, 0.4, 1, 100), 0.6, "wheel lower cap");
+        Equal(ScaleMath.LimitWheelFactor(2, 1, 2, 2, 1, 100), 1, "wheel no growth");
     }
 
     private static void Presets()
