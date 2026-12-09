@@ -3625,6 +3625,7 @@ namespace PartSculptor
             ScaleGizmo.HideFor(this);
             FaceMorphGizmo.HideFor(this);
             // A scene change may disable the part before OnDestroy is called.
+            MorphedPartExportWindow.CloseWeldIntroFor(this);
             scaledValuesWindow.Close();
             CloseControlsWindowFor(this);
             ScalePresetsWindow.CloseFor(this);

@@ -1,5 +1,20 @@
 Changelog
 
+0.0.6.102
+	Require scrolling to the bottom of the experimental-welding notice before enabling acknowledgment when text overflows; fitting text can be acknowledged immediately.
+
+0.0.6.101
+	Reduce the experimental-welding notice body font to twice the base label size (minimum 32).
+
+0.0.6.100
+	Increase the experimental-welding notice body font fourfold; give its acknowledgment a full-width clickable row above the centered OK button.
+
+0.0.6.99
+	Show a centered modal experimental-welding notice on the first Weld parts attempt. Require acknowledgment before continuing; keep it in memory only until KSP exits, and localize the notice and controls.
+
+0.0.6.98
+	Omit all ModulePartInfo definitions from welded parts, including conditional modules and edited previews; exclude them from weld warnings and module-index planning. Ordinary exports are unchanged.
+
 0.0.6.97
 	Restrict Part.force_activate(bool) on welded engine parts throughout flight to calls within StageManager.ActivateStage. Track staging scope with Harmony prefix/finalizer and exact stack fallback; log and discard all other activation requests.
 

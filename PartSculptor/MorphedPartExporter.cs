@@ -96,6 +96,143 @@ namespace PartSculptor
     {
         const int WindowId = 0x514347;
         static ModulePartSculptor owner;
+        const int WeldIntroWindowId = 0x51434B;
+        const string WeldIntroLockId = "PartSculptor_WeldIntroModal";
+        // Session-only; never read or write an acknowledgment file.
+        static bool weldIntroAcknowledged, weldIntroOpen;
+        static bool weldIntroChecked, weldIntroContinue, weldIntroLocked;
+        static bool weldIntroReachedBottom;
+        static Part weldIntroAnchor;
+        static Rect weldIntroWindow;
+        static Vector2 weldIntroScroll;
+        static string weldIntroText;
+
+        static bool HasWeldIntroAcknowledgment()
+        {
+            return weldIntroAcknowledged;
+        }
+        static void AcknowledgeWeldIntro()
+        {
+            weldIntroAcknowledged = true;
+        }
+        static string LocalizedWeldIntro(string tag)
+        {
+            // A literal // in a CFG value can start a comment. Decode the tokens
+            // only after KSP has loaded/localized the text. Support either form of newline.
+            return KSP.Localization.Localizer.Format(tag)
+                .Replace("[[slash]]", "/").Replace("[[backslash]]", "\\")
+                .Replace("\\n", "\n").Replace("<bold>", "<b>").Replace("</bold>", "</b>");
+        }
+        static void OpenWeldIntro(ModulePartSculptor module, Part anchor)
+        {
+            owner = module;
+            ClearPreview();
+            ClearWeldCache();
+            weldIntroAnchor = anchor;
+            weldIntroChecked = weldIntroContinue = false;
+            weldIntroReachedBottom = false;
+            weldIntroScroll = Vector2.zero;
+            weldIntroText = LocalizedWeldIntro("#PartSculptor_WeldIntro_Body");
+            weldIntroOpen = true;
+            // The modal blocks other IMGUI windows; this lock also blocks stock
+            // editor picking, camera, shortcuts and other game controls.
+            InputLockManager.SetControlLock(WeldIntroLockId);
+            weldIntroLocked = true;
+        }
+        static void CloseWeldIntro()
+        {
+            weldIntroOpen = weldIntroChecked = weldIntroContinue = false;
+            weldIntroReachedBottom = false;
+            weldIntroAnchor = null;
+            weldIntroText = null;
+            if (weldIntroLocked)
+            {
+                InputLockManager.RemoveControlLock(WeldIntroLockId);
+                weldIntroLocked = false;
+            }
+        }
+        internal static void CloseWeldIntroFor(ModulePartSculptor module)
+        {
+            if (weldIntroOpen && owner == module) CloseFor(module);
+        }
+        static void DrawWeldIntro()
+        {
+            float w = Mathf.Min(Screen.width, Mathf.Max(760f, Screen.width * .65f));
+            float h = Mathf.Min(Screen.height, Mathf.Max(480f, Screen.height * .65f));
+            weldIntroWindow = new Rect((Screen.width - w) * .5f, (Screen.height - h) * .5f, w, h);
+            GUISkin old = GUI.skin;
+            int oldDepth = GUI.depth;
+            try
+            {
+                GUI.skin = ScaleUserSettings.WindowSkin(old);
+                GUI.depth = -1000;
+                GUI.ModalWindow(WeldIntroWindowId, weldIntroWindow, DrawWeldIntroContent,
+                    LocalizedWeldIntro("#PartSculptor_WeldIntro_Title"));
+            }
+            finally { GUI.depth = oldDepth; GUI.skin = old; }
+        }
+        static void DrawWeldIntroContent(int id)
+        {
+            float width = Mathf.Max(1f, weldIntroWindow.width - 2f * Padding);
+            // Twice the base body font size, without skin-imposed dimensions.
+            GUIStyle text = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true,
+                fontSize = 2 * Mathf.Max(16, GUI.skin.label.fontSize),
+                fixedWidth = 0f, fixedHeight = 0f, alignment = TextAnchor.UpperLeft };
+            // A skin may give its toggle a fixed width intended for just the check mark.
+            // Draw the check mark and its clickable label separately across a full footer row.
+            GUIStyle toggle = new GUIStyle(GUI.skin.toggle) { wordWrap = false,
+                fixedWidth = 0f, fixedHeight = 0f };
+            GUIStyle toggleLabel = new GUIStyle(GUI.skin.label) { wordWrap = true,
+                fontSize = Mathf.Max(20, GUI.skin.label.fontSize), fixedWidth = 0f,
+                fixedHeight = 0f, alignment = TextAnchor.MiddleLeft,
+                padding = new RectOffset(0, 0, 0, 0) };
+            string acknowledgment = LocalizedWeldIntro("#PartSculptor_WeldIntro_Acknowledge");
+            const float checkSize = 24f, checkGap = 8f;
+            float labelWidth = Mathf.Max(1f, width - checkSize - checkGap);
+            float toggleHeight = Mathf.Max(28f, toggleLabel.CalcHeight(new GUIContent(acknowledgment), labelWidth) + 4f);
+            float okY = weldIntroWindow.height - Padding - 32f;
+            float toggleY = okY - toggleHeight - 8f;
+            Rect viewport = new Rect(Padding, TitleHeight, width, Mathf.Max(1f, toggleY - TitleHeight - 12f));
+            // Measure the actual wrapped content, reserving room for the skin's
+            // vertical scrollbar so a horizontal scrollbar cannot hide the last line.
+            GUIStyle scrollbar = GUI.skin.verticalScrollbar;
+            float scrollReserve = Mathf.Max(24f, scrollbar.fixedWidth + scrollbar.margin.left + 1f);
+            float textWidth = Mathf.Max(1f, width - scrollReserve);
+            float textHeight = Mathf.Max(viewport.height, text.CalcHeight(new GUIContent(weldIntroText), textWidth) + 8f);
+            float maxScrollY = Mathf.Max(0f, textHeight - viewport.height);
+            bool needsScroll = maxScrollY > 0f;
+            weldIntroScroll = GUI.BeginScrollView(viewport, weldIntroScroll,
+                new Rect(0, 0, textWidth, textHeight), false, needsScroll);
+            GUI.Label(new Rect(0, 0, textWidth, textHeight), weldIntroText, text);
+            GUI.EndScrollView();
+            // Allow sub-pixel rounding at the bottom, but do not unlock a scrollable
+            // notice at its initial position. Once reached, keep the footer unlocked.
+            if (needsScroll && weldIntroScroll.y > 0f && weldIntroScroll.y >= maxScrollY - .5f)
+                weldIntroReachedBottom = true;
+            bool canAcknowledge = !needsScroll || weldIntroReachedBottom;
+            // A resize before reaching the bottom may make previously fitting text scrollable.
+            if (!canAcknowledge) weldIntroChecked = false;
+            bool enabled = GUI.enabled;
+            try
+            {
+                GUI.enabled = enabled && canAcknowledge && !weldIntroContinue;
+                weldIntroChecked = GUI.Toggle(new Rect(Padding, toggleY + (toggleHeight - checkSize) * .5f,
+                    checkSize, checkSize), weldIntroChecked, GUIContent.none, toggle);
+                if (GUI.Button(new Rect(Padding + checkSize + checkGap, toggleY, labelWidth, toggleHeight),
+                    acknowledgment, toggleLabel))
+                    weldIntroChecked = !weldIntroChecked;
+                GUI.enabled = enabled && canAcknowledge && weldIntroChecked && !weldIntroContinue;
+                const float okWidth = 120f;
+                if (GUI.Button(new Rect((weldIntroWindow.width - okWidth) * .5f, okY, okWidth, 32f),
+                    LocalizedWeldIntro("#PartSculptor_WeldIntro_OK")))
+                {
+                    AcknowledgeWeldIntro();
+                    // Switch to the weld selector on the next Layout pass.
+                    weldIntroContinue = true;
+                }
+            }
+            finally { GUI.enabled = enabled; }
+        }
         const float PreferredWidth = 600f, PreferredHeight = 480f;
         const float ScreenMargin = 8f, Padding = 12f, TitleHeight = 28f, FooterHeight = 44f;
         static Rect window = new Rect(180, 160, PreferredWidth, PreferredHeight);
@@ -158,6 +295,12 @@ namespace PartSculptor
         }
         internal static void OpenWeld(ModulePartSculptor module, Part anchor)
         {
+            if (weldIntroOpen) return;
+            if (!HasWeldIntroAcknowledgment())
+            {
+                OpenWeldIntro(module, anchor);
+                return;
+            }
             owner = module;
             ClearPreview();
             welding = true;
@@ -541,6 +684,7 @@ namespace PartSculptor
 
         internal static void Open(ModulePartSculptor module)
         {
+            if (weldIntroOpen) return;
             owner = module;
             ClearPreview();
             welding = false;
@@ -574,6 +718,7 @@ namespace PartSculptor
         }
         internal static void CloseFor(ModulePartSculptor module)
         {
+            if (owner == module && weldIntroOpen) CloseWeldIntro();
             if (owner == module) { owner = null; ClearPreview(); ClearWeldCache(); }
         }
         static void ClearPreview()
@@ -593,6 +738,18 @@ namespace PartSculptor
         internal static void DrawFor(ModulePartSculptor module)
         {
             if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor) return;
+            if (weldIntroOpen)
+            {
+                if (!weldIntroContinue || Event.current.type != EventType.Layout)
+                {
+                    DrawWeldIntro();
+                    return;
+                }
+                Part anchor = weldIntroAnchor;
+                CloseWeldIntro();
+                if (anchor == null) { CloseFor(module); return; }
+                OpenWeld(module, anchor);
+            }
             FitWindowToScreen();
             GUISkin old = GUI.skin;
             try
@@ -668,6 +825,8 @@ namespace PartSculptor
         }
         static void ValidateWeldWarning()
         {
+            if (!HasWeldIntroAcknowledgment())
+                throw new InvalidOperationException("Acknowledge the experimental welding notice before continuing.");
             // UI caches are never trusted for action-time validation. PrepareWeld
             // independently checks live eligibility and connectivity as well.
             var liveFeatures = MorphedPartExporter.GetWeldFeatures(weldSelection);
@@ -737,6 +896,7 @@ namespace PartSculptor
                         throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
                     MorphedPartExporter.ValidateEditedConfig(previewText, name);
                     if (welding) MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
+                    if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
                     previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
                     savedConfig = previewText;
                     savedBaseline = previewBaseline;
@@ -1762,7 +1922,7 @@ namespace PartSculptor
                     if (!IsBakedWeldModule(p, m)) result |= WeldFeatures.ConfigModules;
                 var retained = RetainedWeldModules(p, false);
                 foreach (PartModule m in p.Modules)
-                    if (m != null && !Baked.Contains(m.moduleName) && !retained.Contains(m))
+                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m))
                         result |= WeldFeatures.RuntimeModules;
             }
             return result;
@@ -2060,6 +2220,7 @@ namespace PartSculptor
         {
             string type = module.GetValue("name") ?? "";
             if (Baked.Contains(type) || IsWeldVisualSwitcher(module)) return true;
+            if (IsWeldPartInfo(type)) return true;
             if (type != "ModuleB9PartSwitch" || part == null || part.partInfo == null || part.partInfo.partConfig == null) return false;
             // A patch can turn an original fuel-only switch into a visual switch.
             string id = module.GetValue("moduleID");
@@ -2071,6 +2232,26 @@ namespace PartSculptor
         static IEnumerable<ConfigNode> WeldConfigModules(ConfigNode config)
         {
             return config.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal));
+        }
+        // PartInfo metadata describes each original part, not the resulting weld.
+        // Match the exact module name; leave ModulePartInfoInPAW and single-part exports alone.
+        static bool IsWeldPartInfo(string type)
+        { return type == "ModulePartInfo"; }
+        static bool RemoveWeldPartInfoModules(ConfigNode cfg)
+        {
+            ConfigNode[] omitted = WeldConfigModules(cfg)
+                .Where(m => m.GetValues("name").Any(IsWeldPartInfo)).ToArray();
+            foreach (ConfigNode module in omitted) cfg.RemoveNode(module);
+            return omitted.Length != 0;
+        }
+        internal static string StripWeldPartInfoModules(string text)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            if (!RemoveWeldPartInfoModules(cfg)) return text;
+            var result = new StringBuilder();
+            WriteConfigNode(result, cfg, 0);
+            return result.ToString();
         }
         static bool IsWeldEngine(ConfigNode module)
         {
@@ -3212,6 +3393,7 @@ namespace PartSculptor
             weldedMarker.AddValue("name", "Welded");
             if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
             RemoveExcludedExportModules(cfg);
+            RemoveWeldPartInfoModules(cfg);
             EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
             return cfg;
@@ -3225,7 +3407,7 @@ namespace PartSculptor
         }
         static bool IsWeldRisk(string type)
         {
-            return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type);
+            return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type) && !IsWeldPartInfo(type);
         }
         static bool IsWeldJettison(ConfigNode module)
         {
@@ -3464,6 +3646,11 @@ namespace PartSculptor
             if (NormalizeWeldLiftingSurfaceNodes(cfg))
             {
                 var normalizedLift = new StringBuilder(); WriteConfigNode(normalizedLift, cfg, 0); text = normalizedLift.ToString();
+            }
+            // Enforce the weld-only exclusion even for manually edited configs.
+            if (RemoveWeldPartInfoModules(cfg))
+            {
+                var cleanedPartInfo = new StringBuilder(); WriteConfigNode(cleanedPartInfo, cfg, 0); text = cleanedPartInfo.ToString();
             }
             // A manual preview edit can re-enable or add Jettison modules. Disable them too.
             ConfigNode[] activeJettison = WeldConfigModules(cfg).Where(IsWeldJettison).ToArray();
