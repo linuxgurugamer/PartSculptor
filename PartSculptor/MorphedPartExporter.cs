@@ -253,7 +253,10 @@ namespace PartSculptor
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
         static bool weldCompleted, weldCompletionPending, confirmRestart;
-        static string restartError;
+        static string restartError, weldLiveStartError;
+        static Vector2 weldLiveErrorScroll;
+        static string completedWeldDestination;
+        static WeldedRuntimeLoader.Operation weldLiveLoad;
         static string checkedWeldName, checkedWeldNameError;
         static float nextWeldNameCheck;
         static int weldRevision, previewWeldRevision, savedWeldRevision;
@@ -296,6 +299,7 @@ namespace PartSculptor
         internal static void OpenWeld(ModulePartSculptor module, Part anchor)
         {
             if (weldIntroOpen) return;
+            if (WeldedRuntimeLoader.Busy) return;
             if (!HasWeldIntroAcknowledgment())
             {
                 OpenWeldIntro(module, anchor);
@@ -305,6 +309,8 @@ namespace PartSculptor
             ClearPreview();
             welding = true;
             weldCompleted = weldCompletionPending = false;
+            completedWeldDestination = null; weldLiveLoad = null;
+            weldLiveStartError = null; weldLiveErrorScroll = Vector2.zero;
             confirmRestart = false; restartError = null;
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
@@ -499,13 +505,63 @@ namespace PartSculptor
             restart.normal.textColor = new Color(1f, 0.75f, 0.05f, 1f);
             float bodyWidth = window.width - 2f * Padding;
             GUI.Label(new Rect(Padding, TitleHeight, bodyWidth, 65f), status, wrap);
-            GUI.Label(new Rect(Padding, window.height / 2f - 38f, bodyWidth, 76f),
-                "Restart KSP to load the new part.", restart);
+            bool loading = weldLiveLoad != null && weldLiveLoad.Busy;
+            bool inserted = weldLiveLoad != null && weldLiveLoad.Success;
+            string liveMessage = weldLiveLoad == null
+                ? (weldLiveStartError ?? "Experimental: load this export now, without applying a new ModuleManager patch pass. Save your craft first.")
+                : weldLiveLoad.Message;
+            bool reportInsertionError = !string.IsNullOrEmpty(weldLiveStartError) ||
+                (weldLiveLoad != null && !loading && (!inserted || weldLiveLoad.ReportBug));
+            if (reportInsertionError)
+            {
+                // Keep the report request ahead of potentially long exception text.
+                // Scroll within this area so the existing action buttons remain visible.
+                GUIStyle errorStyle = InvalidNameStyle(wrap);
+                errorStyle.alignment = TextAnchor.UpperLeft;
+                errorStyle.richText = false;
+                GUIStyle detailStyle = new GUIStyle(wrap) { alignment = TextAnchor.UpperLeft, richText = false };
+                string instructions = LocalizedWeldIntro("#PartSculptor_WeldInsert_BugReport") +
+                    "\n" + MorphedPartExporter.WeldIssueUrl;
+                float top = TitleHeight + 65f;
+                Rect errorRect = new Rect(Padding, top, bodyWidth, Mathf.Max(1f, window.height / 2f + 60f - top));
+                float textWidth = Mathf.Max(1f, bodyWidth - 24f);
+                float reportHeight = errorStyle.CalcHeight(new GUIContent(instructions), textWidth);
+                float detailHeight = detailStyle.CalcHeight(new GUIContent(liveMessage), textWidth);
+                weldLiveErrorScroll = GUI.BeginScrollView(errorRect, weldLiveErrorScroll,
+                    new Rect(0f, 0f, textWidth, reportHeight + 8f + detailHeight));
+                GUI.Label(new Rect(0f, 0f, textWidth, reportHeight), instructions, errorStyle);
+                GUI.Label(new Rect(0f, reportHeight + 8f, textWidth, detailHeight), liveMessage, detailStyle);
+                GUI.EndScrollView();
+            }
+            else
+            {
+                GUI.Label(new Rect(Padding, window.height / 2f - 90f, bodyWidth, 66f),
+                    inserted ? "Welded part loaded into the editor catalog." : "Restart KSP to load the new part.", restart);
+                GUI.Label(new Rect(Padding, window.height / 2f - 24f, bodyWidth, 86f), liveMessage, wrap);
+            }
+            bool enabled = GUI.enabled;
+            GUI.enabled = enabled && !loading && weldLiveLoad == null && !confirmRestart &&
+                !WeldedRuntimeLoader.Busy && !string.IsNullOrEmpty(completedWeldDestination);
+            float insertWidth = Mathf.Min(300f, bodyWidth);
+            if (GUI.Button(new Rect((window.width - insertWidth) * .5f, window.height / 2f + 66f, insertWidth, 32f),
+                "Insert part (experimental)"))
+            {
+                weldLiveStartError = null;
+                weldLiveErrorScroll = Vector2.zero;
+                try { weldLiveLoad = WeldedRuntimeLoader.InsertWeldedPart(name, completedWeldDestination); }
+                catch (Exception ex)
+                {
+                    weldLiveStartError = "Live loading failed: " + ex.GetBaseException().Message +
+                        "\nThe export is saved. Restart KSP to load it.";
+                    ScaleDebug.RestoreWarning("[weld-live] insertion start failed: " + ex);
+                }
+            }
+            GUI.enabled = enabled && !loading;
             if (confirmRestart)
-                GUI.Label(new Rect(Padding, window.height - FooterHeight - 90f, bodyWidth, 80f),
+                GUI.Label(new Rect(Padding, window.height - FooterHeight - 88f, bodyWidth, 80f),
                     "Restart KSP now? Save your craft first. Unsaved editor changes may be lost.", wrap);
             else if (!string.IsNullOrEmpty(restartError))
-                GUI.Label(new Rect(Padding, window.height - FooterHeight - 90f, bodyWidth, 80f), restartError, InvalidNameStyle(wrap));
+                GUI.Label(new Rect(Padding, window.height - FooterHeight - 88f, bodyWidth, 80f), restartError, InvalidNameStyle(wrap));
             float y = window.height - FooterHeight + 5f, h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (window.width - 3f * Padding) / 2f);
             if (GUI.Button(new Rect(Padding, y, w, h), confirmRestart ? "Confirm restart" : "Restart game..."))
@@ -523,6 +579,7 @@ namespace PartSculptor
                 if (confirmRestart) confirmRestart = false;
                 else { owner = null; ClearPreview(); ClearWeldCache(); }
             }
+            GUI.enabled = enabled;
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
         static GUIStyle InvalidNameStyle(GUIStyle basis)
@@ -668,7 +725,8 @@ namespace PartSculptor
                         ValidateWeldWarning();
                         if (savedConfig != null && savedWeldRevision != weldRevision)
                             throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
-                        status = "Exported to " + MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig);
+                        completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig);
+                        status = "Exported to " + completedWeldDestination;
                         failed = false;
                         weldCompletionPending = true;
                     }
@@ -685,10 +743,13 @@ namespace PartSculptor
         internal static void Open(ModulePartSculptor module)
         {
             if (weldIntroOpen) return;
+            if (WeldedRuntimeLoader.Busy) return;
             owner = module;
             ClearPreview();
             welding = false;
             weldCompleted = weldCompletionPending = false;
+            completedWeldDestination = null; weldLiveLoad = null;
+            weldLiveStartError = null; weldLiveErrorScroll = Vector2.zero;
             confirmRestart = false; restartError = null;
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             ClearWeldCache();
@@ -3174,7 +3235,7 @@ namespace PartSculptor
             return SkipValue(key) || key.StartsWith("node_", StringComparison.Ordinal) ||
                 key == "attachRules" || key == "description" || key == "module" || key == "author" ||
                 key == "crashTolerance" || key == "maxTemp" || key == "breakingForce" ||
-                key == "breakingTorque" || key == "entryCost" || key == "MODEL";
+                key == "breakingTorque" || key == "entryCost" || key == "MODEL" || key == "modVersion";
         }
         static string[] WeldUnconvertedValues(WeldSource source, string key)
         {
@@ -3288,11 +3349,17 @@ namespace PartSculptor
                 (encoded == null && markers.Any(m => m.GetValues(WeldTitleEncodedKey).Length != 0)))
                 throw new InvalidOperationException("Keep the generated Welded title metadata. Change the title in the welding window instead.");
         }
+        // Record the exporter assembly version, not the source part's metadata.
+        static string CurrentWeldModVersion()
+        {
+            return typeof(MorphedPartExporter).Assembly.GetName().Version.ToString(4);
+        }
         static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality)
         {
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
             CopyWeldValues(cfg, sources);
+            cfg.AddValue("modVersion", CurrentWeldModVersion());
             cfg.AddValue("name", name); cfg.AddValue("module", "Part");
             string encodedTitle;
             cfg.AddValue("title", WeldTitleConfigValue(title, name, out encodedTitle));
@@ -3634,6 +3701,16 @@ namespace PartSculptor
         {
             ConfigNode root = ConfigNode.Parse(text);
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            // A preview edit cannot remove, duplicate or falsify the exporter version.
+            string modVersion = CurrentWeldModVersion();
+            if (cfg.GetValues("modVersion").Length != 1 || cfg.GetValue("modVersion") != modVersion)
+            {
+                text = SetPartDisplayField(text, "modVersion", modVersion);
+                root = ConfigNode.Parse(text);
+                cfg = root.name == "PART" ? root : root.GetNode("PART");
+                if (cfg.GetValues("modVersion").Length != 1 || cfg.GetValue("modVersion") != modVersion)
+                    throw new InvalidOperationException("Cannot stamp the weld version. Use one field per line in the config preview.");
+            }
             string validatedBodyLift = ValidateWeldBodyLiftAttachment(text, cfg);
             if (validatedBodyLift != text)
             {

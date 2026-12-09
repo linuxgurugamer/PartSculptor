@@ -19,7 +19,8 @@ class ExportPrefixWeldComplete(unittest.TestCase):
         self.assertIn('failed = false;\n                        weldCompletionPending = true;', draw)
         self.assertIn('welding && weldCompletionPending && Event.current.type == EventType.Layout', E)
         complete = E.split('static void DrawWeldComplete(int id)',1)[1].split('static GUIStyle InvalidNameStyle(',1)[0]
-        self.assertEqual(complete.count('GUI.Button('),2)
+        self.assertEqual(complete.count('GUI.Button('),3)
+        self.assertIn('Insert part (experimental)',complete)
         self.assertIn('"Close"',complete)
         self.assertIn('status, wrap)',complete)
         self.assertIn('Confirm restart',complete)

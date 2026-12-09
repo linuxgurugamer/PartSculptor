@@ -37,6 +37,8 @@
 3:PartSculptor.version,GameData/PartSculptor
 3:License.md,GameData/PartSculptor
 3:README.md,GameData/PartSculptor
+3:Changelog.md,GameData/PartSculptor
+3:Version.md,GameData/PartSculptor
 
 # 4:SOURCDIR, DESTDIR
 #4:Textures,GameData/ManeuverQueue/Textures

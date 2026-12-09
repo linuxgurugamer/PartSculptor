@@ -41,6 +41,8 @@ if not exist "%1EngineRatioScanner.dll" (
 )
 copy /Y "%1EngineRatioScanner.dll" "%GAMEDATA%\%GAMEDIR%\Plugins"
 copy /Y %VERSIONFILE% %GAMEDATA%\%GAMEDIR%
+copy /Y Changelog.md %GAMEDATA%\%GAMEDIR%
+copy /Y Version.md %GAMEDATA%\%GAMEDIR%
 
 if "%LICENSE%" NEQ "" copy /y  %LICENSE% %GAMEDATA%\%GAMEDIR%
 if "%README%" NEQ "" copy /Y %README% %GAMEDATA%\%GAMEDIR%

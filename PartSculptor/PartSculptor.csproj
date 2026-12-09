@@ -67,6 +67,7 @@
     <Compile Include="MorphedPartExporter.cs" />
     <Compile Include="LegacyEngineFXConverter.cs" />
     <Compile Include="WeldedPartsWindow.cs" />
+    <Compile Include="WeldedRuntimeLoader.cs" />
     <Compile Include="ProceduralPartGenerator.cs" />
     <Compile Include="GeneratedFuelConfig.cs" />
     <Compile Include="PartSculptorControlsWindow.cs" />

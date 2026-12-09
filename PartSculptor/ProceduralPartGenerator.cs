@@ -1066,7 +1066,7 @@ namespace PartSculptor
                 "' parentUrl='"+(directory.parent==null?"<null>":directory.parent.url)+"'";
         }
 
-        static UrlDir ResolveGeneratedDirectory(UrlDir root,string url,string destination)
+        internal static UrlDir ResolveGeneratedDirectory(UrlDir root,string url,string destination)
         {
             string gameData=Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath,"GameData"));
             UrlDir current=null;
@@ -1122,7 +1122,7 @@ namespace PartSculptor
 
         // The physical directory constructor may already have scanned model.mu
         // and part.cfg. Reuse those UrlFiles instead of inserting duplicates.
-        static UrlDir.UrlFile FindOrCreateFile(UrlDir dir,string url,string path)
+        internal static UrlDir.UrlFile FindOrCreateFile(UrlDir dir,string url,string path)
         {
             foreach(UrlDir.UrlFile file in dir.files)
                 if(file!=null&&file.url==url)return file;

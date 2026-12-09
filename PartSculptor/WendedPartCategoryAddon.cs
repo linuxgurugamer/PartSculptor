@@ -110,7 +110,6 @@ namespace PartSculptor
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     public class KBFilter : MonoBehaviour
     {
-        private readonly List<AvailablePart> parts = new List<AvailablePart>();
         internal string category = "Filter by function";
         internal bool filter = true;
 
@@ -127,20 +126,9 @@ namespace PartSculptor
 
         void Awake()
         {
-            parts.Clear();
-            var count = PartLoader.LoadedPartsList.Count;
-            for (int i = 0; i < count; ++i)
-            {
-                //var avPart = PartLoader.LoadedPartsList[i];
-                //if (!avPart.partPrefab) continue;
-                //if (avPart.manufacturer == Manufacturer)
-                if (HasWeldedModule(PartLoader.LoadedPartsList[i]))
-                {
-                    parts.Add(PartLoader.LoadedPartsList[i]);
-                }
-            }
-            if (parts.Count > 0)
-                GameEvents.onGUIEditorToolbarReady.Add(SubCategories);
+            // Subscribe even when there are no welded parts yet. The filter must
+            // also recognize parts compiled later in the editor.
+            GameEvents.onGUIEditorToolbarReady.Add(SubCategories);
             DontDestroyOnLoad(this);
 
         }
@@ -150,25 +138,23 @@ namespace PartSculptor
                 part.partPrefab.Modules != null && part.partPrefab.Modules.Contains("Welded");
         }
 
-#if false
         void OnDestroy()
         {
-            if (parts.Count > 0)
-                GameEvents.onGUIEditorToolbarReady.Remove(SubCategories);
-
+            GameEvents.onGUIEditorToolbarReady.Remove(SubCategories);
         }
-#endif
 
         private bool EditorItemsFilter(AvailablePart avPart)
         {
-            return parts.Contains(avPart);
+            return HasWeldedModule(avPart);
         }
 
         private void SubCategories()
         {
             Log.Info("SubCategories called");
-            var icon = GetIcon(categoryTitle);
+            if (PartCategorizer.Instance == null) return;
             var filter = PartCategorizer.Instance.filters.Find(f => f.button.categorydisplayName == "#autoLOC_453547");
+            if (filter == null) return;
+            var icon = GetIcon(categoryTitle);
             PartCategorizer.AddCustomSubcategoryFilter(filter, categoryTitle, categoryTitle, icon, EditorItemsFilter);
         }
 

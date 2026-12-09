@@ -1,5 +1,21 @@
 Changelog
 
+0.0.6.107
+	After successful experimental insertion, tell the user to select the part from the Welder category or search for "weld".
+
+0.0.6.106
+	Stamp every welded PART config with modVersion from the running PartSculptor assembly; replace stale or manually edited values in previews and exports.
+
+0.0.6.105
+	Show bug-report instructions on experimental welded-part insertion errors (including catalog refresh failures), requesting the zipped export folder and Player.log. Preserve error details and restart fallback.
+	Include Changelog.md and Version.md in the source and installed mod, and copy both during release packaging and deployment.
+
+0.0.6.104
+	Make experimental welded-part insertion a texture-first database operation: register all exported textures under their model-relative URLs, validate texture and normal-map lookups before MU loading, then register the PART config. Keep published assets alive on failure if lookups may have cached them; restart is the fallback.
+
+0.0.6.103
+	Add an experimental Insert part button after welding: register only the new exported textures, MU and PART config, compile it into the live editor catalog, refresh the Welder filter, and retain restart as the fallback. No full ModuleManager pass is performed.
+
 0.0.6.102
 	Require scrolling to the bottom of the experimental-welding notice before enabling acknowledgment when text overflows; fitting text can be acknowledged immediately.
 
