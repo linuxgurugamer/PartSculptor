@@ -8,7 +8,7 @@ C = (R/'PartSculptor/WendedPartCategoryAddon.cs').read_text()
 P = (R/'PartSculptor/PartSculptor.cs').read_text()
 class WeldSubassemblyAndJanitor(unittest.TestCase):
     def test_optional_destination_and_preview(self):
-        for t in ('weldAsSubassembly = false;', 'Save as subassembly instead of a regular catalog part (experimental)', 'weldUseOriginalConfig, weldAsSubassembly)', 'ValidateWeldDestination(previewText, weldAsSubassembly)', 'ValidateWeldDestination(configText, subassemblyOnly)', 'Insert subassembly (experimental)'):
+        for t in ('weldAsSubassembly = false;', 'Save as subassembly instead of a regular catalog part (experimental)', 'weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch)', 'ValidateWeldDestination(previewText, weldAsSubassembly)', 'ValidateWeldDestination(configText, subassemblyOnly)', 'Insert subassembly (experimental)'):
             self.assertIn(t,E)
         self.assertIn('ClearPreview();\n                confirmWeldWarning = false;',E)
     def test_hidden_definition_is_still_registered(self):

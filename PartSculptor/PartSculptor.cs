@@ -101,6 +101,27 @@ namespace PartSculptor
                         "; worldBounds " + GeometryBounds(renderer.bounds));
                 }
                 GeometryLog.Info(prefix + "; totals: active=" + active + "; inactiveOrDisabled=" + inactive);
+                // EVA interaction volumes are often invisible (no Renderer),
+                // so include a separate inventory for the source and loaded MU.
+                int evaCount = 0;
+                foreach (Collider c in root.GetComponentsInChildren<Collider>(true))
+                {
+                    if (c == null) continue;
+                    Part nearest = null;
+                    for (Transform ancestor = c.transform; ancestor != null && nearest == null; ancestor = ancestor.parent)
+                        nearest = ancestor.GetComponent<Part>();
+                    if (nearest != owner) continue;
+                    string tag = c.gameObject.tag;
+                    if (!string.Equals(tag, "Airlock", StringComparison.OrdinalIgnoreCase) &&
+                        !string.Equals(tag, "Ladder", StringComparison.OrdinalIgnoreCase)) continue;
+                    ++evaCount;
+                    GeometryLog.Info("[weld-eva] " + phase + "; part=" + owner.partInfo.name +
+                        "; path=" + GeometryPath(c.transform, root) + "; tag=" + tag +
+                        "; layer=" + c.gameObject.layer + "; trigger=" + c.isTrigger +
+                        "; enabled=" + c.enabled + "; active=" + c.gameObject.activeInHierarchy);
+                }
+                GeometryLog.Info("[weld-eva] " + phase + "; part=" + owner.partInfo.name + "; taggedColliders=" + evaCount);
+
             }
             catch (Exception ex) { GeometryLog.Info("[" + category + "] inventory unavailable: " + ex.Message); }
         }
@@ -406,6 +427,59 @@ namespace PartSculptor
             }
         }
 
+        // Stock Part.Awake finds the primary hatch; dynamic loading and
+        // scene initialization may leave that cached reference empty. Repair
+        // only with a real, owned, enabled, tagged trigger in the loaded MU.
+        // Never fabricate a hatch or disable stock obstruction checks.
+        private bool flightEvaChecked;
+        private static bool IsOwnedHatch(Part owner, Collider c)
+        {
+            if (c == null || !c.enabled || !c.isTrigger || !c.gameObject.activeInHierarchy ||
+                !string.Equals(c.gameObject.tag, "Airlock", StringComparison.Ordinal)) return false;
+            for (Transform t = c.transform; t != null; t = t.parent)
+            {
+                Part nearest = t.GetComponent<Part>();
+                if (nearest != null) return nearest == owner;
+            }
+            return false;
+        }
+
+        private void CheckWeldAirlock(string phase)
+        {
+            if (part == null || part.CrewCapacity <= 0) return;
+            try
+            {
+                Transform prior = part.airlock;
+                Transform candidate = null;
+                bool valid = false;
+                int count = 0;
+                foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+                {
+                    if (!IsOwnedHatch(part, c)) continue;
+                    ++count;
+                    if (candidate == null) candidate = c.transform;
+                    if (c.transform == prior) valid = true;
+                }
+                if (!valid && candidate != null)
+                {
+                    part.airlock = candidate;
+                    GeometryLog.Info("[weld-eva] " + phase + "; rebound Part.airlock=" + GeometryPath(candidate, part.transform));
+                }
+                GeometryLog.Info("[weld-eva] " + phase + "; part=" + part.partInfo.name +
+                    "; crew=" + part.CrewCapacity + "; previousAirlock=" + (prior == null ? "null" : prior.name) +
+                    "; registeredAirlock=" + (part.airlock == null ? "null" : part.airlock.name) +
+                    "; validTriggers=" + count + "; validStockReference=" + (valid || candidate != null));
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-eva] " + phase + "; airlock check failed: " + ex); }
+        }
+
+        public override void OnStartFinished(StartState state)
+        {
+            base.OnStartFinished(state);
+            if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedSceneIsEditor)
+                CheckWeldAirlock("OnStartFinished");
+        }
+
         private void SampleWeldFlight()
         {
             if (!HighLogic.LoadedSceneIsFlight) return;
@@ -459,6 +533,12 @@ namespace PartSculptor
             {
                 editorGeometryPending = false;
                 LogLoadedWeldGeometry("editor settled", false);
+            }
+            if (!flightEvaChecked && HighLogic.LoadedSceneIsFlight && FlightGlobals.ready && part != null && !part.packed)
+            {
+                flightEvaChecked = true;
+                CheckWeldAirlock("flight ready");
+                if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
             }
             SampleWeldFlight();
         }

@@ -14,7 +14,7 @@ class WeldRuntimeInsert(unittest.TestCase):
             self.assertIn(token, draw)
         self.assertLess(E.index('completedWeldDestination = MorphedPartExporter.ExportWelded('), E.index('weldCompletionPending = true;'))
     def test_single_export_and_stock_loaders(self):
-        for token in ('MorphedPartExporter.ExportDirectory + "/" + name', 'DatabaseLoaderModel_MU', 'Directory.GetFiles(destination, "texture_*")', 'LoadAsset(assetLoader, file, path)', 'database.databaseTexture.Add(texture)', 'database.databaseModel.Add(loadedModel)', 'typeof(UrlDir.UrlConfig[])', 'new object[] { new[] { source } }', 'database.GetModelPrefab(url + "/model") != loadedModel'):
+        for token in ('MorphedPartExporter.WeldExportUrl(name, destination)', 'DatabaseLoaderModel_MU', 'Directory.GetFiles(destination, "texture_*")', 'LoadAsset(assetLoader, file, path)', 'database.databaseTexture.Add(texture)', 'database.databaseModel.Add(loadedModel)', 'typeof(UrlDir.UrlConfig[])', 'new object[] { new[] { source } }', 'database.GetModelPrefab(url + "/model") != loadedModel'):
             self.assertIn(token,L)
         self.assertLess(L.index('database.databaseTexture.Add(texture)'),L.index('CreateLoader("DatabaseLoaderModel_MU")'))
         for forbidden in ('StartLoad(', 'Recompile =', 'SpawnPart(', 'OnPodSpawn(', 'AddExperimentalPart('):

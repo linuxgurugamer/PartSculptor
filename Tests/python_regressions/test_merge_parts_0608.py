@@ -37,7 +37,7 @@ class WeldParts0608(unittest.TestCase):
     def test_preview_and_atomic_export(self):
         self.assertIn('welding ? WeldConfigText() : owner.PreviewExportConfig(name, plan)', SRC)
         self.assertIn('NameInUse(name, parent)', EXPORT)
-        self.assertIn('ValidateEditedConfig(editedConfig, name)', EXPORT)
+        self.assertIn('ValidateEditedConfig(editedConfig, name, welded: true)', EXPORT)
         self.assertIn('string.Equals(configText, editBaseline, StringComparison.Ordinal)', EXPORT)
         self.assertLess(EXPORT.index('writer.SaveWelded'), EXPORT.index('WriteLocalizedPartConfig'))
         self.assertLess(EXPORT.index('WriteLocalizedPartConfig'), EXPORT.index('Directory.Move'))

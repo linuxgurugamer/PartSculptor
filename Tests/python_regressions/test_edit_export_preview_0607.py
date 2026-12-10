@@ -33,7 +33,7 @@ class EditExportPreview0607(unittest.TestCase):
 
     def test_save_and_cancel_are_transactional(self):
         save = PREVIEW.split('"Save"))',1)[1].split('"Cancel"))',1)[0]
-        self.assertLess(save.index('ValidateEditedConfig(previewText, name)'), save.index('savedConfig = previewText;'))
+        self.assertLess(save.index('ValidateEditedConfig(previewText, name, welded: welding)'), save.index('savedConfig = previewText;'))
         self.assertIn('savedBaseline = previewBaseline;', save)
         self.assertIn('requestedPreview = false;', save)
         cancel = PREVIEW.split('"Cancel"))',1)[1]

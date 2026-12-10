@@ -41,13 +41,9 @@ namespace PartSculptor
         readonly List<Entry> entries = new List<Entry>();
         sealed class Entry
         {
-            internal string Folder, Name, Title;
+            internal string Folder, Name, Title, Root, Location;
         }
         internal static void Open() { openRequested = true; }
-        static string ExportRoot()
-        {
-            return Path.GetFullPath(Path.Combine(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"), MorphedPartExporter.ExportDirectory));
-        }
         static bool IsLink(string path)
         {
             return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
@@ -87,8 +83,8 @@ namespace PartSculptor
                     encodedTitle = module.GetValue(MorphedPartExporter.WeldTitleEncodedKey);
                 }
             ConfigNode[] models = cfg.GetNodes("MODEL");
-            if (!welded || models.Length != 1 || models[0].GetValue("model") != MorphedPartExporter.ExportDirectory + "/" + name + "/model") return null;
-            return new Entry { Folder = folder, Name = name, Title = MorphedPartExporter.DecodeWeldTitle(MorphedPartExporter.ResolveExportLocalization(folder, cfg.GetValue("title") ?? name), encodedTitle) };
+            if (!welded || models.Length != 1 || models[0].GetValue("model") != MorphedPartExporter.WeldExportUrl(name, folder) + "/model") return null;
+            return new Entry { Folder = folder, Name = name, Root = root, Location = Path.GetFileName(root), Title = MorphedPartExporter.DecodeWeldTitle(MorphedPartExporter.ResolveExportLocalization(folder, cfg.GetValue("title") ?? name), encodedTitle) };
         }
         static void CheckTree(string directory)
         {
@@ -102,13 +98,20 @@ namespace PartSculptor
             entries.Clear();
             try
             {
-                string root = ExportRoot();
-                if (!Directory.Exists(root)) return;
-                CheckRoot(root);
                 int skipped = 0;
-                foreach (string folder in Directory.GetDirectories(root))
+                foreach (string directory in MorphedPartExporter.WeldExportDirectories())
                 {
-                    try { Entry entry = ReadEntry(root, folder); if (entry != null) entries.Add(entry); }
+                    string root = MorphedPartExporter.WeldExportPath(directory);
+                    if (!Directory.Exists(root)) continue;
+                    try
+                    {
+                        CheckRoot(root);
+                        foreach (string folder in Directory.GetDirectories(root))
+                        {
+                            try { Entry entry = ReadEntry(root, folder); if (entry != null) entries.Add(entry); }
+                            catch (Exception) { ++skipped; }
+                        }
+                    }
                     catch (Exception) { ++skipped; }
                 }
                 entries.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
@@ -120,7 +123,10 @@ namespace PartSculptor
         {
             try
             {
-                string root = ExportRoot();
+                string root = entry.Root;
+                // Revalidate against the fixed list of supported roots before deleting.
+                if (!Array.Exists(MorphedPartExporter.WeldExportDirectories(), d => string.Equals(MorphedPartExporter.WeldExportPath(d), root, StringComparison.Ordinal)))
+                    throw new IOException("Unsupported weld directory.");
                 CheckRoot(root);
                 Entry current = ReadEntry(root, entry.Folder);
                 if (current == null || current.Name != entry.Name) throw new IOException("The export is no longer a verified welded part.");
@@ -161,14 +167,14 @@ namespace PartSculptor
             GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
             warning.normal.textColor = new Color(1f, .75f, .05f, 1f);
             float width = window.width - 24f;
-            GUI.Label(new Rect(12, 26, width, 42), "Welded exports in GameData/PartSculptor/Exports (" + entries.Count + ")", wrap);
+            GUI.Label(new Rect(12, 26, width, 42), "Welded exports: VAB, SPH and legacy Exports (" + entries.Count + ")", wrap);
             GUILayout.BeginArea(new Rect(12, 68, width, Mathf.Max(1, window.height - 230)));
             scroll = GUILayout.BeginScrollView(scroll);
             if (entries.Count == 0) GUILayout.Label("No verified welded parts found.", wrap);
             foreach (Entry entry in entries)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(entry.Title + "\n" + entry.Name, wrap, GUILayout.ExpandWidth(true));
+                GUILayout.Label(entry.Title + "\n" + entry.Name + " [" + entry.Location + "]", wrap, GUILayout.ExpandWidth(true));
                 bool previous = GUI.enabled;
                 GUI.enabled = previous && pendingDelete == null;
                 if (GUILayout.Button("Delete...", GUILayout.Width(90f))) pendingDelete = entry;

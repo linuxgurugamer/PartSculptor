@@ -25,7 +25,7 @@ class WeldManagement0669(unittest.TestCase):
         self.assertIn('0x51434A', M)
     def test_only_verified_exports_are_listed(self):
         read = M.split('static Entry ReadEntry(',1)[1].split('static void CheckTree(',1)[0]
-        for token in ('Path.GetDirectoryName(folder), root','IsLink(folder)', '"part.cfg"','"model.mu"','cfg.GetValue("name") != name','module.GetValue("name") == "Welded"','MorphedPartExporter.ExportDirectory + "/" + name + "/model"'):
+        for token in ('Path.GetDirectoryName(folder), root','IsLink(folder)', '"part.cfg"','"model.mu"','cfg.GetValue("name") != name','module.GetValue("name") == "Welded"','MorphedPartExporter.WeldExportUrl(name, folder) + "/model"'):
             self.assertIn(token,read)
     def test_deletion_revalidates_and_requires_confirmation(self):
         delete = M.split('void Delete(Entry entry)',1)[1].split('void OnDestroy()',1)[0]
@@ -41,7 +41,7 @@ class WeldManagement0669(unittest.TestCase):
         self.assertLess(M.index('Process.Start(start)'),M.index('Application.Quit()'))
         self.assertNotIn('.Kill()',M)
     def test_disclaimer_and_literal_url(self):
-        for token in ('This part was welded with GURU tools. Use at your own risk.', 'just right and is trained', "don't play well", 'and send us a bug report!', r'\\GameData\\PartSculptor\\Exports and delete it', 'https://github.com/linuxgurugamer/PartSculptor/issues/new', 'internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";', 'text.Contains(WeldDescriptionNotice)', 'WeldDescription(ResolveDisplayText(first.GetValue("description")))', 'configText = EnsureWeldDescription(configText);'):
+        for token in ('This part was welded with GURU tools. Use at your own risk.', 'just right and is trained', "don't play well", 'and send us a bug report!', r'\\GameData\\PartSculptor\\ExportedPart\\VAB', 'https://github.com/linuxgurugamer/PartSculptor/issues/new', 'internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";', 'text.Contains(WeldDescriptionNotice)', 'WeldDescription(ResolveDisplayText(first.GetValue("description")))', 'configText = EnsureWeldDescription(configText);'):
             self.assertIn(token,E)
         self.assertEqual(E.count('internal const string WeldIssueUrl ='), 1)
         self.assertIn('WeldIssueUrl +', E)

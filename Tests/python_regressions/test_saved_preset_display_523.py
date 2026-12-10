@@ -17,7 +17,7 @@ class SavedPresetDisplay523(unittest.TestCase):
         self.assertIn('presetRestorePending ? loadedPresetDisplay : scalePreset', MAIN)
 
     def test_restore_after_clamp_before_callback(self):
-        start = section('public override void OnStart(StartState state)', 'public override void OnStartFinished')
+        start = MAIN.split('public partial class ModulePartSculptor', 1)[1].split('public override void OnStart(StartState state)', 1)[1].split('public override void OnStartFinished', 1)[0]
         self.assertLess(start.index('scaleX = Clamp(scaleX);'), start.index('RestorePresetDisplay();'))
         self.assertLess(start.index('RefreshPresetOptions();'), start.index('onFieldChanged = OnPresetChanged;'))
         callback = section('void OnPresetChanged(', 'public void ShowPresets()')

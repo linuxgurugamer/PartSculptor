@@ -33,7 +33,7 @@ class WeldSkinnedMesh(unittest.TestCase):
         self.assertIn('t.localPosition, t.localRotation, t.localScale', OBJECT)
         self.assertIn('WriteVisualMesh(w, renderer, filter.sharedMesh);', OBJECT)
         self.assertIn('if (hasVisual)', OBJECT)
-        self.assertIn('Vector3.zero, Quaternion.identity, Vector3.one, t.tag, 0', OBJECT)
+        self.assertIn('Vector3.zero, Quaternion.identity, Vector3.one, eva ? "Untagged" : exportTag, 0', OBJECT)
         self.assertIn('if (hasVisual) w.Write(EndChild);', OBJECT)
 
     def test_static_materials_and_geometry(self):

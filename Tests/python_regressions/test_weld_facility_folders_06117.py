@@ -1,0 +1,45 @@
+"""Static integration contracts for facility-specific welded output."""
+import unittest
+from pathlib import Path
+R = Path(__file__).resolve().parents[2]
+E = (R/'PartSculptor/MorphedPartExporter.cs').read_text()
+L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
+M = (R/'PartSculptor/WeldedPartsWindow.cs').read_text()
+
+class WeldFacilityFolders(unittest.TestCase):
+    def test_editor_and_both_directories(self):
+        self.assertIn('WeldExportRoot = "PartSculptor/ExportedPart"', E)
+        self.assertIn('EditorDriver.editorFacility == EditorFacility.SPH ? "/SPH" : "/VAB"', E)
+        export = E.split('internal static string ExportWelded(',1)[1].split('internal sealed class StaticMuWriter',1)[0]
+        for f in ('VAB','SPH'):
+            self.assertIn('Directory.CreateDirectory(WeldExportPath(WeldExportRoot + "/'+f+'"))', export)
+        self.assertIn('string parent = WeldExportPath(WeldExportDirectory)', export)
+        self.assertIn('Directory.Move(temporary, destination)', export)
+    def test_preview_and_model_path(self):
+        self.assertIn('"Output: GameData/" + MorphedPartExporter.WeldExportDirectory', E)
+        build = E.split('static ConfigNode BuildWeldedConfig(',1)[1]
+        self.assertIn('cfg.AddNode("MODEL").AddValue("model", WeldExportDirectory + "/" + name + "/model")', build)
+        self.assertIn('welded ? WeldExportDirectory + "/" + name + "/model" : ExportDirectory + "/" + name + "/model"', E)
+        self.assertIn('ValidateEditedConfig(previewText, name, welded: welding)', E)
+    def test_runtime_uses_actual_destination_not_current_editor(self):
+        register = L.split('IEnumerator Register(string name, string destination)',1)[1]
+        self.assertIn('string url = MorphedPartExporter.WeldExportUrl(name, destination)', register)
+        self.assertIn('config.GetNode("MODEL").GetValue("model") != url + "/model"', register)
+        self.assertIn('ResolveGeneratedDirectory(database.root, url, destination)', register)
+        self.assertIn('RegisterTextures(url, destination)', register)
+        resolver = E.split('internal static string WeldExportUrl(',1)[1].split('throw new InvalidOperationException',1)[0]
+        self.assertIn('Path.GetFullPath(destination)',resolver)
+        self.assertIn('Path.Combine(WeldExportPath(directory), name)',resolver)
+        self.assertNotIn('editorFacility',resolver)
+    def test_global_names_and_legacy_management(self):
+        self.assertIn('new[] { WeldExportRoot + "/VAB", WeldExportRoot + "/SPH", ExportDirectory }',E)
+        self.assertIn('Concat(WeldExportDirectories().Select(WeldExportPath))',E)
+        self.assertIn('foreach (string directory in MorphedPartExporter.WeldExportDirectories())',M)
+        self.assertIn('MorphedPartExporter.WeldExportUrl(name, folder) + "/model"',M)
+        self.assertIn('string root = entry.Root;',M)
+        self.assertIn('CheckTree(current.Folder)',M)
+    def test_ordinary_exports_unchanged(self):
+        self.assertIn('ExportDirectory = "PartSculptor/Exports"',E)
+        single = E.split('internal static string Export(Part part',1)[1].split('internal static string BuildConfigText',1)[0]
+        self.assertIn('Path.GetFullPath(ExportParent())',single)
+        self.assertIn('ValidateEditedConfig(editedConfig, name)',single)

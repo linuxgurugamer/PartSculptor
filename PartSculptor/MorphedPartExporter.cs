@@ -98,7 +98,7 @@ namespace PartSculptor
         static ModulePartSculptor owner;
         const int WeldIntroWindowId = 0x51434B;
         const string WeldIntroLockId = "PartSculptor_WeldIntroModal";
-        // Session-only; never read or write an acknowledgment file.
+        // Session-only acknowledgment; debug.txt is an optional developer bypass.
         static bool weldIntroAcknowledged, weldIntroOpen;
         static bool weldIntroChecked, weldIntroContinue, weldIntroLocked;
         static bool weldIntroReachedBottom;
@@ -109,7 +109,10 @@ namespace PartSculptor
 
         static bool HasWeldIntroAcknowledgment()
         {
-            return weldIntroAcknowledged;
+            // The marker is checked each time; it does not set the session acknowledgment.
+            // Removing it restores the notice unless the user has already accepted it.
+            return weldIntroAcknowledged || File.Exists(Path.Combine(
+                Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor"), "debug.txt"));
         }
         static void AcknowledgeWeldIntro()
         {
@@ -272,6 +275,8 @@ namespace PartSculptor
         static readonly Dictionary<Part, string> weldEngineIdentities = new Dictionary<Part, string>();
         static readonly HashSet<Part> weldIncompatibleEngines = new HashSet<Part>();
         static bool weldCacheDirty;
+        static List<Collider> weldHatches = new List<Collider>();
+        static Collider selectedWeldHatch, referenceWeldHatch;
         static MorphedPartExporter.WeldFeatures weldFeatures;
         static string weldRetainWarning, weldRemoveWarning, weldRemoveLabel, weldEngineError;
         static float nextWeldRefresh, nextWeldDirtyRefresh;
@@ -291,6 +296,9 @@ namespace PartSculptor
             weldFrontier.Clear();
             weldEngineIdentities.Clear();
             weldIncompatibleEngines.Clear();
+            weldHatches.Clear();
+            selectedWeldHatch = null;
+            referenceWeldHatch = null;
             weldCacheDirty = true;
             weldFeatures = MorphedPartExporter.WeldFeatures.None;
             weldRetainWarning = weldRemoveWarning = weldEngineError = null;
@@ -480,6 +488,7 @@ namespace PartSculptor
                 foreach (Part child in p.children)
                     if (child != null && child.parent == p && weldEligible.Contains(child)) weldFrontier.Add(child);
             }
+            RefreshWeldHatches();
             var features = MorphedPartExporter.GetWeldFeatures(weldSelection);
             string engineError = MorphedPartExporter.WeldEngineSelectionError(weldSelection);
             if (!previousSelection.SetEquals(weldSelection) || features != weldFeatures || engineError != weldEngineError)
@@ -492,13 +501,81 @@ namespace PartSculptor
             weldRemoveWarning = MorphedPartExporter.WeldWarning(features, true);
             weldRemoveLabel = MorphedPartExporter.WeldRemoveLabel(features);
         }
+        static void RefreshWeldHatches()
+        {
+            var live = StaticMuWriter.GetWeldHatches(weldCandidates.Where(p => p != null && weldSelection.Contains(p)));
+            Collider preferred = StaticMuWriter.ReferenceWeldHatch(weldAnchor, live);
+            if (!weldHatches.SequenceEqual(live) || referenceWeldHatch != preferred)
+            {
+                weldHatches = live;
+                referenceWeldHatch = preferred;
+                // The reference hatch takes priority. Otherwise a changed list
+                // invalidates the manual choice (except for an unambiguous single hatch).
+                selectedWeldHatch = referenceWeldHatch != null ? referenceWeldHatch :
+                    (live.Count == 1 ? live[0] : null);
+                ++weldRevision;
+                confirmWeldWarning = false;
+            }
+        }
+        static bool DrawWeldHatches(GUIStyle wrap)
+        {
+            if (removeWeldFunctionality || weldHatches.Count == 0) return false;
+            if (referenceWeldHatch != null)
+            {
+                bool unsupported = !StaticMuWriter.CanExportWeldHatch(referenceWeldHatch);
+                GUILayout.Label((unsupported ? "Cannot retain reference hatch: " : "Reference part hatch retained: ") + StaticMuWriter.WeldHatchLabel(referenceWeldHatch, weldCandidates), unsupported ? InvalidNameStyle(wrap) : wrap);
+                return unsupported;
+            }
+            GUILayout.Label(weldHatches.Count == 1 ? "Hatch available on another part:" : "Multiple hatches found. Select which hatch to retain. All other airlock triggers will be removed from the welded model.", wrap);
+            GUIStyle checkboxStyle = HatchCheckboxStyle();
+            GUIStyle labelStyle = HatchToggleStyle();
+            for (int i = 0; i < weldHatches.Count; ++i)
+            {
+                Collider hatch = weldHatches[i];
+                bool chosen = selectedWeldHatch == hatch;
+                bool wasEnabled = GUI.enabled;
+                GUI.enabled = wasEnabled && StaticMuWriter.CanExportWeldHatch(hatch);
+                bool clicked = false;
+                using (new GUILayout.HorizontalScope())
+                {
+                    clicked = GUILayout.Toggle(chosen, "", checkboxStyle, GUILayout.Width(24f), GUILayout.Height(24f), GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(false));
+                    GUILayout.Label("Hatch " + (i + 1) + " — " + StaticMuWriter.WeldHatchLabel(hatch, weldCandidates), labelStyle, GUILayout.ExpandWidth(true));
+                }
+                bool changed = GUI.enabled && clicked && !chosen;
+                GUI.enabled = wasEnabled;
+                if (changed)
+                {
+                    selectedWeldHatch = hatch;
+                    ++weldRevision;
+                    confirmWeldWarning = false;
+                }
+            }
+            if (selectedWeldHatch == null)
+                GUILayout.Label("Select one hatch before previewing or exporting.", InvalidNameStyle(wrap));
+            return !StaticMuWriter.CanExportWeldHatch(selectedWeldHatch);
+        }
+        static GUIStyle HatchCheckboxStyle()
+        {
+            return new GUIStyle(GUI.skin.toggle) { wordWrap = false, stretchWidth = false,
+                stretchHeight = false, fixedWidth = 24f, fixedHeight = 24f };
+        }
+        static GUIStyle HatchToggleStyle()
+        {
+            // This is a text label, not a toggle. Never stretch the skin's
+            // checkbox textures behind the entire row or wrapped label.
+            var style = new GUIStyle(GUI.skin.label) { wordWrap = true, stretchWidth = true,
+                stretchHeight = false, fixedWidth = 0f, fixedHeight = 0f, alignment = TextAnchor.MiddleLeft };
+            foreach (GUIStyleState state in new[] { style.normal, style.hover, style.active, style.focused,
+                style.onNormal, style.onHover, style.onActive, style.onFocused }) state.background = null;
+            return style;
+        }
         static string WeldConfigBasis()
         {
             return weldUseOriginalConfig ? "original files before ModuleManager" : "loaded configs after ModuleManager";
         }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch);
         }
         static void DrawWeldComplete(int id)
         {
@@ -631,7 +708,7 @@ namespace PartSculptor
             titleError = MorphedPartExporter.WeldTitleError(weldTitle);
             GUILayout.Label(titleError ?? "", InvalidNameStyle(wrap));
             if (GUILayout.Button("Manage welded parts...")) WeldedPartsWindow.Open();
-            GUILayout.Label("Output: GameData/" + MorphedPartExporter.ExportDirectory + "/" + (error == null ? name : "<part-name>"), wrap);
+            GUILayout.Label("Output: GameData/" + MorphedPartExporter.WeldExportDirectory + "/" + (error == null ? name : "<part-name>"), wrap);
             var eligible = weldEligible;
             GUILayout.BeginHorizontal();
             bool branch = GUILayout.Button("Select branch");
@@ -708,6 +785,7 @@ namespace PartSculptor
             }
             bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
+            bool hatchError = DrawWeldHatches(wrap);
             bool parachuteError = !removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldParachute);
             if (parachuteError)
             {
@@ -736,7 +814,7 @@ namespace PartSculptor
             bool enabled = GUI.enabled;
             try
             {
-                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !parachuteError && titleError == null && (!hasFunctionality || confirmWeldWarning);
+                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !parachuteError && !hatchError && titleError == null && (!hasFunctionality || confirmWeldWarning);
                 if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
                 if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                 {
@@ -745,7 +823,7 @@ namespace PartSculptor
                         ValidateWeldWarning();
                         if (savedConfig != null && savedWeldRevision != weldRevision)
                             throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
-                        completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly);
+                        completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch);
                         status = "Exported to " + completedWeldDestination;
                         failed = false;
                         weldCompletionPending = true;
@@ -910,6 +988,13 @@ namespace PartSculptor
                 throw new InvalidOperationException("Acknowledge the experimental welding notice before continuing.");
             // UI caches are never trusted for action-time validation. PrepareWeld
             // independently checks live eligibility and connectivity as well.
+            if (!removeWeldFunctionality)
+            {
+                int revision = weldRevision;
+                RefreshWeldHatches();
+                if (revision != weldRevision)
+                    throw new InvalidOperationException("Available hatches changed. Review the hatch selection before continuing.");
+            }
             var liveFeatures = MorphedPartExporter.GetWeldFeatures(weldSelection);
             if (liveFeatures != weldFeatures)
             {
@@ -975,7 +1060,7 @@ namespace PartSculptor
                     string generated = welding ? WeldConfigText() : owner.PreviewExportConfig(name, plan);
                     if ((welding && previewWeldRevision != weldRevision) || !string.Equals(generated, previewBaseline, StringComparison.Ordinal))
                         throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
-                    MorphedPartExporter.ValidateEditedConfig(previewText, name);
+                    MorphedPartExporter.ValidateEditedConfig(previewText, name, welded: welding);
                     if (welding)
                     {
                         MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
@@ -1144,6 +1229,30 @@ namespace PartSculptor
         static readonly HashSet<string> Baked = new HashSet<string>(new[]
         { "ModulePartSculptor", "TweakScale", "ModulePartVariants", "ExcludePartSculptor" }.Concat(AlwaysOmit), StringComparer.Ordinal);
         internal const string ExportDirectory = "PartSculptor/Exports";
+        internal const string WeldExportRoot = "PartSculptor/ExportedPart";
+        internal static string WeldExportDirectory
+        {
+            get { return WeldExportRoot + (EditorDriver.editorFacility == EditorFacility.SPH ? "/SPH" : "/VAB"); }
+        }
+        internal static string[] WeldExportDirectories()
+        {
+            // Keep legacy welds discoverable; never move existing files or change their MODEL URLs.
+            return new[] { WeldExportRoot + "/VAB", WeldExportRoot + "/SPH", ExportDirectory };
+        }
+        internal static string WeldExportPath(string directory)
+        {
+            return Path.GetFullPath(Path.Combine(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"), directory));
+        }
+        internal static string WeldExportUrl(string name, string destination)
+        {
+            if (NameError(name) != null) throw new ArgumentException("Invalid welded part name.");
+            string actual = Path.GetFullPath(destination);
+            StringComparison comparison = Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+            foreach (string directory in WeldExportDirectories())
+                if (string.Equals(Path.Combine(WeldExportPath(directory), name), actual, comparison))
+                    return directory + "/" + name;
+            throw new InvalidOperationException("Export path does not match the welded part name or a supported weld directory.");
+        }
         internal const string GeneratedPartsDirectory = "PartSculptor/GeneratedParts";
         internal sealed class ModuleChoice
         {
@@ -1316,20 +1425,20 @@ namespace PartSculptor
             foreach (AvailablePart loaded in PartLoader.LoadedPartsList)
                 if (string.Equals(NormalizePartName(loaded.name), NormalizePartName(name), StringComparison.OrdinalIgnoreCase)) return true;
             // A generated editor part and an explicit export share the same KSP part-name namespace.
-            foreach (string folder in new[] { parent, ExportParent(), GeneratedPartsParent() })
+            foreach (string folder in new[] { parent, ExportParent(), GeneratedPartsParent() }.Concat(WeldExportDirectories().Select(WeldExportPath)).Distinct())
                 if (Directory.Exists(folder))
                     foreach (string existing in Directory.GetFileSystemEntries(folder))
                         if (string.Equals(NormalizePartName(Path.GetFileName(existing)), NormalizePartName(name), StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
-        internal static bool WeldNameInUse(string name) { return NameInUse(name, ExportParent()); }
+        internal static bool WeldNameInUse(string name) { return NameInUse(name, WeldExportPath(WeldExportDirectory)); }
         internal static string SuggestName(string original, bool welded = false)
         {
             Settings.Load();
             string prefix = welded ? ScaleUserSettings.WeldPartNamePrefix : ScaleUserSettings.ExportPartNamePrefix;
             string stem = Regex.Replace(original ?? "", "[^A-Za-z0-9_-]+", "_");
             if (stem.Length == 0) stem = "Part";
-            string parent = ExportParent();
+            string parent = welded ? WeldExportPath(WeldExportDirectory) : ExportParent();
             for (int i = 1; i < 10000; ++i)
             {
                 string suffix = welded ? (i == 1 ? "_Welded" : "_Welded_" + i.ToString(CultureInfo.InvariantCulture)) :
@@ -1653,7 +1762,7 @@ namespace PartSculptor
             foreach (ConfigNode child in node.nodes) WriteConfigNode(text, child, depth + 1);
             text.Append(indent).AppendLine("}");
         }
-        internal static void ValidateEditedConfig(string text, string name, bool generated = false)
+        internal static void ValidateEditedConfig(string text, string name, bool generated = false, bool welded = false)
         {
             if (string.IsNullOrWhiteSpace(text)) throw new InvalidOperationException("The config is empty.");
             // ConfigNode.Parse can be forgiving of incomplete braces. Check structural
@@ -1689,7 +1798,7 @@ namespace PartSculptor
             if (cfg.GetValues("name").Length != 1 || cfg.GetValue("name") != name)
                 throw new InvalidOperationException("The PART name must match the export name. Change the name in the export dialog instead.");
             ConfigNode[] models = cfg.GetNodes("MODEL");
-            if (models.Length != 1 || models[0].GetValues("model").Length != 1 || models[0].GetValue("model") != ExportDirectory + "/" + name + "/model" || cfg.GetValue("mesh") != null)
+            if (models.Length != 1 || models[0].GetValues("model").Length != 1 || models[0].GetValue("model") != (welded ? WeldExportDirectory + "/" + name + "/model" : ExportDirectory + "/" + name + "/model") || cfg.GetValue("mesh") != null)
                 throw new InvalidOperationException("Keep the generated MODEL path and do not add a legacy mesh entry.");
             foreach (string key in new[] { "scale", "rescaleFactor" })
             {
@@ -3328,7 +3437,7 @@ namespace PartSculptor
         const string WeldDescriptionNotice = "This part was welded with GURU tools. Use at your own risk. The supervisor did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
             WeldIssueUrl + "\\n" +
             "and send us a bug report!\\n\\n" +
-            "If you messed this part up you may find it at \\GameData\\PartSculptor\\Exports and delete it";
+            "If you messed this part up you may find it under \\GameData\\PartSculptor\\ExportedPart\\VAB or \\GameData\\PartSculptor\\ExportedPart\\SPH (legacy: \\GameData\\PartSculptor\\Exports) and delete it";
         static string WeldDescription(string original)
         {
             string text = (original ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");
@@ -3448,7 +3557,7 @@ namespace PartSculptor
             cfg.AddValue("scale", "1"); cfg.AddValue("rescaleFactor", "1");
             int crewCapacity = 0;
             ConfigNode retainedIVA = null;
-            cfg.AddNode("MODEL").AddValue("model", ExportDirectory + "/" + name + "/model");
+            cfg.AddNode("MODEL").AddValue("model", WeldExportDirectory + "/" + name + "/model");
             var selected = new HashSet<Part>();
             foreach (WeldSource source in sources) selected.Add(source.Part);
             var resources = new SortedDictionary<string, WeldedResource>(StringComparer.Ordinal);
@@ -3905,27 +4014,29 @@ namespace PartSculptor
             var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly), 0);
             return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
+            StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
             return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality, subassemblyOnly);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
-            string parent = Path.GetFullPath(ExportParent());
+            string parent = WeldExportPath(WeldExportDirectory);
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
             if (subassemblyOnly) WeldedRuntimeLoader.ValidateNewSubassemblyName(name);
             List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
+            Collider retainedHatch = StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
             string configText = WeldedText(sources, name, title, removeFunctionality, subassemblyOnly);
             string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));
             if (editedConfig != null)
             {
                 if (!string.Equals(configText, editBaseline, StringComparison.Ordinal))
                     throw new InvalidOperationException("Saved config edits are out of date. Reopen Preview config and reset to generated.");
-                ValidateEditedConfig(editedConfig, name);
+                ValidateEditedConfig(editedConfig, name, welded: true);
                 ConfigNode editedRoot = ConfigNode.Parse(editedConfig);
                 ConfigNode editedPart = editedRoot.name == "PART" ? editedRoot : editedRoot.GetNode("PART");
                 if (WeldConfigModules(editedPart).Any(IsWeldVisualSwitcher))
@@ -3942,11 +4053,13 @@ namespace PartSculptor
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);
             string temporary = Path.Combine(KSPUtil.ApplicationRootPath, ".PartSculptorWeld-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(WeldExportPath(WeldExportRoot + "/VAB"));
+            Directory.CreateDirectory(WeldExportPath(WeldExportRoot + "/SPH"));
             Directory.CreateDirectory(parent); Directory.CreateDirectory(temporary);
             try
             {
                 var writer = new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality, null);
-                writer.SaveWelded(sources, Path.Combine(temporary, "model.mu"), name);
+                writer.SaveWelded(sources, Path.Combine(temporary, "model.mu"), name, retainedHatch);
                 WriteLocalizedPartConfig(temporary, name, configText, title, displayDescription);
                 Directory.Move(temporary, destination);
                 return destination;
@@ -3965,6 +4078,8 @@ namespace PartSculptor
         readonly string gameData, folder;
         readonly bool freezeEffects, removeIVA;
         bool bakeSkinnedMeshes; // Enabled only by SaveWelded, not single-part exports.
+        Collider retainedWeldHatch;
+        int writtenWeldHatches;
         Dictionary<string, string> weldTransformNames;
         List<MorphedPartExporter.WeldLegacyTransform> weldLegacyTransforms;
         // Dedicated export diagnostics stay enabled even with normal debug logging off.
@@ -3978,6 +4093,10 @@ namespace PartSculptor
         int renderCount, solidCount;
         // Prepared once per source, only during export (never in the window GUI).
         readonly Dictionary<Collider, bool> exportColliders = new Dictionary<Collider, bool>();
+        // KSP uses layer 21 (Part Triggers) for EVA hatches and ladders.
+        const int EvaTriggerLayer = 21;
+        readonly Dictionary<Transform, string> weldEvaTags = new Dictionary<Transform, string>();
+        readonly List<Collider> detachedEvaColliders = new List<Collider>();
         readonly List<string> colliderDiagnostics = new List<string>();
         sealed class TextureRecord { internal Texture Texture; internal bool Normal; internal string FileName; }
         internal StaticMuWriter(Part part, string gameData, string folder, bool freezeEffects, bool removeIVA, FaceMorphSupport morph)
@@ -4052,9 +4171,11 @@ namespace PartSculptor
                 w.Write(Textures);w.Write(1);w.Write("generated.png");w.Write(0);
             }
         }
-        internal void SaveWelded(List<MorphedPartExporter.WeldSource> sources, string path, string name)
+        internal void SaveWelded(List<MorphedPartExporter.WeldSource> sources, string path, string name, Collider retainedHatch)
         {
             bakeSkinnedMeshes = true;
+            retainedWeldHatch = retainedHatch;
+            writtenWeldHatches = 0;
             try
             {
                 using (var w = new BinaryWriter(File.Create(path), new UTF8Encoding(false)))
@@ -4081,9 +4202,14 @@ namespace PartSculptor
                         TransformRecord(w, "welded_part_" + source.Part.partInfo.name + "_" + i.ToString(CultureInfo.InvariantCulture), source.Position, source.Rotation, Vector3.one, "Untagged", 0);
                         w.Write(Child); WriteObject(w, source.Model); w.Write(EndChild);
                         WriteLegacyTransforms(w, null);
+                        WriteDetachedEvaColliders(w);
                         w.Write(EndChild);
                         ValidateGeometry(beforeRender, beforeSolid);
                     }
+                    int expectedHatches = retainedWeldHatch == null ? 0 : 1;
+                    if (writtenWeldHatches != expectedHatches)
+                        throw new InvalidOperationException("Weld hatch selection changed during export. Expected " + expectedHatches + " hatch, wrote " + writtenWeldHatches + ". Reopen Weld parts.");
+                    WeldVariantLog.Info("[weld-eva] total retained airlocks=" + writtenWeldHatches);
                     // One shared material/texture table for the entire MU, not one per part.
                     w.Write(Materials); w.Write(materials.Count);
                     foreach (Material material in materials) WriteMaterial(w, material);
@@ -4181,9 +4307,194 @@ namespace PartSculptor
             return c is BoxCollider || c is SphereCollider || c is CapsuleCollider;
         }
 
+        static string EvaTag(string tag)
+        {
+            if (string.Equals(tag, "Airlock", StringComparison.OrdinalIgnoreCase)) return "Airlock";
+            if (string.Equals(tag, "Ladder", StringComparison.OrdinalIgnoreCase)) return "Ladder";
+            return null;
+        }
+
+        // The editor can change collider state and layers. Prefer a live EVA
+        // tag, then the exact same collider on the loaded part prefab. Never
+        // infer an EVA tag merely from a mesh name or layer.
+        string WeldEvaTag(Collider live, Collider original)
+        { return WeldEvaTag(part, live, original); }
+        static string WeldEvaTag(Part owner, Collider live, Collider original)
+        {
+            // KSP's actual hatch reference is authoritative even when an editor
+            // tool has temporarily changed the tag on the live object.
+            if (owner.airlock == live.transform) return "Airlock";
+            return EvaTag(live.gameObject.tag) ?? (original == null ? null : EvaTag(original.gameObject.tag));
+        }
+
+        static bool OwnedEvaCollider(Part owner, Transform t)
+        {
+            for (; t != null; t = t.parent)
+            {
+                Part nearest = t.GetComponent<Part>();
+                if (nearest != null) return nearest == owner;
+            }
+            return false;
+        }
+
+        bool CanRecoverEva(Collider live, Collider original)
+        { return CanRecoverEva(part, live, original); }
+        static bool CanRecoverEva(Part owner, Collider live, Collider original)
+        {
+            // Editor-disabled triggers can have no enabled prefab counterpart
+            // (e.g. a runtime-created hatch). An explicit live trigger tag or
+            // stock primary hatch is sufficient; don't recover arbitrary solids.
+            return live.enabled || owner.airlock == live.transform ||
+                (EvaTag(live.gameObject.tag) != null && live.isTrigger) ||
+                (original != null && original.enabled && original.isTrigger);
+        }
+
+        // Use the same tag, ownership, recovery and shape checks as MU export.
+        // One candidate per hatch transform; prefer active supported triggers.
+        internal static List<Collider> GetWeldHatches(IEnumerable<Part> parts)
+        {
+            var result = new List<Collider>();
+            if (parts == null) return result;
+            foreach (Part owner in parts)
+            {
+                if (owner == null) continue;
+                var active = new List<Collider>();
+                Collider primary = null;
+                var seen = new Dictionary<Transform, int>();
+                foreach (Collider c in owner.GetComponentsInChildren<Collider>(true))
+                {
+                    if (c == null || c.transform == owner.transform || !OwnedEvaCollider(owner, c.transform) ||
+                        IsSurfaceAttachHelper(c.transform)) continue;
+                    Collider original = FindPrefabCollider(owner, c);
+                    if (WeldEvaTag(owner, c, original) != "Airlock" || !CanRecoverEva(owner, c, original)) continue;
+                    if (c.gameObject.activeInHierarchy)
+                    {
+                        int index;
+                        if (!seen.TryGetValue(c.transform, out index))
+                        {
+                            seen.Add(c.transform, active.Count);
+                            active.Add(c);
+                        }
+                        else if (!SupportedCollider(active[index]) && SupportedCollider(c)) active[index] = c;
+                    }
+                    else if (owner.airlock == c.transform && (primary == null || (!SupportedCollider(primary) && SupportedCollider(c)))) primary = c;
+                }
+                if (active.Count != 0) result.AddRange(active);
+                else if (primary != null) result.Add(primary);
+            }
+            return result;
+        }
+
+        internal static string WeldHatchLabel(Collider hatch, List<Part> vesselRows)
+        {
+            if (hatch == null) return "(Hatch no longer available)";
+            Part owner = hatch.GetComponentInParent<Part>();
+            // GetComponentInParent can omit an inactive object; find its owning part explicitly.
+            if (owner == null)
+                for (Transform t = hatch.transform; t != null && owner == null; t = t.parent) owner = t.GetComponent<Part>();
+            int row = vesselRows.IndexOf(owner) + 1;
+            string title = owner != null && owner.partInfo != null ? owner.partInfo.title : "Unknown part";
+            return "Part #" + row + ": " + title + " — " + ColliderPath(hatch.transform) +
+                (CanExportWeldHatch(hatch) ? "" : " [Unsupported hatch collider]");
+        }
+
+        internal static bool CanExportWeldHatch(Collider hatch)
+        { return hatch != null && SupportedCollider(hatch); }
+
+        internal static Collider ReferenceWeldHatch(Part anchor, IEnumerable<Collider> hatches)
+        {
+            if (anchor == null || hatches == null) return null;
+            // Prefer the stock primary airlock when it is among the eligible
+            // hatches. Otherwise use a supported hatch on the same part.
+            var owned = hatches.Where(c => c != null && OwnedEvaCollider(anchor, c.transform)).ToList();
+            return owned.FirstOrDefault(c => c.transform == anchor.airlock && CanExportWeldHatch(c)) ??
+                owned.FirstOrDefault(CanExportWeldHatch) ?? owned.FirstOrDefault();
+        }
+
+        internal static Collider ResolveWeldHatch(Part anchor, IEnumerable<Part> parts, bool staticOnly, Collider selected)
+        {
+            if (staticOnly) return null;
+            List<Collider> hatches = GetWeldHatches(parts);
+            Collider preferred = ReferenceWeldHatch(anchor, hatches);
+            if (preferred == null && selected != null && !hatches.Contains(selected))
+                throw new InvalidOperationException("The selected hatch is no longer available. Review the hatch selection.");
+            if (preferred == null && hatches.Count > 1 && selected == null)
+                throw new InvalidOperationException("Multiple hatches found. Select one hatch before welding.");
+            Collider retained = preferred != null ? preferred : (selected != null ? selected : hatches.FirstOrDefault());
+            if (retained != null && !CanExportWeldHatch(retained))
+                throw new InvalidOperationException("Unsupported hatch collider: " + ColliderPath(retained.transform));
+            return retained;
+        }
+
+        void PrepareDetachedEvaColliders(Transform model)
+        {
+            if (!bakeSkinnedMeshes || removeIVA) return;
+            bool hasActiveHatch = weldEvaTags.Values.Contains("Airlock");
+            foreach (Collider c in part.GetComponentsInChildren<Collider>(true)
+                .Where(c => c != null).OrderByDescending(c => c.gameObject.activeInHierarchy))
+            {
+                if (c.transform == part.transform || !OwnedEvaCollider(part, c.transform) || exportColliders.ContainsKey(c)) continue;
+                Collider original = FindPrefabCollider(part, c);
+                string tag = WeldEvaTag(c, original);
+                if (tag == null) continue;
+                if (tag == "Airlock" && c != retainedWeldHatch) continue;
+                bool insideModel = c.transform == model || c.transform.IsChildOf(model);
+                bool active = c.gameObject.activeInHierarchy;
+                // Never resurrect an inactive variant just because it has a
+                // hatch. Only recover the stock-selected hatch if no active
+                // hatch was captured. Active triggers outside model are valid.
+                bool primaryRecovery = tag == "Airlock" && part.airlock == c.transform && !hasActiveHatch;
+                WeldVariantLog.Info("[weld-eva] candidate omitted by normal traversal; path=" + ColliderPath(c.transform) +
+                    "; tag=" + tag + "; active=" + active + "; insideModel=" + insideModel + "; primary=" + (part.airlock == c.transform));
+                if ((!active && !primaryRecovery) || (insideModel && active)) continue;
+                if (!CanRecoverEva(c, original) || !SupportedCollider(c))
+                {
+                    WeldVariantLog.Info("[weld-eva] cannot recover trigger; path=" + ColliderPath(c.transform) +
+                        "; supported=" + SupportedCollider(c) + "; recoverable=" + CanRecoverEva(c, original));
+                    continue;
+                }
+                detachedEvaColliders.Add(c);
+                weldEvaTags[c.transform] = tag;
+                if (tag == "Airlock") hasActiveHatch = true;
+                WeldVariantLog.Info("[weld-eva] recovered separate trigger; path=" + ColliderPath(c.transform) + "; tag=" + tag);
+            }
+            WeldVariantLog.Info("[weld-eva] source=" + weldSourceIndex + "; part=" + part.partInfo.name +
+                "; crew=" + part.CrewCapacity + "; stockAirlock=" + (part.airlock == null ? "null" : ColliderPath(part.airlock)) +
+                "; exportedHatches=" + weldEvaTags.Values.Count(t => t == "Airlock") + "; detachedTriggers=" + detachedEvaColliders.Count);
+        }
+
+        void WriteDetachedEvaColliders(BinaryWriter w)
+        {
+            int index = 0;
+            foreach (Collider c in detachedEvaColliders)
+            {
+                // Reproduce the full local TRS chain under the welded source
+                // wrapper. This avoids lossyScale decomposition and preserves
+                // rotations under nonuniform scales. Write ONLY the collider,
+                // never meshes, materials, or inactive visual siblings.
+                var chain = new List<Transform>();
+                for (Transform t = c.transform; t != null && t != part.transform; t = t.parent) chain.Add(t);
+                if (chain.Count == 0) continue;
+                w.Write(Child);
+                TransformRecord(w, "weld_eva_trigger_" + index++, Vector3.zero, Quaternion.identity, Vector3.one, "Untagged", 0);
+                for (int i = chain.Count - 1; i >= 0; --i)
+                {
+                    Transform t = chain[i];
+                    w.Write(Child);
+                    TransformRecord(w, t.name, t.localPosition, t.localRotation, t.localScale,
+                        i == 0 ? weldEvaTags[c.transform] : "Untagged", i == 0 ? EvaTriggerLayer : 0);
+                }
+                WriteCollider(w, c, true);
+                if (weldEvaTags[c.transform] == "Airlock") ++writtenWeldHatches;
+                for (int i = 0; i <= chain.Count; ++i) w.Write(EndChild);
+            }
+        }
+
         void PrepareExportColliders(Transform model)
         {
             exportColliders.Clear();
+            weldEvaTags.Clear();
+            detachedEvaColliders.Clear();
             colliderDiagnostics.Clear();
             var recovery = new List<Collider>();
             var disabledRings = new List<MeshCollider>();
@@ -4198,6 +4509,38 @@ namespace PartSculptor
                 { LogExportCollider(c, original, "skipped: inactive model object"); continue; }
                 if (IsSurfaceAttachHelper(c.transform))
                 { LogExportCollider(c, original, "skipped: surface attachment helper"); continue; }
+                // EVA volumes may be disabled on an otherwise active editor
+                // object. Recover only with explicit trigger evidence, using
+                // the live shape and transform, never prefab geometry.
+                // Do this before generic auxiliary/solid recovery so the EVA
+                // collider cannot be mistaken for a physical body collider.
+                string evaTag = bakeSkinnedMeshes ? WeldEvaTag(c, original) : null;
+                if (evaTag != null)
+                {
+                    if (removeIVA)
+                    { LogExportCollider(c, original, "skipped: EVA interaction (static weld)"); continue; }
+                    if (evaTag == "Airlock" && c != retainedWeldHatch)
+                    { LogExportCollider(c, original, "skipped: unselected airlock"); continue; }
+                    if (!CanRecoverEva(c, original))
+                    {
+                        LogExportCollider(c, original, "skipped: disabled EVA collider without reliable trigger evidence");
+                        WeldVariantLog.Info("[weld-eva] skipped disabled " + evaTag + "; path=" + ColliderPath(c.transform));
+                        continue;
+                    }
+                    if (!SupportedCollider(c))
+                    {
+                        DumpColliderDiagnostics();
+                        throw new InvalidOperationException("Unsupported EVA trigger collider: " + part.name + "/" + c.name);
+                    }
+                    exportColliders.Add(c, true);
+                    weldEvaTags[c.transform] = evaTag;
+                    LogExportCollider(c, original, "exported EVA trigger: " + evaTag);
+                    WeldVariantLog.Info("[weld-eva] source=" + weldSourceIndex + "; path=" + ColliderPath(c.transform) +
+                        "; tag=" + evaTag + "; layer=" + EvaTriggerLayer + "; trigger=True; liveTag=" + c.gameObject.tag +
+                        "; liveLayer=" + c.gameObject.layer + "; liveEnabled=" + c.enabled +
+                        "; prefabTag=" + (original == null ? "no match" : original.gameObject.tag));
+                    continue;
+                }
                 bool auxiliary = FaceMorphSupport.IsAuxiliaryCollision(c.transform);
                 MeshCollider mc = c as MeshCollider;
                 Collider nativePrimitive = mc != null && morph != null ? morph.ExportProxyNative(mc) : null;
@@ -4252,6 +4595,7 @@ namespace PartSculptor
                 }
                 else LogExportCollider(c, null, "skipped: disabled ring section");
             }
+            PrepareDetachedEvaColliders(model);
         }
 
         void WriteLegacyTransforms(BinaryWriter w, Transform parent)
@@ -4275,7 +4619,13 @@ namespace PartSculptor
             // but do not bake temporary editor layers into the new asset.
             string exportName;
             if (weldTransformNames == null || !weldTransformNames.TryGetValue(t.name, out exportName)) exportName = t.name;
-            TransformRecord(w, exportName, t.localPosition, t.localRotation, t.localScale, t.tag, 0);
+            string evaTag;
+            bool eva = weldEvaTags.TryGetValue(t, out evaTag);
+            // A static weld has no EVA functionality. Do not leave a dangling
+            // Airlock/Ladder tag on a transform whose trigger was omitted.
+            string exportTag = eva ? evaTag : (bakeSkinnedMeshes && EvaTag(t.tag) != null ? "Untagged" : t.tag);
+            int exportLayer = eva ? EvaTriggerLayer : 0;
+            TransformRecord(w, exportName, t.localPosition, t.localRotation, t.localScale, exportTag, exportLayer);
             if (!bakeSkinnedMeshes && t.GetComponent<SkinnedMeshRenderer>() != null)
                 throw new InvalidOperationException("Skinned meshes are not supported: " + t.name);
             if (!freezeEffects && (t.GetComponent<Animation>() != null || t.GetComponent<Animator>() != null || t.GetComponent<Light>() != null || t.GetComponent<ParticleSystem>() != null))
@@ -4300,7 +4650,7 @@ namespace PartSculptor
                     if (hasVisual)
                     {
                         w.Write(Child);
-                        TransformRecord(w, t.name + "_skin_" + ++skinIndex, Vector3.zero, Quaternion.identity, Vector3.one, t.tag, 0);
+                        TransformRecord(w, t.name + "_skin_" + ++skinIndex, Vector3.zero, Quaternion.identity, Vector3.one, eva ? "Untagged" : exportTag, 0);
                     }
                     WriteBakedSkin(w, skin);
                     if (hasVisual) w.Write(EndChild);
@@ -4309,7 +4659,7 @@ namespace PartSculptor
             }
             // Multiple colliders on a transform need independent MU child records.
             int colliderIndex = 0;
-            foreach (Collider c in t.GetComponents<Collider>())
+            foreach (Collider c in t.GetComponents<Collider>().OrderByDescending(c => bakeSkinnedMeshes && c == retainedWeldHatch))
             {
                 bool trigger;
                 if (!exportColliders.TryGetValue(c, out trigger)) continue;
@@ -4317,10 +4667,14 @@ namespace PartSculptor
                 else
                 {
                     w.Write(Child);
-                    TransformRecord(w, t.name + "_collision_" + colliderIndex, Vector3.zero, Quaternion.identity, Vector3.one, t.tag, 0);
+                    if (eva && evaTag == "Airlock")
+                        TransformRecord(w, t.name + "_collision_" + colliderIndex, Vector3.zero, Quaternion.identity, Vector3.one, "Untagged", 0);
+                    else
+                        TransformRecord(w, t.name + "_collision_" + colliderIndex, Vector3.zero, Quaternion.identity, Vector3.one, exportTag, exportLayer);
                     WriteCollider(w, c, trigger);
                     w.Write(EndChild);
                 }
+                if (bakeSkinnedMeshes && c == retainedWeldHatch) ++writtenWeldHatches;
                 if (!trigger) ++solidCount;
             }
             foreach (Transform child in t)

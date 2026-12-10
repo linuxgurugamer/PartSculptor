@@ -13,7 +13,7 @@ class PassiveFlightServo(unittest.TestCase):
     def test_passive_servo_skips_startup_writes(self):
         guard = S.split('private bool PassiveFlightServo',1)[1].split('internal bool NeedsStockServoRecovery',1)[0]
         self.assertIn('!NeedsStockServoRecovery',guard)
-        startup = S.split('public override void OnStartFinished(',1)[1]
+        startup = S.split('public partial class ModulePartSculptor',1)[1].split('public override void OnStartFinished(',1)[1]
         self.assertLess(startup.index('if (PassiveFlightServo)'), startup.index('exponentScaler = new'))
         self.assertIn('InitializeStockServo();',startup.split('lastBase = BaseFactor;',1)[0])
         self.assertIn('return;',startup.split('lastBase = BaseFactor;',1)[0])

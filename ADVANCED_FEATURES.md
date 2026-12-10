@@ -767,7 +767,9 @@ textures
 Location:
 
 ```text
-GameData/PartSculptor/Exports/
+GameData/PartSculptor/Exports/                 (single-part exports and legacy welds)
+GameData/PartSculptor/ExportedPart/VAB/        (new VAB welds)
+GameData/PartSculptor/ExportedPart/SPH/        (new SPH welds)
 ```
 
 ---

@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = (ROOT / 'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+SOURCE = (ROOT / 'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig').split('public partial class ModulePartSculptor', 1)[1]
 
 
 def method(signature):

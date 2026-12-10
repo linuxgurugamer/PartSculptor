@@ -62,7 +62,7 @@ class WeldIntroModal(unittest.TestCase):
         self.assertIn('<bold>Weld parts...</bold>', decoded)
         self.assertIn('Any parts make with this ALPHA release', decoded)
         self.assertIn('\nhttps://github.com/linuxgurugamer/PartSculptor/issues/new\n', decoded)
-        self.assertIn(r'\GameData\PartSculptor\Exports', decoded)
+        self.assertIn(r'\GameData\PartSculptor\ExportedPart\VAB', decoded)
         self.assertTrue(decoded.endswith('Bug reports will need the welded part (zipped up), as well as the Player.log'))
         self.assertIn('#PartSculptor_WeldIntro_Acknowledge = Select this toggle to acknowledge reading this', L)
         for key in ('Title', 'Body', 'Acknowledge', 'OK'):

@@ -797,10 +797,7 @@ namespace PartSculptor
                 new[] { typeof(UrlDir.UrlConfig[]) }, null);
             if (compile == null || !typeof(IEnumerator).IsAssignableFrom(compile.ReturnType))
                 throw new NotSupportedException("This KSP version does not expose the expected one-part compiler.");
-            string url = MorphedPartExporter.ExportDirectory + "/" + name;
-            string expected = Path.GetFullPath(Path.Combine(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"), url));
-            if (!string.Equals(expected, Path.GetFullPath(destination), Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-                throw new InvalidOperationException("Export path does not match the welded part name.");
+            string url = MorphedPartExporter.WeldExportUrl(name, destination);
             if (FindPart(name) != null || database.ExistsModel(url + "/model"))
                 throw new InvalidOperationException("The welded part or its model is already registered.");
             string cfgPath = Path.Combine(destination, "part.cfg"), muPath = Path.Combine(destination, "model.mu");

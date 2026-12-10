@@ -1,5 +1,23 @@
 Changelog
 
+0.0.6.120
+	Allow developers to skip the first-use welding acknowledgment while GameData/PartSculptor/debug.txt exists. The marker is checked on demand; ordinary acknowledgment remains session-only and per-weld warnings still apply.
+
+0.0.6.119
+	Automatically retain the reference part hatch (prefer the stock primary airlock); show the other-part hatch list only if the reference has no hatch. Separate a fixed-size checkbox from a background-free wrapping label to avoid distorted toggle textures. Apply the same priority during preview and export.
+
+0.0.6.118
+	Require a single hatch selection for functional welds containing multiple eligible airlocks. Identify each source by vessel row and hatch path, revalidate the choice before export, omit unselected airlock tags/colliders, retain ladders, and verify that only the chosen hatch was written.
+
+0.0.6.117
+	Route new welds into ExportedPart/VAB or ExportedPart/SPH according to the current editor. Update MODEL URLs, previews, runtime registration and weld management; keep legacy exports and globally unique part names.
+
+0.0.6.116
+	Recover owned EVA trigger colliders outside the active model subtree, including an explicitly selected inactive primary hatch when no active hatch exists. Preserve live transform chains without exporting inactive visual meshes. Check and repair the stock Part.airlock reference after startup and log source, loaded and flight hatch state.
+
+0.0.6.115
+	Preserve functional welded Airlock and Ladder triggers with their canonical tags and KSP Part Triggers layer 21. Recover editor-disabled triggers only with an enabled matching prefab trigger; preserve active-only geometry, omit EVA triggers in static welds, and log [weld-eva] export decisions.
+
 0.0.6.114
 	Stamp the Welded module with version from the running DLL AssemblyVersion in previews and final exports; keep the existing PART-level modVersion and correct stale or duplicate module version values.
 
