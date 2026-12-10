@@ -1,5 +1,26 @@
 Changelog
 
+0.0.6.131 (2026-12-10)
+	For welded ModuleLight controllers missing their original dimming animation, explicitly bind an independent emissive lens fallback to the actual lamp output. Preserve stock switching, resource use and blinking. Scope the fallback to an unambiguous source lens without a separate color controller; log light type, range, direction, color and culling mask.
+
+0.0.6.130 (2026-12-10)
+	Scope each ModuleColorChanger to explicit original renderer names, combining scopes for identical retained controllers and isolating material instances. Preserve live light castLight and local colorChanger bindings, recover cached authored brightness, and log settled light switch state. Keep stack-node physics fix. Re-weld affected light assemblies.
+
+0.0.6.129 (2026-12-10)
+	Fix welded stack node IDs: KSP truncates IDs at underscores, causing duplicate loaded node names and a Part.CheckBodyLiftAttachment startup exception before rigidbody creation. Generate unique alphanumeric IDs and remap references through the shared node plan. Reject invalid or duplicate stack node IDs in edited previews. Re-weld older parts and recreate affected craft attachments.
+
+0.0.6.128 (2026-12-10)
+	Allow ModuleLight welds with stale or missing animation clips (including domeLight1/LightAnimation). Clear the missing animation name and disable animation dimming; fall back to stock automatic dimming when replacing animation dimming. Retain real light components and controllers, preserve valid animation clips, and keep strict ModuleAnimateGeneric validation. Log fallback decisions.
+
+0.0.6.127 (2026-12-10)
+	Generate a full-physics welded PART (PhysicsSignificance = 0), rather than inheriting physicsless flags from constituent parts. Canonicalize edited configs. Add unconditional bounded weld physics diagnostics covering source colliders and packed/unpacked flight startup; keep legitimate colliders intact. GlowStrip and ModuleLight launch instability still requires in-game confirmation. Export native Light components, use live registered ModuleLight animation names with collision-safe suffixes, remap light and renderer references, sample supported light and emissive curves, and validate loaded bindings.
+
+0.0.6.126 (2026-12-10)
+	Omit GlowStripX from new welded parts before module-index planning; warn that the strip is a visual snapshot without interactive GlowStrips controls, and reject manual re-addition in preview or final export. Preserve ordinary light modules, texture export and original source parts.
+
+0.0.6.125 (2026-12-10)
+	Number duplicate animation PAW and action group labels using the exported clip suffix. Resolve texture asset aliases by database identity; snapshot otherwise unidentifiable welded color/emissive Texture2D objects as RGBA PNG, including unreadable GPU textures. Keep verified original-file copying and strict normal-map handling.
+
 0.0.6.124 (2026-12-10)
 	Retain independent ModuleAnimateGeneric controllers when welding; number every duplicate live animation name with _1, _2, etc., reserving existing names. Keep MU clip names and module bindings identical and remap each cargo bay to its own controller.
 

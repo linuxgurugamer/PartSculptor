@@ -1,4 +1,4 @@
-﻿// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
+// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
 // Scales model, colliders, attach nodes, dry mass and stock resource capacity.
 // Dry mass and resource capacity scale with the non-uniform volume (X * Y * Z).
 // Other part/module stats follow TWEAKSCALEEXPONENTS rules loaded from GameData.
@@ -39,11 +39,17 @@ namespace PartSculptor
         [KSPField] public string encodedPartTitle = "";
         // A subassembly still needs a registered PART for craft loading.
         [KSPField] public bool subassemblyOnly = false;
+        // Generated only for light controllers whose emissive animation was unavailable.
+        [KSPField] public string lightEmissionFallback = "";
 
         // Read-only, bounded samples of the first seconds of active flight.
         // Keep these on the marker so existing welded exports also diagnose
         // correctly when ModulePartSculptor takes its passive startup path.
         private int launchSamples;
+        // Separate unconditional startup diagnostics, including packed frames.
+        private int physicsSamples;
+        private float nextPhysicsSample;
+        private bool physicsReadyLogged;
         private float nextLaunchSample;
 
         private bool launchSettingsLoaded;
@@ -407,6 +413,7 @@ namespace PartSculptor
         public override void OnLoad(ConfigNode node)
         {
             base.OnLoad(node);
+            LogWeldPhysicsSnapshot("OnLoad", false);
             LogWeldStartup("marker OnLoad");
             LogWeldEngineStartup("marker OnLoad");
             LogWeldParachuteStartup("marker OnLoad");
@@ -416,6 +423,7 @@ namespace PartSculptor
         public override void OnStart(StartState state)
         {
             base.OnStart(state);
+            LogWeldPhysicsSnapshot("OnStart", false);
             LogWeldStartup("marker OnStart");
             LogWeldEngineStartup("marker OnStart");
             LogWeldParachuteStartup("marker OnStart");
@@ -488,6 +496,13 @@ namespace PartSculptor
                         {
                             var animation = module as ModuleAnimateGeneric;
                             if (animation != null) names.Add(animation.animationName);
+                            var light = module as ModuleLight;
+                            if (light != null)
+                            {
+                                if (!string.IsNullOrEmpty(light.animationName)) names.Add(light.animationName);
+                                GeometryLog.Info("[weld-light] loaded " + part.name + "; lightName=" + light.lightName +
+                                    "; animationName=" + light.animationName + "; boundLights=" + (light.lights == null ? 0 : light.lights.Count));
+                            }
                         }
                         MorphedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
                             "part OnStartFinished " + part.name, part);
@@ -544,8 +559,204 @@ namespace PartSculptor
                 "; triggers=" + triggers + "; inactive=" + inactive);
         }
 
+        // Read-only: do not force unpacking, reset velocities, or change collision state.
+        private void LogWeldPhysicsSnapshot(string phase, bool includeColliders)
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null) return;
+            try
+            {
+                Vessel v = part.vessel;
+                Rigidbody body = part.rb;
+                ConfigNode cfg = part.partInfo == null ? null : part.partInfo.partConfig;
+                string prefix = "[weld-physics] " + phase + "; part=" + part.name + "#" + part.GetInstanceID();
+                GeometryLog.Info(prefix + "; configPhysics=" + (cfg == null ? "unknown" : cfg.GetValue("PhysicsSignificance") ?? "(default)") +
+                    "; livePhysics=" + part.PhysicsSignificance + "; partMass=" + ScaleDebug.Format(part.mass) +
+                    "; CoMOffset=" + ScaleDebug.Format(part.CoMOffset) + "; partPacked=" + part.packed +
+                    "; flightReady=" + FlightGlobals.ready +
+                    (body == null ? "; rigidbody=missing" : "; rigidbodyMass=" + ScaleDebug.Format(body.mass) +
+                        "; rigidbodyVelocity=" + ScaleDebug.Format(body.velocity) + "; angularVelocity=" + ScaleDebug.Format(body.angularVelocity) +
+                        "; inertiaTensor=" + ScaleDebug.Format(body.inertiaTensor) + "; centerOfMass=" + ScaleDebug.Format(body.centerOfMass) +
+                        "; kinematic=" + body.isKinematic));
+                if (v != null)
+                    GeometryLog.Info(prefix + "; situation=" + v.situation + "; vesselPacked=" + v.packed +
+                        "; landed=" + v.Landed + "; root=" + (v.rootPart == part) + "; altitude=" + ScaleDebug.Format(v.altitude) +
+                        "; surfaceSpeed=" + ScaleDebug.Format(v.GetSrfVelocity().magnitude) + "; orbitalSpeed=" + ScaleDebug.Format(v.obt_speed) +
+                        "; verticalSpeed=" + ScaleDebug.Format(v.verticalSpeed));
+                if (!includeColliders) return;
+                int solid = 0, trigger = 0, inactive = 0, wrongBody = 0;
+                foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+                {
+                    if (c == null || c.GetComponentInParent<Part>() != part) continue;
+                    if (!c.enabled || !c.gameObject.activeInHierarchy) { ++inactive; continue; }
+                    if (c.isTrigger) ++trigger;
+                    else { ++solid; if (body == null || c.attachedRigidbody != body) ++wrongBody; }
+                    if (solid + trigger <= 64)
+                        GeometryLog.Info(prefix + "; collider=" + GeometryPath(c.transform, part.transform) +
+                            "; type=" + c.GetType().Name + "; trigger=" + c.isTrigger + "; layer=" + c.gameObject.layer +
+                            "; tag=" + c.gameObject.tag + "; bodyMatchesPart=" + (body != null && c.attachedRigidbody == body) +
+                            "; relativeCenter=" + ScaleDebug.Format(part.transform.InverseTransformPoint(c.bounds.center)) +
+                            "; worldSize=" + ScaleDebug.Format(c.bounds.size));
+                }
+                GeometryLog.Info(prefix + "; solid=" + solid + "; triggers=" + trigger + "; inactive=" + inactive + "; solidWrongBody=" + wrongBody);
+            }
+            catch (Exception ex) { GeometryLog.Info("[weld-physics] snapshot unavailable: " + ex.Message); }
+        }
+
+        private void SampleWeldPhysicsStartup()
+        {
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.vessel == null ||
+                part.vessel != FlightGlobals.ActiveVessel) return;
+            if (!physicsReadyLogged && FlightGlobals.ready && !part.packed && !part.vessel.packed)
+            {
+                physicsReadyLogged = true;
+                LogWeldPhysicsSnapshot("first unpacked flight-ready", true);
+            }
+            if (physicsSamples >= 8 || Time.realtimeSinceStartup < nextPhysicsSample) return;
+            ++physicsSamples;
+            nextPhysicsSample = Time.realtimeSinceStartup + 0.75f;
+            LogWeldPhysicsSnapshot("startup sample " + physicsSamples, physicsSamples == 1);
+        }
+
+        // Stock ModuleLight still owns power, switch state, color, dimming and blink.
+        // Bridge only the missing lens animation, using its actual lamp output.
+        private sealed class WeldLensBinding
+        {
+            internal ModuleLight Controller;
+            internal MeshRenderer Renderer;
+            internal readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
+            internal Color LastColor;
+            internal bool LoggedColor;
+        }
+        private readonly List<WeldLensBinding> weldLenses = new List<WeldLensBinding>();
+        private bool weldLensesInitialized;
+        private static bool IsOwnedWeldLightObject(Part owner, Component component)
+        {
+            return component != null && component.GetComponentInParent<Part>() == owner;
+        }
+        private void InitializeWeldLightEmission()
+        {
+            if (weldLensesInitialized || part == null || part.Modules == null) return;
+            weldLensesInitialized = true;
+            if (string.IsNullOrEmpty(lightEmissionFallback)) return;
+            var ids = new HashSet<string>(lightEmissionFallback.Split(','), StringComparer.Ordinal);
+            foreach (PartModule module in part.Modules)
+            {
+                ModuleLight light = module as ModuleLight;
+                if (light == null || !ids.Contains(light.moduleID) || !light.useAutoDim || light.useAnimationDim ||
+                    !light.castLight || !string.IsNullOrEmpty(light.animationName) || !string.IsNullOrEmpty(light.colorChanger) ||
+                    string.IsNullOrEmpty(light.lightMeshRendererName)) continue;
+                MeshRenderer lens = null;
+                int count = 0;
+                foreach (MeshRenderer renderer in part.GetComponentsInChildren<MeshRenderer>(false))
+                {
+                    if (!IsOwnedWeldLightObject(part, renderer) || renderer.name != light.lightMeshRendererName) continue;
+                    ++count;
+                    lens = renderer;
+                }
+                Material[] slots = lens == null ? null : lens.sharedMaterials;
+                if (count != 1 || slots == null || slots.Length != 1 || slots[0] == null || !slots[0].HasProperty("_EmissiveColor"))
+                {
+                    GeometryLog.Info("[weld-light] emissive fallback skipped: missing/ambiguous/unsupported lens; moduleID=" + light.moduleID);
+                    continue;
+                }
+                // The export assigns unique IDs and names; do not accept a manual
+                // edit that assigns another controller's lens to the same renderer.
+                int controllerCount = 0;
+                foreach (PartModule otherModule in part.Modules)
+                {
+                    ModuleLight other = otherModule as ModuleLight;
+                    if (other != null && (other.moduleID == light.moduleID || other.lightMeshRendererName == lens.name)) ++controllerCount;
+                }
+                if (controllerCount != 1) continue;
+                weldLenses.Add(new WeldLensBinding { Controller = light, Renderer = lens });
+                GeometryLog.Info("[weld-light] emissive fallback bound; moduleID=" + light.moduleID + "; lens=" + lens.name +
+                    "; shader=" + slots[0].shader.name + "; materialEmission=" + slots[0].GetColor("_EmissiveColor"));
+            }
+        }
+        private void UpdateWeldLightEmission()
+        {
+            if (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight) return;
+            if (string.IsNullOrEmpty(lightEmissionFallback)) return;
+            InitializeWeldLightEmission();
+            foreach (WeldLensBinding binding in weldLenses)
+            {
+                ModuleLight light = binding.Controller;
+                MeshRenderer lens = binding.Renderer;
+                if (light == null || lens == null || light.lights == null) continue;
+                Color emission = new Color(0, 0, 0, 0);
+                float brightest = 0;
+                // Actual lamp state follows blinking and power availability; do not
+                // force the light on merely because its PAW isOn flag is true.
+                for (int i = 0; i < light.lights.Count; ++i)
+                {
+                    Light lamp = light.lights[i];
+                    if (!IsOwnedWeldLightObject(part, lamp) || !lamp.enabled || !lamp.gameObject.activeInHierarchy) continue;
+                    float full = 1f;
+                    if (light.brightnessLevels != null && i < light.brightnessLevels.Count && light.brightnessLevels[i] > 0)
+                        full = light.brightnessLevels[i];
+                    float fraction = Mathf.Clamp01(lamp.intensity / full);
+                    if (float.IsNaN(fraction) || fraction <= brightest) continue;
+                    brightest = fraction;
+                    emission = new Color(lamp.color.r * fraction, lamp.color.g * fraction, lamp.color.b * fraction, fraction);
+                }
+                // Merge with the existing block (stock highlight/other shader values
+                // must survive). A per-material block overrides the renderer block.
+                lens.GetPropertyBlock(binding.Block, 0);
+                bool perMaterial = !binding.Block.isEmpty;
+                if (!perMaterial) lens.GetPropertyBlock(binding.Block);
+                binding.Block.SetColor("_EmissiveColor", emission);
+                if (perMaterial) lens.SetPropertyBlock(binding.Block, 0);
+                else lens.SetPropertyBlock(binding.Block);
+                // Bounded change diagnostics, not a message on every dimming frame.
+                if (!binding.LoggedColor || (binding.LastColor.maxColorComponent <= 0) != (emission.maxColorComponent <= 0))
+                {
+                    binding.LoggedColor = true;
+                    GeometryLog.Info("[weld-light] emissive fallback applied; moduleID=" + light.moduleID + "; lens=" + lens.name + "; emission=" + emission);
+                }
+                binding.LastColor = emission;
+            }
+        }
+
+        private readonly Dictionary<ModuleLight, bool> weldLightStates = new Dictionary<ModuleLight, bool>();
+        private readonly Dictionary<ModuleLight, float> weldLightPending = new Dictionary<ModuleLight, float>();
+        private float nextWeldLightSample;
+        private void SampleWeldLightStates()
+        {
+            if ((!HighLogic.LoadedSceneIsFlight && !HighLogic.LoadedSceneIsEditor) || part == null || part.Modules == null ||
+                Time.realtimeSinceStartup < nextWeldLightSample) return;
+            float now = Time.realtimeSinceStartup;
+            nextWeldLightSample = now + 0.25f;
+            foreach (PartModule module in part.Modules)
+            {
+                var light = module as ModuleLight;
+                if (light == null) continue;
+                bool previous;
+                if (!weldLightStates.TryGetValue(light, out previous) || previous != light.isOn)
+                {
+                    weldLightStates[light] = light.isOn;
+                    weldLightPending[light] = now + 1.0f;
+                }
+                float due;
+                if (!weldLightPending.TryGetValue(light, out due) || now < due) continue;
+                weldLightPending.Remove(light);
+                var details = new List<string>();
+                if (light.lights != null)
+                    foreach (Light lamp in light.lights)
+                        if (lamp != null) details.Add(lamp.name + ":enabled=" + lamp.enabled + ":intensity=" + lamp.intensity +
+                            ":active=" + lamp.gameObject.activeInHierarchy + ":type=" + lamp.type + ":range=" + lamp.range +
+                            ":angle=" + lamp.spotAngle + ":color=" + lamp.color + ":mask=" + lamp.cullingMask +
+                            ":forward=" + lamp.transform.forward.ToString("F4") + ":position=" + part.transform.InverseTransformPoint(lamp.transform.position).ToString("F4"));
+                GeometryLog.Info("[weld-light] settled switch; part=" + part.name + "; moduleID=" + light.moduleID +
+                    "; isOn=" + light.isOn + "; castLight=" + light.castLight + "; useAutoDim=" + light.useAutoDim +
+                    "; colorChanger=" + light.colorChanger + "; renderer=" + light.lightMeshRendererName +
+                    "; lights=" + string.Join(", ", details.ToArray()));
+            }
+        }
+
         private void LateUpdate()
         {
+            UpdateWeldLightEmission();
+            SampleWeldLightStates();
             if (editorGeometryPending && HighLogic.LoadedSceneIsEditor && Time.realtimeSinceStartup >= editorGeometryTime)
             {
                 editorGeometryPending = false;
@@ -557,6 +768,7 @@ namespace PartSculptor
                 CheckWeldAirlock("flight ready");
                 if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
             }
+            SampleWeldPhysicsStartup();
             SampleWeldFlight();
         }
     }

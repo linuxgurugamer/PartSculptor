@@ -1066,6 +1066,7 @@ namespace PartSculptor
                         MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
                         MorphedPartExporter.ValidateWeldDestination(previewText, weldAsSubassembly);
                         MorphedPartExporter.ValidateWeldParachuteConfig(previewText);
+                        MorphedPartExporter.ValidateWeldGlowStripConfig(previewText);
                     }
                     if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
                     previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
@@ -1974,6 +1975,8 @@ namespace PartSculptor
             internal readonly List<WeldLegacyEffect> LegacyEffects = new List<WeldLegacyEffect>();
             internal readonly List<WeldLegacyTransform> LegacyTransforms = new List<WeldLegacyTransform>();
             internal readonly HashSet<ConfigNode.Value> ConvertedLegacyValues = new HashSet<ConfigNode.Value>();
+            // Explicit opt-in for a lens whose original animation could not be exported.
+            internal readonly HashSet<string> LightEmissionFallbackIds = new HashSet<string>(StringComparer.Ordinal);
             internal readonly List<WeldAnimationGroup> OwnedAnimationGroups = new List<WeldAnimationGroup>();
             internal readonly Dictionary<ConfigNode, WeldAnimationGroup> AnimationProviders = new Dictionary<ConfigNode, WeldAnimationGroup>();
             internal readonly Dictionary<ConfigNode, WeldAnimationGroup> CargoAnimationProviders = new Dictionary<ConfigNode, WeldAnimationGroup>();
@@ -2108,7 +2111,7 @@ namespace PartSculptor
         [Flags]
         internal enum WeldFeatures
         {
-            None = 0, ConfigModules = 1, RuntimeModules = 2, IVA = 4, Crew = 8
+            None = 0, ConfigModules = 1, RuntimeModules = 2, IVA = 4, Crew = 8, GlowStrip = 16
         }
         internal static WeldFeatures GetWeldFeatures(IEnumerable<Part> parts)
         {
@@ -2117,12 +2120,13 @@ namespace PartSculptor
             {
                 if (p == null || p.partInfo == null || p.partInfo.partConfig == null) continue;
                 if (p.CrewCapacity > 0) result |= WeldFeatures.Crew;
+                if (HasWeldGlowStrip(p)) result |= WeldFeatures.GlowStrip;
                 if (p.partInfo.partConfig.GetNodes("INTERNAL").Length > 0) result |= WeldFeatures.IVA;
                 foreach (ConfigNode m in p.partInfo.partConfig.GetNodes("MODULE"))
                     if (!IsBakedWeldModule(p, m)) result |= WeldFeatures.ConfigModules;
                 var retained = RetainedWeldModules(p, false);
                 foreach (PartModule m in p.Modules)
-                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m))
+                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName))
                         result |= WeldFeatures.RuntimeModules;
             }
             return result;
@@ -2142,9 +2146,11 @@ namespace PartSculptor
             var messages = new List<string>();
             if ((features & WeldFeatures.ConfigModules) != 0)
                 messages.Add(removeFunctionality ? "Functional module definitions will be removed." :
-                    "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated and ModuleJettison is commented out), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips and linked cargo bays are experimental. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
+                    "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated and ModuleJettison is commented out), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips, ModuleLight clips and linked cargo bays are experimental. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
             if ((features & WeldFeatures.RuntimeModules) != 0)
                 messages.Add("Unmapped runtime modules are omitted.");
+            if ((features & WeldFeatures.GlowStrip) != 0)
+                messages.Add(WeldGlowStripWarning);
             if ((features & WeldFeatures.IVA) != 0)
                 messages.Add(removeFunctionality ? "IVA will be removed." :
                     "One IVA reference is retained (reference part preferred); any additional IVAs are omitted. IVA placement may need manual fixes.");
@@ -2421,6 +2427,7 @@ namespace PartSculptor
             string type = module.GetValue("name") ?? "";
             if (Baked.Contains(type) || IsWeldVisualSwitcher(module)) return true;
             if (IsWeldPartInfo(type)) return true;
+            if (IsWeldGlowStrip(type)) return true;
             if (type != "ModuleB9PartSwitch" || part == null || part.partInfo == null || part.partInfo.partConfig == null) return false;
             // A patch can turn an original fuel-only switch into a visual switch.
             string id = module.GetValue("moduleID");
@@ -2454,6 +2461,28 @@ namespace PartSculptor
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
             if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldParachuteModule)))
                 throw new InvalidOperationException(WeldParachuteError);
+        }
+        // GlowStripX depends on the original strip's runtime setup. A static MU
+        // snapshot does not reconstruct that setup; retaining the controller can
+        // throw on every OnGUI call. Do not disable unrelated light modules.
+        internal const string WeldGlowStripWarning = "GlowStripX is omitted from welded parts. The exported strip is a visual snapshot; its interactive color, brightness and on/off controls are not retained.";
+        static bool IsWeldGlowStrip(string type)
+        { return type == "GlowStripX"; }
+        static bool HasWeldGlowStrip(Part p)
+        {
+            if (p == null) return false;
+            if (p.Modules != null)
+                foreach (PartModule module in p.Modules)
+                    if (module != null && IsWeldGlowStrip(module.moduleName)) return true;
+            ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
+            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldGlowStrip));
+        }
+        internal static void ValidateWeldGlowStripConfig(string text)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldGlowStrip)))
+                throw new InvalidOperationException(WeldGlowStripWarning + " Remove GlowStripX from the config preview.");
         }
         // PartInfo metadata describes each original part, not the resulting weld.
         // Match the exact module name; leave ModulePartInfoInPAW and single-part exports alone.
@@ -2768,7 +2797,10 @@ namespace PartSculptor
                 if ((value.name.EndsWith("TransformName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("transformName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("transform", StringComparison.OrdinalIgnoreCase) ||
-                    value.name.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase)) &&
+                    value.name.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("lightName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("lightMeshRendererName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("flareRendererName", StringComparison.OrdinalIgnoreCase)) &&
                     !string.IsNullOrEmpty(value.value) && names.TryGetValue(value.value, out replacement)) value.value = replacement;
             }
             foreach (ConfigNode child in node.nodes) RemapWeldTransformReferences(child, names);
@@ -2894,6 +2926,81 @@ namespace PartSculptor
             }
             return result;
         }
+        // ModuleColorChanger normally scans the entire PART model. A welded model
+        // contains unrelated emissive meshes, so resolve its original renderer
+        // selection before combining any identical controller definitions.
+        internal static bool HasWeldColorChanger(WeldSource source)
+        { return WeldConfigModules(source.Config).Any(m => m.GetValue("name") == "ModuleColorChanger"); }
+        static ConfigNode WeldColorRendererConfig(WeldSource source, ConfigNode module)
+        {
+            string id = module.GetValue("moduleID") ?? "colorChanger";
+            ConfigNode loaded = source.Part.partInfo.partConfig;
+            if (loaded != null)
+            {
+                var matches = WeldConfigModules(loaded).Where(m => m.GetValue("name") == "ModuleColorChanger" &&
+                    (m.GetValue("moduleID") ?? "colorChanger") == id).ToArray();
+                if (matches.Length == 1) return matches[0];
+            }
+            return module;
+        }
+        static IEnumerable<Renderer> WeldColorRenderers(WeldSource source, ConfigNode module)
+        {
+            ConfigNode filters = WeldColorRendererConfig(source, module);
+            var included = new HashSet<string>(filters.GetValues("includedRenderer"), StringComparer.Ordinal);
+            var excluded = new HashSet<string>(filters.GetValues("excludedRenderer"), StringComparer.Ordinal);
+            return source.Model.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled &&
+                (r is MeshRenderer || r is SkinnedMeshRenderer) && r.GetComponentInParent<Part>() == source.Part &&
+                (included.Count == 0 || included.Contains(r.name)) && !excluded.Contains(r.name));
+        }
+        static void ScopeWeldColorChanger(ConfigNode definition, List<WeldEngineModuleGroup> group,
+            List<WeldSource> sources, HashSet<string> used)
+        {
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var entry in group)
+            {
+                WeldSource source = entry.Source;
+                int index = sources.IndexOf(source);
+                foreach (Renderer renderer in WeldColorRenderers(source, entry.Module))
+                {
+                    string name = renderer.name;
+                    // Leave uniquely named renderers intact (other modules can refer
+                    // to these names). Reserve source-specific names only for collisions.
+                    if (!source.TransformNames.ContainsKey(name) && sources.Any(other => other != source &&
+                        other.Model.GetComponentsInChildren<Transform>(false).Any(t =>
+                            t.GetComponentInParent<Part>() == other.Part && t.name == name)))
+                        ReserveWeldAnimationTransformName(source, name, index, used);
+                    string exportedName = WeldExportTransformName(source, renderer.transform);
+                    names.Add(exportedName);
+                    // Extra skinned visuals on the same transform are emitted as
+                    // independent identity children by the MU writer.
+                    var mesh = renderer.transform.GetComponent<MeshRenderer>();
+                    int skins = renderer.transform.GetComponents<SkinnedMeshRenderer>().Count(r => r.enabled && r.gameObject.activeInHierarchy);
+                    int extras = Math.Max(0, skins - (mesh != null && mesh.enabled ? 0 : 1));
+                    for (int i = 1; i <= extras; ++i) names.Add(exportedName + "_skin_" + i);
+                }
+            }
+            // Existing engine transform remaps can intentionally share a name. Do
+            // not permit a renderer whitelist to reach a source outside this group.
+            var groupSources = new HashSet<WeldSource>(group.Select(g => g.Source));
+            foreach (WeldSource other in sources.Where(s => !groupSources.Contains(s)))
+                if (other.Model.GetComponentsInChildren<Renderer>(false).Any(r => r.enabled &&
+                    r.GetComponentInParent<Part>() == other.Part && names.Contains(WeldExportTransformName(other, r.transform))))
+                    throw new InvalidOperationException("Cannot isolate welded color changer renderer names on " + other.Part.partInfo.title);
+            // Empty include lists are wildcard searches in the stock controller.
+            // Never allow an unresolved source binding to become a global search.
+            if (names.Count == 0)
+            {
+                string absent = "weld_missing_color_renderer";
+                while (!used.Add(absent)) absent += "_";
+                names.Add(absent);
+            }
+            while (definition.HasValue("includedRenderer")) definition.RemoveValue("includedRenderer");
+            while (definition.HasValue("excludedRenderer")) definition.RemoveValue("excludedRenderer");
+            foreach (string name in names.OrderBy(n => n, StringComparer.Ordinal))
+                definition.AddValue("includedRenderer", name);
+            Log.Info("[weld-light] scoped ModuleColorChanger; moduleID=" + definition.GetValue("moduleID") +
+                "; renderers=" + string.Join(", ", names.OrderBy(n => n, StringComparer.Ordinal).ToArray()));
+        }
         static void PlanGeneralWeldModules(List<WeldSource> sources, bool removeFunctionality)
         {
             if (removeFunctionality) return;
@@ -2923,12 +3030,17 @@ namespace PartSculptor
                     if (!groups.TryGetValue(key, out group)) groups.Add(key, group = new List<WeldEngineModuleGroup>());
                     group.Add(new WeldEngineModuleGroup { Source = source, Module = module });
                 }
+            var used = new HashSet<string>(sources.SelectMany(s => s.Model.GetComponentsInChildren<Transform>(false)
+                .Select(t => t.name)).Concat(sources.SelectMany(s => s.TransformNames.Values)), StringComparer.Ordinal);
             foreach (var group in groups.Values)
             {
-                if (group.Count < 2) continue;
                 var first = group[0];
-                first.Source.MergedDefinitions.Add(first.Module, MergeGeneralWeldDefinition(group.Select(g => g.Module).ToList()));
-                first.Source.GeneralModuleCopies.Add(first.Module, group.Count);
+                bool colorChanger = first.Module.GetValue("name") == "ModuleColorChanger";
+                if (group.Count < 2 && !colorChanger) continue;
+                ConfigNode definition = MergeGeneralWeldDefinition(group.Select(g => g.Module).ToList());
+                if (colorChanger) ScopeWeldColorChanger(definition, group, sources, used);
+                first.Source.MergedDefinitions.Add(first.Module, definition);
+                if (group.Count > 1) first.Source.GeneralModuleCopies.Add(first.Module, group.Count);
                 foreach (var duplicate in group.Skip(1)) duplicate.Source.MergedModules.Add(duplicate.Module);
             }
         }
@@ -2952,6 +3064,12 @@ namespace PartSculptor
         }
         static bool IsWeldAnimationModule(ConfigNode module)
         { return module.GetValue("name") == "ModuleAnimateGeneric"; }
+        internal static bool IsWeldLightModule(ConfigNode module)
+        { return module.GetValue("name") == "ModuleLight"; }
+        static bool IsWeldAnimationController(ConfigNode module)
+        { return IsWeldAnimationModule(module) || IsWeldLightModule(module); }
+        internal static bool HasWeldAnimationName(ConfigNode module)
+        { return IsWeldAnimationModule(module) || (IsWeldLightModule(module) && !string.IsNullOrEmpty(module.GetValue("animationName"))); }
         static bool IsWeldCargoBay(ConfigNode module)
         { return module.GetValue("name") == "ModuleCargoBay"; }
         internal static string WeldWrapperName(WeldSource source, int index)
@@ -2975,11 +3093,63 @@ namespace PartSculptor
             {
                 WeldSource source = sources[index];
                 ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
-                if (modules.Any(IsWeldAnimationModule))
+                if (modules.Any(IsWeldAnimationController))
                     foreach (string name in source.Model.GetComponentsInChildren<Transform>(false)
                         .Where(t => t.GetComponentInParent<Part>() == source.Part && t.name.Contains("/")).Select(t => t.name).Distinct())
                         if (!source.TransformNames.ContainsKey(name) || source.TransformNames[name].Contains("/"))
                             ReserveWeldAnimationTransformName(source, name, index, used);
+                foreach (ConfigNode light in modules.Where(IsWeldLightModule))
+                {
+                    ModuleLight live = FindWeldLiveLightModule(source, light);
+                    if (live == null) throw new InvalidOperationException("Cannot match live ModuleLight on " + source.Part.partInfo.title);
+                    var definition = Copy(light);
+                    // The loaded model is authoritative, including ReStock changes.
+                    definition.SetValue("lightName", live.lightName ?? "", true);
+                    definition.SetValue("flareRendererName", live.flareRendererName ?? "", true);
+                    definition.SetValue("movementTransformName", live.movementTransformName ?? "", true);
+                    definition.SetValue("movementPitchTransformName", live.movementPitchTransformName ?? "", true);
+                    definition.SetValue("movementRotateTransformName", live.movementRotateTransformName ?? "", true);
+                    definition.SetValue("useAnimationDim", live.useAnimationDim.ToString(), true);
+                    definition.SetValue("useAutoDim", live.useAutoDim.ToString(), true);
+                    definition.SetValue("castLight", live.castLight.ToString(), true);
+                    // An explicit color-controller link must be local to this original part.
+                    // Do not accidentally link a dome light to the pod's color changer.
+                    string colorChanger = live.colorChanger;
+                    bool hasLocalColorChanger = !string.IsNullOrEmpty(colorChanger) && modules.Any(m =>
+                        m.GetValue("name") == "ModuleColorChanger" && (m.GetValue("moduleID") ?? "colorChanger") == colorChanger);
+                    if (hasLocalColorChanger && sources.Any(other => other != source && WeldConfigModules(other.Config).Any(m =>
+                        m.GetValue("name") == "ModuleColorChanger" && (m.GetValue("moduleID") ?? "colorChanger") == colorChanger)))
+                        throw new InvalidOperationException("Cannot weld light with ambiguous linked colorChanger ID '" + colorChanger + "'. Use distinct source controller IDs.");
+                    definition.SetValue("colorChanger", hasLocalColorChanger ? colorChanger : "", true);
+                    var renderers = source.Model.GetComponentsInChildren<MeshRenderer>(false)
+                        .Where(r => r.enabled && r.GetComponentInParent<Part>() == source.Part).ToArray();
+                    string renderer = live.lightMeshRendererName;
+                    if (!renderers.Any(r => r.name == renderer)) renderer = renderers.FirstOrDefault()?.name;
+                    if (!string.IsNullOrEmpty(renderer)) definition.SetValue("lightMeshRendererName", renderer, true);
+                    // Use unique names across source parts, including nested LIGHT definitions.
+                    foreach (ConfigNode node in new[] { definition }.Concat(definition.GetNodes("LIGHT")))
+                        foreach (string field in new[] { "lightName", "lightMeshRendererName", "flareRendererName", "movementTransformName", "movementPitchTransformName", "movementRotateTransformName" })
+                        {
+                            string target = node.GetValue(field);
+                            if (string.IsNullOrEmpty(target)) continue;
+                            var matches = source.Model.GetComponentsInChildren<Transform>(false)
+                                .Where(t => t.name == target && t.GetComponentInParent<Part>() == source.Part).ToArray();
+                            if (matches.Length > 1) throw new InvalidOperationException("Ambiguous light transform '" + target + "' on " + source.Part.partInfo.title);
+                            if (matches.Length == 1 && !source.TransformNames.ContainsKey(target))
+                                ReserveWeldAnimationTransformName(source, target, index, used);
+                            else if (matches.Length == 0)
+                            {
+                                // Avoid accidentally binding an identically named transform on a different part.
+                                string absent = "weld_missing_light_" + index + "_" + WeldAnimationToken(target);
+                                while (!used.Add(absent)) absent += "_";
+                                node.SetValue(field, absent, true);
+                                Log.Info("[weld-light] source target not found: " + field + "=" + target + "; part=" + source.Part.partInfo.name);
+                            }
+                        }
+                    // Explicit module IDs prevent independent light controls from sharing identity.
+                    definition.SetValue("moduleID", "weld_light_" + index.ToString(CultureInfo.InvariantCulture) + "_" + Array.IndexOf(modules, light).ToString(CultureInfo.InvariantCulture), true);
+                    source.MergedDefinitions.Add(light, definition);
+                }
                 foreach (ConfigNode bay in modules.Where(IsWeldCargoBay))
                 {
                     if (!WeldBool(bay, "useBayContainer", false)) continue;
@@ -3021,6 +3191,18 @@ namespace PartSculptor
             if (live.Length == 1 && configs.Length == 1) return live[0];
             return null;
         }
+        static ModuleLight FindWeldLiveLightModule(WeldSource source, ConfigNode module)
+        {
+            var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleLight>().ToArray();
+            var configs = WeldConfigModules(source.Config).Where(IsWeldLightModule).ToArray();
+            string name = module.GetValue("lightName") ?? "toggleableLight";
+            string id = module.GetValue("moduleID") ?? "lightModule";
+            var exact = live.Where(m => m.lightName == name && m.moduleID == id).ToArray();
+            if (exact.Length == 1 && configs.Count(m => (m.GetValue("lightName") ?? "toggleableLight") == name && (m.GetValue("moduleID") ?? "lightModule") == id) == 1) return exact[0];
+            var byId = live.Where(m => m.moduleID == id).ToArray();
+            if (byId.Length == 1 && configs.Count(m => (m.GetValue("moduleID") ?? "lightModule") == id) == 1) return byId[0];
+            return live.Length == 1 && configs.Length == 1 ? live[0] : null;
+        }
         static bool WeldAnimationRootIsUsable(WeldSource source, Animation animation)
         {
             if (animation == null || !animation.gameObject.activeInHierarchy ||
@@ -3051,7 +3233,9 @@ namespace PartSculptor
             string requested = module.GetValue("animationName");
             actualName = requested;
             var bindings = new List<WeldAnimationBinding>();
-            ModuleAnimateGeneric live = FindWeldLiveAnimationModule(source, module);
+            ModuleAnimateGeneric live = IsWeldAnimationModule(module) ? FindWeldLiveAnimationModule(source, module) : null;
+            ModuleLight light = IsWeldLightModule(module) ? FindWeldLiveLightModule(source, module) : null;
+            if (light != null) actualName = light.animationName;
             Animation controller = null;
             AnimationClip controllerClip = null;
             if (live != null)
@@ -3104,12 +3288,62 @@ namespace PartSculptor
                         "; active=" + animation.gameObject.activeInHierarchy + "; usableRoot=" + usableRoot + "; states=" + string.Join(", ", names.ToArray()));
                 }
             }
+            if (light != null && bindings.Count != 0)
+            {
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var binding in bindings)
+                {
+                    var registered = new List<string>();
+                    foreach (AnimationState state in binding.Animation)
+                        if (state != null && state.clip == binding.Clip) registered.Add(state.name);
+                    if (registered.Contains(actualName)) keys.Add(actualName);
+                    else if (registered.Count == 1) keys.Add(registered[0]);
+                    else throw new InvalidOperationException("Ambiguous registered light animation on " + source.Part.partInfo.title);
+                }
+                if (keys.Count != 1) throw new InvalidOperationException("Conflicting registered light animation names on " + source.Part.partInfo.title);
+                actualName = keys.First();
+            }
             Log.Info("[weld-animation] resolve part=" + source.Part.partInfo.name + "; configured=" + requested +
-                "; live=" + (live == null ? "<unmatched>" : live.animationName) + "; resolved=" + actualName + "; bindings=" + bindings.Count);
+                "; live=" + (light != null ? light.animationName : (live == null ? "<unmatched>" : live.animationName)) + "; resolved=" + actualName + "; bindings=" + bindings.Count);
             foreach (var binding in bindings)
                 Log.Info("[weld-animation] resolved clip=" + binding.Clip.name + "; root=" + binding.Animation.transform.name +
                     "; legacy=" + binding.Clip.legacy + "; duration=" + binding.Clip.length);
             return bindings;
+        }
+        // Never invent an emissive target from an arbitrary renderer. Only a named
+        // source lens with one supported material and no source color controller
+        // may receive the missing-animation fallback.
+        static void PlanWeldLightEmissionFallback(WeldSource source, ConfigNode module, ConfigNode definition)
+        {
+            if (!WeldBool(definition, "castLight", true) || !string.IsNullOrEmpty(definition.GetValue("colorChanger"))) return;
+            ModuleLight live = FindWeldLiveLightModule(source, module);
+            string target = live == null ? null : live.lightMeshRendererName;
+            if (string.IsNullOrEmpty(target) || target != definition.GetValue("lightMeshRendererName")) return;
+            var matches = source.Model.GetComponentsInChildren<MeshRenderer>(false).Where(r => r.enabled &&
+                r.name == target && r.GetComponentInParent<Part>() == source.Part).ToArray();
+            if (matches.Length != 1) return;
+            Material[] slots = matches[0].sharedMaterials;
+            if (slots.Length != 1 || slots[0] == null || !slots[0].HasProperty("_EmissiveColor")) return;
+            if (WeldConfigModules(source.Config).Any(m => m.GetValue("name") == "ModuleColorChanger" &&
+                WeldColorRenderers(source, m).Any(r => r == matches[0]))) return;
+            string id = definition.GetValue("moduleID");
+            if (string.IsNullOrEmpty(id)) return;
+            source.LightEmissionFallbackIds.Add(id);
+            Log.Info("[weld-light] planned missing-animation emissive fallback; moduleID=" + id + "; lens=" + target);
+        }
+        static bool SetWeldLightEmissionFallback(ConfigNode cfg, ConfigNode marker, List<WeldSource> sources, bool removeFunctionality)
+        {
+            var planned = new HashSet<string>(sources.SelectMany(s => s.LightEmissionFallbackIds), StringComparer.Ordinal);
+            string value = removeFunctionality ? "" : string.Join(",", WeldConfigModules(cfg).Where(m => IsWeldLightModule(m) &&
+                planned.Contains(m.GetValue("moduleID")) && string.IsNullOrEmpty(m.GetValue("animationName")) &&
+                string.IsNullOrEmpty(m.GetValue("colorChanger")) && WeldBool(m, "useAutoDim", false) &&
+                !WeldBool(m, "useAnimationDim", false) && WeldBool(m, "castLight", true))
+                .Select(m => m.GetValue("moduleID")).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToArray());
+            string[] prior = marker.GetValues("lightEmissionFallback");
+            if (value.Length == 0 && prior.Length == 0 || prior.Length == 1 && prior[0] == value) return false;
+            while (marker.HasValue("lightEmissionFallback")) marker.RemoveValue("lightEmissionFallback");
+            if (value.Length != 0) marker.AddValue("lightEmissionFallback", value);
+            return true;
         }
         static void PlanWeldAnimations(List<WeldSource> sources, bool removeFunctionality)
         {
@@ -3120,13 +3354,35 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 var localNames = new HashSet<string>(StringComparer.Ordinal);
                 var resolvedNames = new HashSet<string>(StringComparer.Ordinal);
-                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldAnimationModule))
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldAnimationController))
                 {
+                    bool isLight = IsWeldLightModule(module);
                     string originalName = module.GetValue("animationName");
-                    if (string.IsNullOrEmpty(originalName) || !localNames.Add(originalName))
+                    if (!isLight && (string.IsNullOrEmpty(originalName) || !localNames.Add(originalName)))
                         throw new InvalidOperationException("Missing or duplicate ModuleAnimateGeneric animationName on " + source.Part.partInfo.title);
                     string actualName;
                     var bindings = ResolveWeldAnimationBindings(source, module, out actualName);
+                    ConfigNode definition = isLight ? source.MergedDefinitions[module] : Copy(module);
+                    if (isLight && bindings.Count == 0)
+                    {
+                        // ModuleLight can retain a legacy animation name and dim flag
+                        // even when its loaded model has no such Animation clip.
+                        // Keep the light controller and use stock automatic dimming
+                        // instead of inventing a clip or rejecting the entire weld.
+                        bool animationDim = WeldBool(definition, "useAnimationDim", false);
+                        bool autoDim = animationDim || WeldBool(definition, "useAutoDim", false);
+                        while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
+                        definition.AddValue("animationName", "");
+                        while (definition.HasValue("useAnimationDim")) definition.RemoveValue("useAnimationDim");
+                        definition.AddValue("useAnimationDim", "False");
+                        while (definition.HasValue("useAutoDim")) definition.RemoveValue("useAutoDim");
+                        definition.AddValue("useAutoDim", autoDim.ToString());
+                        if (animationDim && autoDim) PlanWeldLightEmissionFallback(source, module, definition);
+                        Log.Info("[weld-light] no usable animation; using non-animation light control: part=" +
+                            source.Part.partInfo.name + "; configured=" + originalName + "; resolved=" + actualName +
+                            "; previousAnimationDim=" + animationDim + "; useAnimationDim=False; useAutoDim=" + autoDim);
+                        continue;
+                    }
                     if (bindings.Count == 0)
                         throw new InvalidOperationException("Cannot weld animation '" + originalName + "' on " + source.Part.partInfo.title +
                             ": no usable live legacy Animation clip (resolved name '" + actualName + "'). See [weld-animation] in KSP.log; check the config source or choose a static weld.");
@@ -3136,7 +3392,6 @@ namespace PartSculptor
                     WrapMode wrap = bindings[0].Clip.wrapMode;
                     if (bindings.Any(b => Mathf.Abs(b.Clip.length - duration) > 0.0001f || b.Clip.wrapMode != wrap))
                         throw new InvalidOperationException("Animation '" + originalName + "' has incompatible durations or wrap modes on " + source.Part.partInfo.title);
-                    ConfigNode definition = Copy(module);
                     while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
                     definition.AddValue("animationName", actualName);
                     // Preserve each controller's restrictions and crew settings.
@@ -3152,8 +3407,8 @@ namespace PartSculptor
                     var group = new WeldAnimationGroup { Source = source, Module = module, Name = actualName,
                         OriginalName = originalName, Duration = duration, Wrap = wrap };
                     groups.Add(group);
-                    definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
-                    source.MergedDefinitions.Add(module, definition);
+                    if (!isLight) definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
+                    if (!isLight) source.MergedDefinitions.Add(module, definition);
                     source.GeneralModuleCopies.Add(module, 1);
                     source.OwnedAnimationGroups.Add(group);
                     source.AnimationProviders.Add(module, group);
@@ -3171,6 +3426,8 @@ namespace PartSculptor
             foreach (WeldAnimationGroup group in groups)
             {
                 string name = group.Name;
+                bool duplicate = nameCounts[name] > 1;
+                int duplicateNumber = 0;
                 bool safe = !string.IsNullOrWhiteSpace(name) && name == name.Trim() &&
                     name.IndexOfAny(new[] { '\r', '\n', '{', '}', '#' }) < 0 && !name.Contains("//");
                 if (safe && nameCounts[name] == 1)
@@ -3189,12 +3446,15 @@ namespace PartSculptor
                     }
                     while (reservedNames.Contains(name) || !usedNames.Add(name));
                     nextSuffix[stem] = suffix;
+                    if (duplicate) duplicateNumber = suffix;
                 }
                 group.Name = name;
                 ConfigNode definition = group.Source.MergedDefinitions[group.Module];
                 // Remove duplicate values, including from original config files.
                 while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
                 definition.AddValue("animationName", group.Name);
+                if (duplicateNumber > 0)
+                    NumberWeldAnimationActions(group, definition, duplicateNumber);
                 Log.Info("[weld-animation] final binding: configured=" + group.OriginalName +
                     "; exported=" + group.Name + "; animationName=" + definition.GetValue("animationName"));
             }
@@ -3204,11 +3464,34 @@ namespace PartSculptor
             var reserved = new HashSet<string>(groups.Select(g => g.Module.GetValue("moduleID") ?? "genericAnim"), StringComparer.Ordinal);
             foreach (WeldAnimationGroup group in groups)
             {
+                if (IsWeldLightModule(group.Module)) continue;
                 string id = group.Module.GetValue("moduleID") ?? "genericAnim";
                 if (ids.Add(id)) continue;
                 string unique = group.Name;
                 while (reserved.Contains(unique) || !ids.Add(unique)) unique += "_";
                 group.Source.MergedDefinitions[group.Module].SetValue("moduleID", unique, true);
+            }
+        }
+        // Use the same number as the MU clip suffix for PAW events and action groups.
+        // Resolve localization before appending the suffix; a modified #autoLOC key
+        // would not be recognized by the stock module.
+        static void NumberWeldAnimationActions(WeldAnimationGroup group, ConfigNode definition, int number)
+        {
+            if (!IsWeldAnimationModule(group.Module)) return;
+            ModuleAnimateGeneric live = FindWeldLiveAnimationModule(group.Source, group.Module);
+            string suffix = " (" + number.ToString(CultureInfo.InvariantCulture) + ")";
+            foreach (string field in new[] { "startEventGUIName", "endEventGUIName", "actionGUIName" })
+            {
+                string label = definition.GetValue(field);
+                if (label == null && live != null)
+                    label = field == "startEventGUIName" ? live.startEventGUIName :
+                        field == "endEventGUIName" ? live.endEventGUIName : live.actionGUIName;
+                // Stock ModuleAnimateGeneric defaults all three fields to this key.
+                if (string.IsNullOrWhiteSpace(label)) label = "#autoLOC_6001354";
+                label = ResolveDisplayText(label);
+                if (string.IsNullOrWhiteSpace(label) || label == "#autoLOC_6001354") label = "Toggle";
+                while (definition.HasValue(field)) definition.RemoveValue(field);
+                definition.AddValue(field, LocalizationValue(label + suffix));
             }
         }
         // A cargo bay has a spatial shielding volume. Keep one MODULE per bay
@@ -3267,7 +3550,7 @@ namespace PartSculptor
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
             ConfigNode[] modules = WeldConfigModules(cfg).ToArray();
             var expected = new HashSet<string>(sources.SelectMany(s => s.OwnedAnimationGroups).Select(g => g.Name), StringComparer.Ordinal);
-            var controllers = modules.Where(IsWeldAnimationModule).ToArray();
+            var controllers = modules.Where(HasWeldAnimationName).ToArray();
             var actual = controllers.Select(m => m.GetValue("animationName")).ToArray();
             if (controllers.Any(m => m.GetValues("animationName").Length != 1) ||
                 actual.Length != expected.Count || !expected.SetEquals(actual))
@@ -3345,6 +3628,7 @@ namespace PartSculptor
                     // B9 has its own additive consolidation, not engine-copy semantics.
                     if (IsWeldB9(module)) continue;
                     if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;
+                    if (IsWeldLightModule(module)) continue;
                     double maxThrust = 0, minThrust = 0;
                     // Do not consolidate a propulsion definition whose thrust is ambiguous.
                     bool engine = IsWeldEngine(module);
@@ -3737,8 +4021,11 @@ namespace PartSculptor
         { return node != null && node.attachedPart != null && selected.Contains(node.attachedPart); }
         static string WeldStackNodeId(int sourceIndex, int nodeIndex, AttachNode node)
         {
-            string id = Regex.Replace(node.id ?? "node", "[^A-Za-z0-9_-]+", "_");
-            return "p" + sourceIndex + "_" + nodeIndex + "_" + id;
+            // KSP parses node_stack_<id> at underscores; p0_0_bottom loads as p0.
+            // Keep the entire generated ID in a single token, even for source IDs with underscores.
+            string id = Regex.Replace(node.id ?? "node", "[^A-Za-z0-9]+", "");
+            return "p" + sourceIndex.ToString(CultureInfo.InvariantCulture) + "n" +
+                nodeIndex.ToString(CultureInfo.InvariantCulture) + "x" + id;
         }
         static void PlanWeldAttachmentNodes(List<WeldSource> sources)
         {
@@ -3802,7 +4089,8 @@ namespace PartSculptor
             return SkipValue(key) || key.StartsWith("node_", StringComparison.Ordinal) ||
                 key == "attachRules" || key == "description" || key == "module" || key == "author" ||
                 key == "crashTolerance" || key == "maxTemp" || key == "breakingForce" ||
-                key == "breakingTorque" || key == "entryCost" || key == "MODEL" || key == "modVersion";
+                key == "breakingTorque" || key == "entryCost" || key == "MODEL" || key == "modVersion" ||
+                string.Equals(key, "PhysicsSignificance", StringComparison.OrdinalIgnoreCase);
         }
         static string[] WeldUnconvertedValues(WeldSource source, string key)
         {
@@ -3948,6 +4236,8 @@ namespace PartSculptor
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
             CopyWeldValues(cfg, sources);
+            // A weld is one physical body, not a physicsless attachment of any one source.
+            cfg.AddValue("PhysicsSignificance", "0");
             cfg.AddValue("modVersion", CurrentWeldModVersion());
             cfg.AddValue("name", name); cfg.AddValue("module", "Part");
             string encodedTitle;
@@ -4054,6 +4344,7 @@ namespace PartSculptor
             weldedMarker.AddValue("version", CurrentWeldModVersion());
             if (subassemblyOnly) weldedMarker.AddValue("subassemblyOnly", "True");
             if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
+            SetWeldLightEmissionFallback(cfg, weldedMarker, sources, removeFunctionality);
             RemoveExcludedExportModules(cfg);
             RemoveWeldPartInfoModules(cfg);
             EnsureExportTags(cfg);
@@ -4186,6 +4477,7 @@ namespace PartSculptor
                         int duplicates = sources[i].DuplicateEngineModules.Count(m => m.GetValue("name") == type);
                         if (type == "ModuleJettison")
                             comment("    " + configCount + " ModuleJettison definition(s) commented out; not active in the welded part.");
+                        else if (IsWeldGlowStrip(type)) comment("    " + WeldGlowStripWarning);
                         else if (removeFunctionality) comment("    Removed by static weld option.");
                         else if (WeldConfigModules(original).Where(m => m.GetValue("name") == type).All(m => IsBakedWeldModule(part, m)))
                             comment("    Baked visual variant switch; not active in the welded part.");
@@ -4257,6 +4549,21 @@ namespace PartSculptor
             report.Append(indent).AppendLine(WeldCommentEnd);
             return report.ToString();
         }
+        // Refuse edited previews that reintroduce IDs KSP would truncate or duplicate.
+        // The same check runs for generated and manually edited final configs.
+        static void ValidateWeldStackNodeIds(ConfigNode cfg)
+        {
+            const string prefix = "node_stack_";
+            var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (ConfigNode.Value field in cfg.values)
+            {
+                if (!field.name.StartsWith(prefix, StringComparison.Ordinal)) continue;
+                string id = field.name.Substring(prefix.Length);
+                if (!Regex.IsMatch(id, "^[A-Za-z0-9]+$") || !ids.Add(id))
+                    throw new InvalidOperationException("Invalid or duplicate welded stack node ID '" + id +
+                        "'. Use unique alphanumeric IDs without underscores and update all module references.");
+            }
+        }
         // Stock Part.CheckBodyLiftAttachment expects an existing stack node ID.
         // The original command pod's bottom node may have been consumed by the weld.
         // Validate the final PART, including edited previews, rather than guessing a
@@ -4300,6 +4607,16 @@ namespace PartSculptor
             }
             return changed;
         }
+        internal static bool NormalizeWeldPhysicsSignificance(ConfigNode cfg)
+        {
+            var fields = cfg.values.Cast<ConfigNode.Value>().Where(v =>
+                string.Equals(v.name, "PhysicsSignificance", StringComparison.OrdinalIgnoreCase)).ToArray();
+            if (fields.Length == 1 && fields[0].name == "PhysicsSignificance" && fields[0].value == "0") return false;
+            foreach (string key in fields.Select(v => v.name).Distinct(StringComparer.Ordinal))
+                while (cfg.HasValue(key)) cfg.RemoveValue(key);
+            cfg.AddValue("PhysicsSignificance", "0");
+            return true;
+        }
         static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality, List<ConfigNode> previewJettison = null)
         {
             ConfigNode root = ConfigNode.Parse(text);
@@ -4314,6 +4631,13 @@ namespace PartSculptor
                 if (cfg.GetValues("modVersion").Length != 1 || cfg.GetValue("modVersion") != modVersion)
                     throw new InvalidOperationException("Cannot stamp the weld version. Use one field per line in the config preview.");
             }
+            // Do not let copied or edited physicsless flags turn the entire weld into
+            // a limited-physics attachment. Normalize only PART-level values.
+            if (NormalizeWeldPhysicsSignificance(cfg))
+            {
+                var normalizedPhysics = new StringBuilder(); WriteConfigNode(normalizedPhysics, cfg, 0); text = normalizedPhysics.ToString();
+            }
+            ValidateWeldStackNodeIds(cfg);
             string validatedBodyLift = ValidateWeldBodyLiftAttachment(text, cfg);
             if (validatedBodyLift != text)
             {
@@ -4367,6 +4691,7 @@ namespace PartSculptor
                 weldedMarker.AddValue("version", modVersion);
                 normalizeMarker = true;
             }
+            if (SetWeldLightEmissionFallback(cfg, weldedMarker, sources, removeFunctionality)) normalizeMarker = true;
             if (normalizeMarker)
             {
                 var normalized = new StringBuilder(); WriteConfigNode(normalized, cfg, 0); text = normalized.ToString();
@@ -4466,6 +4791,7 @@ namespace PartSculptor
             ValidateWeldTitleConfig(configText, name, title);
             ValidateWeldDestination(configText, subassemblyOnly);
             ValidateWeldParachuteConfig(configText);
+            ValidateWeldGlowStripConfig(configText);
             ValidateWeldAnimationConfig(configText, sources);
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);
@@ -4489,7 +4815,7 @@ namespace PartSculptor
     {
         const int Child = 0, EndChild = 1, AnimationRecord = 2, Filter = 7, RendererRecord = 8, Materials = 10,
             Textures = 12, MeshStart = 13, Vertices = 14, UV = 15, UV2 = 16, Normals = 17,
-            Tangents = 18, Triangles = 19, MeshEnd = 22, TagLayer = 24, MeshColliderRecord = 25,
+            Tangents = 18, Triangles = 19, MeshEnd = 22, LightRecord = 23, TagLayer = 24, MeshColliderRecord = 25,
             SphereRecord = 26, CapsuleRecord = 27, BoxRecord = 28, VertexColors = 32;
         Part part;
         readonly string gameData, folder;
@@ -4505,6 +4831,8 @@ namespace PartSculptor
         readonly List<Material> materials = new List<Material>();
         readonly List<Material> weldMaterialSnapshots = new List<Material>();
         int weldSourceIndex;
+        bool weldLightSource;
+        bool weldColorSource;
         readonly Dictionary<Material, Material> sourceMaterialCopies = new Dictionary<Material, Material>();
         readonly List<TextureRecord> textures = new List<TextureRecord>();
         int renderCount, solidCount;
@@ -4607,6 +4935,8 @@ namespace PartSculptor
                         part = source.Part; morph = source.Morph; weldTransformNames = source.TransformNames;
                         weldLegacyTransforms = source.LegacyTransforms;
                         weldSourceIndex = i;
+                        weldLightSource = !removeIVA && source.MergedDefinitions.Keys.Any(MorphedPartExporter.IsWeldLightModule);
+                        weldColorSource = !removeIVA && MorphedPartExporter.HasWeldColorChanger(source);
                         sourceMaterialCopies.Clear();
                         if (!source.Model.gameObject.activeInHierarchy)
                             throw new InvalidOperationException("Inactive source model: " + part.name);
@@ -4615,6 +4945,10 @@ namespace PartSculptor
                         Welded.LogGeometryInventory(part, source.Model, "weld-source", name + "/" + i);
                         int beforeRender = renderCount, beforeSolid = solidCount;
                         PrepareExportColliders(source.Model);
+                        WeldVariantLog.Info("[weld-physics] export source=" + part.partInfo.name +
+                            "; selectedConfigPhysics=" + (source.Config.GetValue("PhysicsSignificance") ?? "(default)") +
+                            "; livePhysics=" + part.PhysicsSignificance + "; liveMass=" + part.mass +
+                            "; bakedMass=" + source.Mass + "; outputPhysics=0");
                         // Preserve editor-disabled solid door colliders if the matching
                         // prefab collider is enabled. Never recover inactive variants.
                         foreach (Collider c in source.Model.GetComponentsInChildren<Collider>(false))
@@ -4638,6 +4972,17 @@ namespace PartSculptor
                         WriteDetachedEvaColliders(w);
                         w.Write(EndChild);
                         ValidateGeometry(beforeRender, beforeSolid);
+                        WeldVariantLog.Info("[weld-physics] source=" + part.partInfo.name +
+                            "; writtenSolidColliders=" + (solidCount - beforeSolid));
+                        foreach (var entry in exportColliders)
+                        {
+                            Collider c = entry.Key;
+                            WeldVariantLog.Info("[weld-physics] export collider=" + ColliderPath(c.transform) +
+                                "; type=" + c.GetType().Name + "; liveTrigger=" + c.isTrigger +
+                                "; exportedTrigger=" + entry.Value + "; liveEnabled=" + c.enabled +
+                                "; layer=" + c.gameObject.layer + "; scale=" + c.transform.lossyScale.ToString("F4") +
+                                "; bounds=" + Welded.GeometryBounds(c.bounds));
+                        }
                         foreach (Collider container in source.WeldCargoContainers)
                             if (!exportColliders.ContainsKey(container))
                                 throw new InvalidOperationException("Cargo bay container collider was not exported: " + container.name);
@@ -4672,10 +5017,23 @@ namespace PartSculptor
             internal Vector3 Position, Scale;
             internal Quaternion Rotation;
             internal float[,] Values;
+            internal readonly List<WeldSampleChannel> Extra = new List<WeldSampleChannel>();
+            internal Light SampleLight, SourceLight;
+            internal MeshRenderer SampleRenderer, SourceRenderer;
+            internal Material SampleMaterial;
+        }
+        sealed class WeldSampleChannel
+        {
+            internal string Property;
+            internal int BindingType;
+            internal Func<float> Read;
+            internal float Baseline;
+            internal float[] Values;
         }
         sealed class WeldSampleCurve
         {
             internal string Path, Property;
+            internal int BindingType;
             internal float[] Times, Values;
         }
         static bool WeldAnimationOwns(Part owner, Transform t)
@@ -4731,6 +5089,60 @@ namespace PartSculptor
                 BuildWeldSampleHierarchy(source, child, clone.transform, nodes);
             }
         }
+        static void AddWeldSampleChannel(WeldSampleNode node, string property, int type, Func<float> read)
+        {
+            node.Extra.Add(new WeldSampleChannel { Property = property, BindingType = type, Read = read, Baseline = read() });
+        }
+        static void CopyWeldSampleLight(Light source, Light target)
+        {
+            target.type = source.type; target.intensity = source.intensity;
+            target.range = source.range; target.color = source.color;
+            target.spotAngle = source.spotAngle; target.enabled = false;
+        }
+        static void PrepareWeldLightSamples(List<WeldSampleNode> nodes)
+        {
+            foreach (WeldSampleNode node in nodes.Where(n => n.Exported))
+            {
+                node.SourceLight = node.Source.GetComponent<Light>();
+                if (node.SourceLight != null)
+                {
+                    node.SampleLight = node.Sample.gameObject.AddComponent<Light>();
+                    CopyWeldSampleLight(node.SourceLight, node.SampleLight);
+                    Light l = node.SampleLight;
+                    AddWeldSampleChannel(node, "m_Intensity", 2, () => l.intensity);
+                    AddWeldSampleChannel(node, "m_Range", 2, () => l.range);
+                    AddWeldSampleChannel(node, "m_SpotAngle", 2, () => l.spotAngle);
+                    foreach (string component in new[] { "r", "g", "b", "a" })
+                    {
+                        string c = component;
+                        AddWeldSampleChannel(node, "m_Color." + c, 2, () => c == "r" ? l.color.r : c == "g" ? l.color.g : c == "b" ? l.color.b : l.color.a);
+                    }
+                }
+                // Only single-material mesh renderers can be sampled unambiguously.
+                node.SourceRenderer = node.Source.GetComponent<MeshRenderer>();
+                if (node.SourceRenderer == null || !node.SourceRenderer.enabled || node.SourceRenderer.sharedMaterials.Length != 1 || node.SourceRenderer.sharedMaterial == null) continue;
+                MeshFilter originalFilter = node.Source.GetComponent<MeshFilter>();
+                if (originalFilter == null || originalFilter.sharedMesh == null) continue;
+                node.Sample.gameObject.AddComponent<MeshFilter>().sharedMesh = originalFilter.sharedMesh;
+                node.SampleRenderer = node.Sample.gameObject.AddComponent<MeshRenderer>();
+                node.SampleRenderer.enabled = false;
+                node.SampleMaterial = new Material(node.SourceRenderer.sharedMaterial);
+                node.SampleRenderer.sharedMaterial = node.SampleMaterial;
+                foreach (string property in new[] { "_EmissiveColor", "_EmissionColor", "_Color", "_TintColor" })
+                {
+                    string prop = property;
+                    if (!node.SampleMaterial.HasProperty(prop)) continue;
+                    foreach (string component in new[] { "r", "g", "b", "a" })
+                    {
+                        string c = component;
+                        AddWeldSampleChannel(node, "material." + prop + "." + c, 1, () => {
+                            Color v = node.SampleRenderer.sharedMaterial.GetColor(prop);
+                            return c == "r" ? v.r : c == "g" ? v.g : c == "b" ? v.b : v.a;
+                        });
+                    }
+                }
+            }
+        }
         static void ResetWeldSamplePose(List<WeldSampleNode> nodes)
         {
             foreach (WeldSampleNode node in nodes)
@@ -4739,6 +5151,9 @@ namespace PartSculptor
                 node.Sample.localRotation = node.Rotation;
                 node.Sample.localScale = node.Scale;
                 node.Sample.gameObject.SetActive(node.ActiveSelf);
+                if (node.SampleLight != null) CopyWeldSampleLight(node.SourceLight, node.SampleLight);
+                if (node.SampleRenderer != null)
+                    node.SampleRenderer.sharedMaterial.CopyPropertiesFromMaterial(node.SourceRenderer.sharedMaterial);
             }
         }
         static float[] WeldPose(Transform t, Quaternion previous)
@@ -4752,7 +5167,7 @@ namespace PartSculptor
         static readonly string[] WeldCurveProperties = { "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z",
             "m_LocalRotation.x", "m_LocalRotation.y", "m_LocalRotation.z", "m_LocalRotation.w",
             "m_LocalScale.x", "m_LocalScale.y", "m_LocalScale.z" };
-        static List<WeldSampleCurve> SampleWeldAnimation(MorphedPartExporter.WeldAnimationBinding binding, int sourceIndex, float duration)
+        static List<WeldSampleCurve> SampleWeldAnimation(MorphedPartExporter.WeldAnimationBinding binding, int sourceIndex, float duration, bool sampleLight)
         {
             var curves = new List<WeldSampleCurve>();
             var nodes = new List<WeldSampleNode>();
@@ -4761,6 +5176,7 @@ namespace PartSculptor
             try
             {
                 BuildWeldSampleHierarchy(binding.Source, binding.Animation.transform, root.transform, nodes);
+                if (sampleLight) PrepareWeldLightSamples(nodes);
                 // The current MU geometry bakes skins, so an animated bone
                 // cannot be represented by a retained transform track alone.
                 if (binding.Animation.GetComponentsInChildren<SkinnedMeshRenderer>(false).Any(r => r.enabled &&
@@ -4768,11 +5184,15 @@ namespace PartSculptor
                     (r.transform == binding.Source.Model || r.transform.IsChildOf(binding.Source.Model))))
                     throw new InvalidOperationException("Cannot export skinned animation '" + binding.Clip.name + "' as a rigid welded animation.");
                 double requested = Math.Ceiling(duration * Math.Max(60.0, binding.Clip.frameRate));
-                if (double.IsNaN(requested) || double.IsInfinity(requested) || requested > 3600 || requested * nodes.Count > 2000000)
+                if (double.IsNaN(requested) || double.IsInfinity(requested) || requested > 3600 || requested * (nodes.Count + nodes.Sum(n => n.Extra.Count)) > 2000000)
                     throw new InvalidOperationException("Weld animation is too large to sample safely: " + binding.Clip.name);
                 int steps = Math.Max(1, (int)requested);
                 float[] times = new float[steps + 1];
-                foreach (WeldSampleNode node in nodes) if (node.Exported) node.Values = new float[steps + 1, 10];
+                foreach (WeldSampleNode node in nodes) if (node.Exported)
+                {
+                    node.Values = new float[steps + 1, 10];
+                    foreach (var channel in node.Extra) channel.Values = new float[steps + 1];
+                }
                 for (int frame = 0; frame <= steps; ++frame)
                 {
                     float fraction = (float)frame / steps;
@@ -4788,6 +5208,7 @@ namespace PartSculptor
                             node.Values[frame - 1, 5], node.Values[frame - 1, 6]);
                         float[] pose = WeldPose(node.Sample, previous);
                         for (int axis = 0; axis < pose.Length; ++axis) node.Values[frame, axis] = pose[axis];
+                        foreach (var channel in node.Extra) channel.Values[frame] = channel.Read();
                     }
                 }
                 foreach (WeldSampleNode node in nodes.Where(n => n.Exported))
@@ -4800,6 +5221,10 @@ namespace PartSculptor
                         for (int frame = 0; frame <= steps; ++frame)
                             if (Mathf.Abs(node.Values[frame, axis] - baseline[axis]) > 0.000001f) { changed[axis] = true; break; }
                     if (changed.Skip(3).Take(4).Any(v => v)) for (int axis = 3; axis <= 6; ++axis) changed[axis] = true;
+                    foreach (var channel in node.Extra)
+                        if (channel.Values.Any(v => Mathf.Abs(v - channel.Baseline) > 0.000001f))
+                            curves.Add(new WeldSampleCurve { Path = WeldAnimationPath(binding.Source, node.Source, sourceIndex),
+                                Property = channel.Property, BindingType = channel.BindingType, Times = times, Values = channel.Values });
                     if (!changed.Any(v => v)) continue;
                     node.Path = WeldAnimationPath(binding.Source, node.Source, sourceIndex);
                     binding.Source.AnimatedWeldTransforms.Add(node.Source);
@@ -4812,10 +5237,20 @@ namespace PartSculptor
                     }
                 }
                 if (curves.Count == 0)
-                    throw new InvalidOperationException("Animation '" + binding.Clip.name + "' has no exportable active transform curves. Material-only and other non-transform animations are not supported.");
+                    throw new InvalidOperationException("Animation '" + binding.Clip.name + "' has no exportable active " + (sampleLight ? "light, emissive or transform" : "transform") + " curves. Unsupported animation bindings cannot be welded.");
                 return curves;
             }
-            finally { UnityEngine.Object.DestroyImmediate(root); }
+            finally
+            {
+                foreach (var node in nodes)
+                {
+                    Material current = node.SampleRenderer == null ? null : node.SampleRenderer.sharedMaterial;
+                    if (current != null && current != node.SampleMaterial && current != node.SourceRenderer.sharedMaterial)
+                        UnityEngine.Object.DestroyImmediate(current);
+                    if (node.SampleMaterial != null) UnityEngine.Object.DestroyImmediate(node.SampleMaterial);
+                }
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
         static Dictionary<MorphedPartExporter.WeldAnimationGroup, List<WeldSampleCurve>> PrepareWeldAnimationCurves(List<MorphedPartExporter.WeldSource> sources)
         {
@@ -4825,7 +5260,7 @@ namespace PartSculptor
                 var curves = new List<WeldSampleCurve>();
                 var paths = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var binding in group.Bindings)
-                    foreach (WeldSampleCurve curve in SampleWeldAnimation(binding, sources.IndexOf(binding.Source), group.Duration))
+                    foreach (WeldSampleCurve curve in SampleWeldAnimation(binding, sources.IndexOf(binding.Source), group.Duration, MorphedPartExporter.IsWeldLightModule(group.Module)))
                     {
                         if (!paths.Add(curve.Path + "\n" + curve.Property))
                             throw new InvalidOperationException("Overlapping animation bindings for '" + group.Name + "': " + curve.Path);
@@ -4854,7 +5289,7 @@ namespace PartSculptor
                 foreach (WeldSampleCurve curve in curves)
                 {
                     w.Write(curve.Path); w.Write(curve.Property);
-                    w.Write(0); // MU transform binding type
+                    w.Write(curve.BindingType); // MU transform (0), material (1), light (2) binding
                     w.Write((int)WrapMode.ClampForever); w.Write((int)WrapMode.ClampForever);
                     w.Write(curve.Times.Length);
                     for (int i = 0; i < curve.Times.Length; ++i)
@@ -5275,6 +5710,11 @@ namespace PartSculptor
                 throw new InvalidOperationException("Skinned meshes are not supported: " + t.name);
             if (!freezeEffects && (t.GetComponent<Animation>() != null || t.GetComponent<Animator>() != null || t.GetComponent<Light>() != null || t.GetComponent<ParticleSystem>() != null))
                 throw new InvalidOperationException("Animated/effect model: " + t.name + ". Use Static snapshot to freeze visible geometry.");
+            if (bakeSkinnedMeshes && weldLightSource)
+            {
+                Light light = t.GetComponent<Light>();
+                if (light != null) WriteWeldLight(w, light);
+            }
             MeshRenderer renderer = t.GetComponent<MeshRenderer>();
             MeshFilter filter = t.GetComponent<MeshFilter>();
             bool hasVisual = renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy;
@@ -5295,7 +5735,7 @@ namespace PartSculptor
                     if (hasVisual)
                     {
                         w.Write(Child);
-                        TransformRecord(w, t.name + "_skin_" + ++skinIndex, Vector3.zero, Quaternion.identity, Vector3.one, eva ? "Untagged" : exportTag, 0);
+                        TransformRecord(w, exportName + "_skin_" + ++skinIndex, Vector3.zero, Quaternion.identity, Vector3.one, eva ? "Untagged" : exportTag, 0);
                     }
                     WriteBakedSkin(w, skin);
                     if (hasVisual) w.Write(EndChild);
@@ -5326,6 +5766,37 @@ namespace PartSculptor
                 if (child.gameObject.activeInHierarchy && child.GetComponentInParent<Part>() == part)
                 { w.Write(Child); WriteObject(w, child); w.Write(EndChild); }
             WriteLegacyTransforms(w, t);
+        }
+        void WriteWeldLight(BinaryWriter w, Light light)
+        {
+            // MU v5 LIGHT record (23). There is no enabled flag in the format;
+            // ModuleLight controls on/off after loading. Keep editor-disabled lights.
+            w.Write(LightRecord); w.Write((int)light.type);
+            float intensity = light.intensity;
+            // The stock controller caches its authored brightness before dimming.
+            // Use that value when available, rather than baking a transient off-state.
+            foreach (ModuleLight controller in part.Modules.Cast<PartModule>().OfType<ModuleLight>())
+            {
+                if (controller.lights == null || controller.brightnessLevels == null) continue;
+                int slot = controller.lights.IndexOf(light);
+                if (slot >= 0 && slot < controller.brightnessLevels.Count && controller.brightnessLevels[slot] > 0)
+                { intensity = controller.brightnessLevels[slot]; break; }
+            }
+            // Some editor controllers dim the light to zero rather than merely disabling it.
+            // Recover a positive authored intensity from the matching prefab, if present.
+            if (intensity <= 0)
+            {
+                Transform original = FaceMorphSupport.PrefabTransform(part, light.transform);
+                Light authored = original == null ? null : original.GetComponent<Light>();
+                if (authored != null && authored.intensity > 0) intensity = authored.intensity;
+            }
+            F(w, intensity); F(w, light.range);
+            Color c = light.color;
+            V4(w, new Vector4(c.r, c.g, c.b, c.a));
+            w.Write(unchecked((uint)light.cullingMask)); F(w, light.spotAngle);
+            WeldVariantLog.Info("[weld-light] exported Light=" + ColliderPath(light.transform) + "; enabled=" + light.enabled + "; liveIntensity=" + light.intensity + "; exportedIntensity=" + intensity +
+                "; type=" + light.type + "; range=" + light.range + "; spotAngle=" + light.spotAngle +
+                "; color=" + light.color + "; cullingMask=" + light.cullingMask + "; forward=" + light.transform.forward.ToString("F4"));
         }
         void WriteBakedSkin(BinaryWriter w, SkinnedMeshRenderer skin)
         {
@@ -5491,6 +5962,12 @@ namespace PartSculptor
         }
         Material CopySourceMaterial(Material original)
         {
+            if (weldLightSource || weldColorSource)
+            {
+                var independent = new Material(original);
+                weldMaterialSnapshots.Add(independent);
+                return independent;
+            }
             Material copy;
             if (!sourceMaterialCopies.TryGetValue(original, out copy))
             {
@@ -5580,8 +6057,20 @@ namespace PartSculptor
         {
             for (int i = 0; i < textures.Count; ++i) if (textures[i].Texture == tex && textures[i].Normal == normal) return i;
             string source = ResolveTexture(tex, normal);
-            string file = "texture_" + textures.Count.ToString("D3", CultureInfo.InvariantCulture) + (normal ? "_NRM" : "") + Path.GetExtension(source).ToLowerInvariant();
-            File.Copy(source, Path.Combine(folder, file));
+            string stem = "texture_" + textures.Count.ToString("D3", CultureInfo.InvariantCulture) + (normal ? "_NRM" : "");
+            string file;
+            if (source != null)
+            {
+                file = stem + Path.GetExtension(source).ToLowerInvariant();
+                File.Copy(source, Path.Combine(folder, file));
+            }
+            else
+            {
+                // Only welded exports permit a color texture snapshot fallback.
+                // Normal maps must retain their original encoded channels.
+                file = stem + ".png";
+                WriteWeldTextureSnapshot(tex, Path.Combine(folder, file));
+            }
             textures.Add(new TextureRecord { Texture = tex, Normal = normal, FileName = file });
             return textures.Count - 1;
         }
@@ -5591,22 +6080,90 @@ namespace PartSculptor
             // Match a real GameDatabase texture by object identity. Never guess from
             // a basename alone, or re-encode a GPU-compressed normal map as a PNG.
             string prefix = gameData.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            string url = tex.name.Replace('\\', '/');
-            string path = Path.GetFullPath(Path.Combine(gameData, url));
-            if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            string url = (tex.name ?? "").Replace('\\', '/');
+            // Texture.name can be an alias; consult the database's canonical URLs
+            // by object identity before falling back to filenames.
+            var database = GameDatabase.Instance;
+            if (bakeSkinnedMeshes && database != null && database.databaseTexture != null)
+                foreach (var entry in database.databaseTexture)
+                {
+                    if (entry == null || entry.texture != tex || string.IsNullOrEmpty(entry.name)) continue;
+                    string entryPath = Path.GetFullPath(Path.Combine(gameData, entry.name));
+                    if (!entryPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (string ext in TextureExtensions)
+                    {
+                        string candidate = entryPath.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? entryPath : entryPath + ext;
+                        if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal)) return candidate;
+                    }
+                }
+            string path = null;
+            string stem = null;
+            try
+            {
+                path = Path.GetFullPath(Path.Combine(gameData, url));
+                stem = Path.GetFileNameWithoutExtension(url);
+            }
+            catch (ArgumentException) { } // A runtime texture name need not be a legal file path.
+            catch (NotSupportedException) { }
+            catch (PathTooLongException) { }
+            if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                 foreach (string ext in TextureExtensions)
                 {
                     string candidate = path.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? path : path + ext;
                     if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal)) return candidate;
                 }
-            string stem = Path.GetFileNameWithoutExtension(url);
-            foreach (string file in Directory.EnumerateFiles(gameData, "*", SearchOption.AllDirectories))
+            if (!string.IsNullOrEmpty(stem))
+                foreach (string file in Directory.EnumerateFiles(gameData, "*", SearchOption.AllDirectories))
+                {
+                    if (!string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (Array.IndexOf(TextureExtensions, Path.GetExtension(file).ToLowerInvariant()) < 0) continue;
+                    if (MatchesTexture(file, prefix, tex, normal)) return file;
+                }
+            if (bakeSkinnedMeshes && !normal && tex is Texture2D)
+                return null;
+            throw new InvalidOperationException("Texture has no identifiable source asset: " + tex.name +
+                (normal ? ". Normal maps require a verified source asset." : ". Runtime-generated textures are not supported for this export or texture type."));
+        }
+        static void WriteWeldTextureSnapshot(Texture tex, string destination)
+        {
+            var source = tex as Texture2D;
+            if (source == null || source.width <= 0 || source.height <= 0)
+                throw new InvalidOperationException("Cannot snapshot welded texture: " + tex.name);
+            // Read back the actual texture, not an unrelated file with a matching
+            // basename. This supports non-readable imported/embedded textures too.
+            // Use the standard color target for PNGs, preserving alpha. The fallback
+            // is an 8-bit color snapshot, not a lossless compressed/HDR asset copy.
+            RenderTexture previous = RenderTexture.active;
+            bool previousSrgb = GL.sRGBWrite;
+            RenderTexture target = null;
+            Texture2D snapshot = null;
+            try
             {
-                if (!string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)) continue;
-                if (Array.IndexOf(TextureExtensions, Path.GetExtension(file).ToLowerInvariant()) < 0) continue;
-                if (MatchesTexture(file, prefix, tex, normal)) return file;
+                target = RenderTexture.GetTemporary(source.width, source.height, 0,
+                    RenderTextureFormat.ARGB32, RenderTextureReadWrite.Default);
+                GL.sRGBWrite = QualitySettings.activeColorSpace == ColorSpace.Linear && target.sRGB;
+                Graphics.Blit(source, target);
+                RenderTexture.active = target;
+                snapshot = new Texture2D(source.width, source.height, TextureFormat.RGBA32, false);
+                snapshot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
+                snapshot.Apply(false, false);
+                byte[] png = snapshot.EncodeToPNG();
+                if (png == null || png.Length == 0) throw new InvalidOperationException("PNG encoding returned no data.");
+                File.WriteAllBytes(destination, png);
+                WeldVariantLog.Info("[weld-texture] captured live texture: " + tex.name +
+                    "; size=" + source.width + "x" + source.height + "; file=" + Path.GetFileName(destination));
             }
-            throw new InvalidOperationException("Texture has no identifiable source asset: " + tex.name + ". Runtime-generated textures are not supported.");
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("Cannot snapshot welded texture '" + tex.name + "': " + ex.Message, ex);
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                GL.sRGBWrite = previousSrgb;
+                if (target != null) RenderTexture.ReleaseTemporary(target);
+                if (snapshot != null) UnityEngine.Object.Destroy(snapshot);
+            }
         }
         static bool MatchesTexture(string file, string prefix, Texture tex, bool normal)
         {
