@@ -822,6 +822,12 @@ namespace PartSculptor
             yield return LoadAsset(modelLoader, modelFile, muPath);
             loadedModel = LoadedAsset(modelLoader) as GameObject;
             if (loadedModel == null) throw new InvalidOperationException("Stock MU loader did not produce a model.");
+            // Verify the actual keys registered by the native MU loader before
+            // compiling the PART. Do not guess a replacement if the clip is absent.
+            if (!MorphedPartExporter.CheckWeldLoadedAnimationNames(loadedModel,
+                config.GetNodes("MODULE").Where(m => m.GetValue("name") == "ModuleAnimateGeneric")
+                    .Select(m => m.GetValue("animationName")), "native MU load"))
+                throw new InvalidOperationException("Welded animationName does not match a unique loaded animation state. See [weld-animation] in KSP.log.");
             loadedModel.name = url + "/model";
             loadedModel.SetActive(false);
             // Stock loaders may parent the prefab to the persistent GameDatabase.

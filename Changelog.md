@@ -1,5 +1,14 @@
 Changelog
 
+0.0.6.123 (2026-12-10)
+	Preserve registered animation state names unless independent welded clips collide; use one final name for MU clips and ModuleAnimateGeneric, canonicalize duplicate animationName fields, and verify exact loaded animation states before experimental part compilation and after normal part initialization.
+
+0.0.6.122 (2026-12-10)
+	Resolve welded animation bindings through the live ModuleAnimateGeneric controller and registered animation states, including renamed clips and root-level Animation components; log configured/live names and candidate clips without exporting inactive variant geometry.
+
+0.0.6.121 (2026-12-10)
+	Experimentally export sampled rigid transform animations for ModuleAnimateGeneric; consolidate compatible controllers, assign unique animation names/layers, and retain individual linked ModuleCargoBay shielding regions with remapped deployment indices, lookup centers and surviving node IDs. Preserve eligible active animated solid colliders; block invalid bindings and unsupported animation types. Refresh version-file modification dates whenever bumping the version.
+
 0.0.6.120
 	Allow developers to skip the first-use welding acknowledgment while GameData/PartSculptor/debug.txt exists. The marker is checked on demand; ordinary acknowledgment remains session-only and per-weld warnings still apply.
 

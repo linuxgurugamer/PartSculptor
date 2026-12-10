@@ -819,6 +819,8 @@ Not exported:
 
 # Weld Parts
 
+Functional welding supports experimental `ModuleAnimateGeneric` rigid transform clips and linked `ModuleCargoBay` modules. See the **Animated welds (experimental)** section of README.md for merging, clip sampling, shielding and limitations. The preceding single-part export limitations remain unchanged.
+
 **Back to:** [README.md → Compatibility](README.md#compatibility)
 
 Experimental feature.

@@ -477,7 +477,24 @@ namespace PartSculptor
         {
             base.OnStartFinished(state);
             if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedSceneIsEditor)
+            {
                 CheckWeldAirlock("OnStartFinished");
+                if (part != null)
+                {
+                    try
+                    {
+                        var names = new List<string>();
+                        foreach (PartModule module in part.Modules)
+                        {
+                            var animation = module as ModuleAnimateGeneric;
+                            if (animation != null) names.Add(animation.animationName);
+                        }
+                        MorphedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
+                            "part OnStartFinished " + part.name, part);
+                    }
+                    catch (Exception ex) { GeometryLog.Info("[weld-animation] loaded check failed: " + ex); }
+                }
+            }
         }
 
         private void SampleWeldFlight()

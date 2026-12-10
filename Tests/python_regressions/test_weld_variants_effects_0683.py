@@ -4,7 +4,8 @@ from pathlib import Path
 SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
 class WeldVariantsEffects(unittest.TestCase):
     def test_source_wrapper_and_live_geometry(self):
-        self.assertIn('"welded_part_" + source.Part.partInfo.name + "_" + i.ToString(CultureInfo.InvariantCulture)', SRC)
+        self.assertIn('"welded_part_" + source.Part.partInfo.name + "_" + index.ToString(CultureInfo.InvariantCulture)', SRC)
+        self.assertIn('TransformRecord(w, MorphedPartExporter.WeldWrapperName(source, i)', SRC)
         self.assertIn('child.gameObject.activeInHierarchy && child.GetComponentInParent<Part>() == part', SRC)
         self.assertIn('renderer != null && renderer.enabled', SRC)
     def test_visual_switches_baked_in_all_retention_paths(self):
