@@ -8,14 +8,15 @@ BAY = S.split('static void PlanWeldCargoBays(',1)[1].split('static void Validate
 PREP = S.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vector3 WeldPoint(',1)[0]
 WRITER = S.split('internal sealed class StaticMuWriter',1)[1]
 class AnimatedCargoWeld(unittest.TestCase):
-    def test_matching_controllers_consolidate_all_bindings(self):
-        for token in ['WeldSignature(definition)', 'duration.ToString("R", CultureInfo.InvariantCulture)',
-                      'source.MergedModules.Add(module)', 'group.Bindings.AddRange(bindings)',
+    def test_independent_controllers_retain_all_bindings(self):
+        for token in ['groups.Add(group)', 'source.GeneralModuleCopies.Add(module, 1)',
+                      'source.MergedDefinitions.Add(module, definition)', 'group.Bindings.AddRange(bindings)',
                       'source.AnimationProviders.Add(module, group)', 'source.OwnedAnimationGroups.Add(group)']:
             self.assertIn(token, PLAN)
+        self.assertNotIn('source.MergedModules.Add(module)', PLAN)
         self.assertIn('if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;', S)
     def test_clip_names_layers_and_ids(self):
-        for token in ['"weld_anim_" + i.ToString', 'definition.AddValue("animationName", group.Name)',
+        for token in ['name = stem + "_" + (++suffix).ToString', 'definition.AddValue("animationName", group.Name)',
                       'definition.SetValue("layer", groups.Count', 'SetValue("moduleID", unique, true)']:
             self.assertIn(token, PLAN)
     def test_cargo_bays_keep_individual_regions_and_indices(self):

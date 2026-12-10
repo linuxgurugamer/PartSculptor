@@ -12,7 +12,7 @@ class WeldAnimationNames(unittest.TestCase):
         self.assertIn('if (!string.IsNullOrEmpty(state.name)) actualName = state.name;', S)
         self.assertIn('Name = actualName,', PLAN)
     def test_only_rename_conflicts_or_unsafe_names(self):
-        self.assertIn('if (!safe || !usedNames.Add(name))', PLAN)
+        self.assertIn('if (safe && nameCounts[name] == 1)', PLAN)
         self.assertIn('while (reservedNames.Contains(name) || !usedNames.Add(name))', PLAN)
         self.assertIn('group.Name = name;', PLAN)
     def test_one_canonical_name_for_config_and_mu(self):

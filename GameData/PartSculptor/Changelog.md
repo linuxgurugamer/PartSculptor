@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.124 (2026-12-10)
+	Retain independent ModuleAnimateGeneric controllers when welding; number every duplicate live animation name with _1, _2, etc., reserving existing names. Keep MU clip names and module bindings identical and remap each cargo bay to its own controller.
+
 0.0.6.123 (2026-12-10)
 	Preserve registered animation state names unless independent welded clips collide; use one final name for MU clips and ModuleAnimateGeneric, canonicalize duplicate animationName fields, and verify exact loaded animation states before experimental part compilation and after normal part initialization.
 

@@ -1,6 +1,6 @@
 # Experimental animated welds — KSP 1.12.x manual tests
 
-1. Weld two identical stock cargo bays with functionality retained. Preview should have one ModuleAnimateGeneric with a generated animationName and two ModuleCargoBay definitions with distinct transformed lookupCenter values and DeployModuleIndex pointing to that one controller in the full zero-based MODULE order.
+1. Weld two identical stock cargo bays with functionality retained. Preview should have two ModuleAnimateGeneric controllers with animation names suffixed `_1` and `_2`, and two ModuleCargoBay definitions with distinct transformed lookupCenter values and DeployModuleIndex pointing to their respective controllers in the full zero-based MODULE order. Test each door independently. Also test an existing clip named `<name>_1`: numbering must skip the reserved name.
 2. Weld two different door types: the controllers should have unique clip names/layers and each bay should point to the appropriate controller. Test both doors independently.
 3. Try a translated/rotated bay and an editor-open door. Export, insert/restart, open/close, save/load, launch/revert; check both the meshes and moving colliders. Place cargo in each bay; check shielding separately open/closed and drag cubes. Try stock and ReStock with the correct config source.
 4. A bay using a named collider container must preserve that collider with an unambiguous remapped name. A consumed attachment node must not remain in a bay reference.

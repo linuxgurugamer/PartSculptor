@@ -2933,8 +2933,8 @@ namespace PartSculptor
             }
         }
         // ModuleAnimateGeneric controls one Animation component. Put all the
-        // retained clips on the welded MU root so a merged controller can drive
-        // every compatible source door, rather than only the first source model.
+        // retained clips on the welded MU root, but retain an independent
+        // controller and clip for each source module, even for identical bays.
         internal sealed class WeldAnimationGroup
         {
             internal WeldSource Source;
@@ -3115,7 +3115,6 @@ namespace PartSculptor
         {
             if (removeFunctionality) return;
             var groups = new List<WeldAnimationGroup>();
-            var keys = new Dictionary<string, WeldAnimationGroup>(StringComparer.Ordinal);
             for (int index = 0; index < sources.Count; ++index)
             {
                 WeldSource source = sources[index];
@@ -3140,8 +3139,7 @@ namespace PartSculptor
                     ConfigNode definition = Copy(module);
                     while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
                     definition.AddValue("animationName", actualName);
-                    // Different restrictions or crew-changing animations cannot
-                    // safely share a controller. Preserve their separate settings.
+                    // Preserve each controller's restrictions and crew settings.
                     string restricted = module.GetValue("restrictedNode");
                     if (!string.IsNullOrEmpty(restricted))
                     {
@@ -3149,49 +3147,48 @@ namespace PartSculptor
                         if (mapped == restricted) mapped = ""; // original node was consumed
                         definition.SetValue("restrictedNode", mapped, true);
                     }
-                    string key = WeldSignature(definition) + "\n" + duration.ToString("R", CultureInfo.InvariantCulture) + "\n" + (int)wrap;
-                    if (!string.IsNullOrEmpty(restricted) || ConfigNumber(module, "CrewCapacity", 0) != 0)
-                        key += "\nsource=" + index.ToString(CultureInfo.InvariantCulture);
-                    WeldAnimationGroup group;
-                    if (!keys.TryGetValue(key, out group))
-                    {
-                        // Keep the real registered name until all groups are known.
-                        group = new WeldAnimationGroup { Source = source, Module = module, Name = actualName,
-                            OriginalName = originalName, Duration = duration, Wrap = wrap };
-                        keys.Add(key, group); groups.Add(group);
-                        // Multiple independent clips live on one Animation component.
-                        definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
-                        source.MergedDefinitions.Add(module, definition);
-                        source.GeneralModuleCopies.Add(module, 1);
-                        source.OwnedAnimationGroups.Add(group);
-                    }
-                    else
-                    {
-                        source.MergedModules.Add(module);
-                        ++group.Source.GeneralModuleCopies[group.Module];
-                    }
+                    // Do not merge controllers from different source parts, even
+                    // when their clip names, durations and settings are identical.
+                    var group = new WeldAnimationGroup { Source = source, Module = module, Name = actualName,
+                        OriginalName = originalName, Duration = duration, Wrap = wrap };
+                    groups.Add(group);
+                    definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
+                    source.MergedDefinitions.Add(module, definition);
+                    source.GeneralModuleCopies.Add(module, 1);
+                    source.OwnedAnimationGroups.Add(group);
                     source.AnimationProviders.Add(module, group);
                     group.Bindings.AddRange(bindings);
                 }
             }
-            // Allocate final names once, after grouping. Preserve the registered
-            // playback name unless independent groups would collide. Reserve all
-            // original names before allocating suffixes so none are stolen.
-            var reservedNames = new HashSet<string>(groups.Select(g => g.Name), StringComparer.Ordinal);
+            // Number every occurrence of a duplicate registered name, including
+            // the first. Reserve all original names to avoid stealing e.g. Doors_1
+            // from an independent clip. Allocation follows source/module order.
+            var nameCounts = groups.GroupBy(g => g.Name, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+            var reservedNames = new HashSet<string>(nameCounts.Keys, StringComparer.Ordinal);
             var usedNames = new HashSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < groups.Count; ++i)
+            var nextSuffix = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (WeldAnimationGroup group in groups)
             {
-                WeldAnimationGroup group = groups[i];
                 string name = group.Name;
                 bool safe = !string.IsNullOrWhiteSpace(name) && name == name.Trim() &&
                     name.IndexOfAny(new[] { '\r', '\n', '{', '}', '#' }) < 0 && !name.Contains("//");
-                if (!safe || !usedNames.Add(name))
+                if (safe && nameCounts[name] == 1)
                 {
-                    string stem = "weld_anim_" + i.ToString(CultureInfo.InvariantCulture) + "_" + WeldAnimationToken(name);
-                    name = stem;
-                    int suffix = 0;
-                    while (reservedNames.Contains(name) || !usedNames.Add(name))
+                    usedNames.Add(name);
+                }
+                else
+                {
+                    string stem = safe ? name : WeldAnimationToken(name);
+                    if (string.IsNullOrEmpty(stem)) stem = "animation";
+                    int suffix;
+                    nextSuffix.TryGetValue(stem, out suffix);
+                    do
+                    {
                         name = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+                    }
+                    while (reservedNames.Contains(name) || !usedNames.Add(name));
+                    nextSuffix[stem] = suffix;
                 }
                 group.Name = name;
                 ConfigNode definition = group.Source.MergedDefinitions[group.Module];
@@ -3214,8 +3211,8 @@ namespace PartSculptor
                 group.Source.MergedDefinitions[group.Module].SetValue("moduleID", unique, true);
             }
         }
-        // A cargo bay has a spatial shielding volume. Keep one MODULE per bay,
-        // even when several bay doors share the merged animation controller.
+        // A cargo bay has a spatial shielding volume. Keep one MODULE per bay
+        // and point it to the independently retained source animation controller.
         static void PlanWeldCargoBays(List<WeldSource> sources, bool removeFunctionality)
         {
             if (removeFunctionality) return;
