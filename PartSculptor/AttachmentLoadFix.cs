@@ -12,6 +12,10 @@ namespace PartSculptor
 {
     internal sealed class AttachmentLoadFix
     {
+        const string SurfaceSaveNode = "PARTSCULPTOR_SURFACE_CONTACT";
+        bool hasSurfaceContact;
+        uint surfaceParentId;
+        Vector3 surfaceContact;
         const string SaveNode = "PARTSCULPTOR_STACK_GAP";
         const float PositionEpsilon = 0.002f;
         const int StartupDelayFrames = 10;
@@ -25,15 +29,23 @@ namespace PartSculptor
         static int stableSinceFrame = -1;
         static int lastPollFrame = -1;
         static bool recoveryStarted;
-        static readonly HashSet<Part> initialParts = new HashSet<Part>();
-        static readonly Dictionary<Part, ObservedJoin> observed =
-            new Dictionary<Part, ObservedJoin>();
-
-        sealed class ObservedJoin
+        static readonly HashSet<Part> loggedJoins = new HashSet<Part>();
+        static void JoinDiagnostic(Part child, string message)
         {
-            internal AttachNode ChildNode, ParentNode;
-            internal Vector3 ChildPosition, ParentPosition;
+            if (ScaleDebug.Enabled && loggedJoins.Add(child))
+                ScaleDebug.Info(child, "load attach diagnostic", message);
         }
+        static string DescribeNodes(Part part)
+        {
+            var items = new List<string>();
+            foreach (AttachNode n in part.attachNodes)
+                if (n != null) items.Add(n.id + ":local=" + ScaleDebug.Format(n.position) +
+                    ":world=" + ScaleDebug.Format(part.transform.TransformPoint(n.position)) +
+                    ":peer=" + (n.attachedPart == null ? "none" : n.attachedPart.name + "#" + n.attachedPart.GetInstanceID()));
+            return string.Join("; ", items.ToArray());
+        }
+        static readonly HashSet<Part> initialParts = new HashSet<Part>();
+        static readonly Dictionary<Part, Part> initialParents = new Dictionary<Part, Part>();
 
         // A gap is saved in the owning module's LOCAL coordinates, rather
         // than in world coordinates, so rotated craft can be reloaded safely.
@@ -48,7 +60,16 @@ namespace PartSculptor
         internal void Load(ConfigNode node)
         {
             savedGaps.Clear();
+            hasSurfaceContact = false;
             if (node == null) return;
+            ConfigNode contact = node.GetNode(SurfaceSaveNode);
+            float sx, sy, sz;
+            if (contact != null && uint.TryParse(contact.GetValue("parentId"), out surfaceParentId) &&
+                ReadFloat(contact, "x", out sx) && ReadFloat(contact, "y", out sy) && ReadFloat(contact, "z", out sz))
+            {
+                surfaceContact = new Vector3(sx, sy, sz);
+                hasSurfaceContact = true;
+            }
             foreach (ConfigNode record in node.GetNodes(SaveNode))
             {
                 string relation = record.GetValue("relation");
@@ -86,6 +107,7 @@ namespace PartSculptor
         internal void Save(ConfigNode node, Part owner, bool initialized)
         {
             if (node == null) return;
+            SaveSurfaceContact(node, owner, initialized);
             // A part can be saved before initialization. Keep the previously
             // loaded gaps then, rather than serializing incomplete connections.
             if (initialized && owner != null)
@@ -121,6 +143,65 @@ namespace PartSculptor
             }
         }
 
+        // Surface attachments have only a child node. Persist its actual contact
+        // in the parent's local coordinates, including deliberate editor offsets.
+        static bool IsSurfaceJoin(Part child, Part parent)
+        {
+            if (child == null || parent == null || child.srfAttachNode == null ||
+                child.srfAttachNode.attachedPart != parent) return false;
+            foreach (AttachNode n in parent.attachNodes)
+                if (n != null && n.attachedPart == child) return false;
+            foreach (AttachNode n in child.attachNodes)
+                if (n != null && n.attachedPart == parent) return false;
+            return true;
+        }
+
+        void SaveSurfaceContact(ConfigNode node, Part owner, bool initialized)
+        {
+            // Never capture a flight pose or an incomplete editor reload.
+            if (initialized && owner != null && HighLogic.LoadedSceneIsEditor && scheduledFrame < 0)
+            {
+                hasSurfaceContact = false;
+                if (IsSurfaceJoin(owner, owner.parent))
+                {
+                    surfaceParentId = owner.parent.craftID;
+                    surfaceContact = owner.parent.transform.InverseTransformPoint(
+                        owner.transform.TransformPoint(owner.srfAttachNode.position));
+                    hasSurfaceContact = FiniteVector(surfaceContact);
+                    if (hasSurfaceContact)
+                        ScaleDebug.Info(owner, "save attach diagnostic", "surface contact=" + ScaleDebug.Format(surfaceContact));
+                }
+            }
+            node.RemoveNodes(SurfaceSaveNode);
+            if (!hasSurfaceContact) return;
+            ConfigNode record = node.AddNode(SurfaceSaveNode);
+            record.AddValue("parentId", surfaceParentId.ToString(CultureInfo.InvariantCulture));
+            record.AddValue("x", surfaceContact.x.ToString("R", CultureInfo.InvariantCulture));
+            record.AddValue("y", surfaceContact.y.ToString("R", CultureInfo.InvariantCulture));
+            record.AddValue("z", surfaceContact.z.ToString("R", CultureInfo.InvariantCulture));
+        }
+
+        static void RestoreSurfaceJoin(Part child, Part parent, ModulePartSculptor childModule)
+        {
+            AttachmentLoadFix fix = childModule == null ? null : childModule.AttachmentFix;
+            if (fix == null || !fix.hasSurfaceContact || fix.surfaceParentId != parent.craftID)
+            {
+                JoinDiagnostic(child, "surface connection has no matching saved contact; parent=" + parent.name);
+                return;
+            }
+            Vector3 expected = parent.transform.TransformPoint(fix.surfaceContact);
+            Vector3 actual = child.transform.TransformPoint(child.srfAttachNode.position);
+            Vector3 delta = expected - actual;
+            JoinDiagnostic(child, "surface connection; parent=" + parent.name +
+                "; expected=" + ScaleDebug.Format(expected) + "; actual=" + ScaleDebug.Format(actual) +
+                "; correction=" + ScaleDebug.Format(delta));
+            if (!FiniteVector(delta) || delta.sqrMagnitude < PositionEpsilon * PositionEpsilon) return;
+            Vector3 oldPosition = child.transform.position;
+            MoveSubtree(child, delta, null, new HashSet<Part>());
+            ScaleDebug.Change(child, "load attach", "surface position", oldPosition, child.transform.position,
+                "parent=" + parent.name);
+        }
+
         void CaptureGap(Dictionary<string, Vector3> current, string relation,
             Part owner, Part child, Part parent, AttachNode childNode, AttachNode parentNode)
         {
@@ -138,6 +219,13 @@ namespace PartSculptor
             Vector3 worldGap = child.transform.TransformPoint(childNode.position) -
                 parent.transform.TransformPoint(parentNode.position);
             current[key] = owner.transform.InverseTransformVector(worldGap);
+            if (ScaleDebug.Enabled)
+                ScaleDebug.Info(owner, "save attach diagnostic", "scene=" + HighLogic.LoadedScene +
+                    "; relation=" + relation + "; child=" + child.name + "#" + child.GetInstanceID() +
+                    "; parent=" + parent.name + "#" + parent.GetInstanceID() +
+                    "; nodes=" + childNode.id + "/" + parentNode.id +
+                    "; world gap=" + ScaleDebug.Format(worldGap) +
+                    "; saved local gap=" + ScaleDebug.Format(current[key]));
         }
 
         static bool RefreshServoJoin(Part child, Part parent, AttachNode childNode, AttachNode parentNode)
@@ -331,6 +419,7 @@ namespace PartSculptor
             // A number of PartModules schedule the same newly loaded craft.
             // The latest schedule is used, but a completed recovery can never
             // be restarted by a normal editor scale or B9 subtype change.
+            loggedJoins.Clear();
             latestScheduleFrame = Time.frameCount;
             scheduledFrame = Time.frameCount + StartupDelayFrames;
             lastPartsCount = -1;
@@ -338,7 +427,7 @@ namespace PartSculptor
             lastPollFrame = -1;
             recoveryStarted = false;
             initialParts.Clear();
-            observed.Clear();
+            initialParents.Clear();
         }
 
         internal static void Poll()
@@ -349,20 +438,30 @@ namespace PartSculptor
             lastPollFrame = Time.frameCount;
             // Do not fight a user's placement/offset operation during the
             // bounded startup retry window.
-            if (recoveryStarted && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1)))
-            { StopRecovery(); return; }
+            if (recoveryStarted && (Input.GetMouseButtonDown(0) || Input.GetMouseButtonDown(1) ||
+                Input.GetMouseButton(0) || Input.GetMouseButton(1)))
+            { StopRecovery("editor interaction or topology change"); return; }
             ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
             if (ship == null || ship.parts == null || ship.parts.Count == 0) return;
             if (ship.parts.Count != lastPartsCount)
             {
                 // After recovery begins, a part-count change means the user is
                 // editing the craft, not KSP finishing its initial load.
-                if (recoveryStarted) { StopRecovery(); return; }
+                if (recoveryStarted) { StopRecovery("editor interaction or topology change"); return; }
                 lastPartsCount = ship.parts.Count;
                 stableSinceFrame = Time.frameCount;
                 return;
             }
             if (Time.frameCount - stableSinceFrame < 2) return;
+            // A same-count replacement or reparenting is also an edit.
+            if (recoveryStarted)
+                foreach (Part p in ship.parts)
+                {
+                    Part originalParent;
+                    if (p == null || !initialParents.TryGetValue(p, out originalParent) ||
+                        p.parent != originalParent)
+                    { StopRecovery("editor interaction or topology change"); return; }
+                }
             foreach (Part p in ship.parts)
             {
                 ModulePartSculptor m = p != null ? p.FindModuleImplementing<ModulePartSculptor>() : null;
@@ -376,8 +475,13 @@ namespace PartSculptor
                 {
                     initialParts.Clear();
                     foreach (Part p in ship.parts)
-                        if (p != null) initialParts.Add(p);
+                        if (p != null)
+                        {
+                            initialParts.Add(p);
+                            initialParents[p] = p.parent;
+                        }
                     recoveryStarted = true;
+                    ScaleDebug.Write("[load attach diagnostic] recovery started; frame=" + Time.frameCount + "; parts=" + initialParts.Count);
                 }
                 HashSet<Part> visited = new HashSet<Part>();
                 foreach (Part p in ship.parts)
@@ -387,22 +491,23 @@ namespace PartSculptor
             catch (Exception e)
             {
                 Log.Error("Post-load attachment alignment failed: " + e);
-                StopRecovery();
+                StopRecovery("exception");
                 return;
             }
-            // Keep a bounded node-change watcher. It corrects B9's late
-            // subtype/node writes but does not react to changes in part world
-            // position from normal editor movement, and does not run later.
+            // Keep a bounded join watcher. KSP can restore prefab spacing
+            // after scaled node coordinates have settled (notably on revert).
+            // Check the actual relative gap until the startup window closes.
             if (Time.frameCount - latestScheduleFrame >= RecoveryWatchFrames)
-                StopRecovery();
+                StopRecovery("watch timeout");
         }
 
-        static void StopRecovery()
+        static void StopRecovery(string reason)
         {
+            ScaleDebug.Write("[load attach diagnostic] recovery stopped; frame=" + Time.frameCount + "; reason=" + reason);
             scheduledFrame = -1;
             recoveryStarted = false;
             initialParts.Clear();
-            observed.Clear();
+            initialParents.Clear();
         }
 
         // KSP's node.attachedPart is the authority. Skipping surface attachments
@@ -502,7 +607,17 @@ namespace PartSculptor
                 (parentModule != null && parentModule.NeedsStockServoRecovery);
             bool relevant = servoJoin || (childModule != null && childModule.HasStretchedGeometry) ||
                 (parentModule != null && parentModule.HasStretchedGeometry);
-            if (!relevant) return;
+            if (!relevant)
+            {
+                JoinDiagnostic(child, "not relevant; parent=" + parent.name + "#" + parent.GetInstanceID() +
+                    "; child module=" + (childModule != null) + "; parent module=" + (parentModule != null));
+                return;
+            }
+            if (IsSurfaceJoin(child, parent))
+            {
+                if (!servoJoin) RestoreSurfaceJoin(child, parent, childModule);
+                return;
+            }
             AttachNode childNode, parentNode;
             if (!TryConnection(child, parent, out childNode, out parentNode))
             {
@@ -516,27 +631,21 @@ namespace PartSculptor
                 else if (parentModule != null && parentModule.AttachmentFix.TrySavedConnection(
                     "child", parent, child, out own, out peer))
                 { childNode = peer; parentNode = own; }
-                else return;
+                else
+                {
+                    JoinDiagnostic(child, "unresolved connection; parent=" + parent.name + "#" + parent.GetInstanceID() +
+                        "; child nodes=" + DescribeNodes(child) + "; parent nodes=" + DescribeNodes(parent));
+                    return;
+                }
             }
 
             // A preceding joint may have translated the rotor subtree.
             // Refresh the actual moving-node pose before measuring this join.
             if (servoJoin && !RefreshServoJoin(child, parent, childNode, parentNode)) return;
-            ObservedJoin previous;
-            bool wasObserved = observed.TryGetValue(child, out previous);
-            // Stock servo startup can reposition a child without changing
-            // local node coordinates. Recheck those joins during this bounded
-            // load window; retain the ordinary node-change gate elsewhere.
-            if (!servoJoin && wasObserved && previous.ChildNode == childNode &&
-                previous.ParentNode == parentNode &&
-                NodeGeometryHistory.Near(previous.ChildPosition, childNode.position) &&
-                NodeGeometryHistory.Near(previous.ParentPosition, parentNode.position))
-                return;
-            observed[child] = new ObservedJoin {
-                ChildNode = childNode, ParentNode = parentNode,
-                ChildPosition = childNode.position, ParentPosition = parentNode.position
-            };
-
+            // Local node equality is not sufficient: stock editor placement
+            // can move either part without touching its scaled AttachNodes.
+            // Recompute the residual on every bounded recovery pass. A whole
+            // craft translation cancels out and aligned joins are no-ops.
             Vector3 intendedGap = Vector3.zero;
             bool saved = childModule != null && childModule.AttachmentFix.FindSavedGap(
                 "parent", childNode.id, parentNode.id, child, out intendedGap);
@@ -553,7 +662,17 @@ namespace PartSculptor
                 (float)ScaleMath.AttachmentCorrection(expected.x, actual.x),
                 (float)ScaleMath.AttachmentCorrection(expected.y, actual.y),
                 (float)ScaleMath.AttachmentCorrection(expected.z, actual.z));
-            if (delta.sqrMagnitude < PositionEpsilon * PositionEpsilon) return;
+            if (ScaleDebug.Enabled && !loggedJoins.Contains(child))
+                JoinDiagnostic(child, "resolved; parent=" + parent.name + "#" + parent.GetInstanceID() +
+                    "; nodes=" + childNode.id + "/" + parentNode.id +
+                    "; child local=" + ScaleDebug.Format(childNode.position) +
+                    "; parent local=" + ScaleDebug.Format(parentNode.position) +
+                    "; child world=" + ScaleDebug.Format(actual) +
+                    "; parent world=" + ScaleDebug.Format(parent.transform.TransformPoint(parentNode.position)) +
+                    "; saved=" + saved + "; intended gap=" + ScaleDebug.Format(intendedGap) +
+                    "; actual gap=" + ScaleDebug.Format(actual - parent.transform.TransformPoint(parentNode.position)) +
+                    "; correction=" + ScaleDebug.Format(delta));
+            if (!FiniteVector(delta) || delta.sqrMagnitude < PositionEpsilon * PositionEpsilon) return;
             Vector3 oldPosition = child.transform.position;
             MoveSubtree(child, delta, null, new HashSet<Part>());
             ScaleDebug.Change(child, "load attach", "stack position", oldPosition,

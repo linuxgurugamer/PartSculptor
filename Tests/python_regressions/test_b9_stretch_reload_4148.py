@@ -25,16 +25,14 @@ class B9StretchReload4148(unittest.TestCase):
         self.assertLess(before.index('RefreshB9NodeBaselines(true);'), before.index('Apply(false, false, false, NodeApplyReason.Load);'))
         self.assertLess(before.index('nodeHistory.RecordFinal(part);'), before.index('AttachmentLoadFix.Schedule();'))
 
-    def test_bounded_post_load_watcher_retries_only_after_node_changes(self):
+    def test_bounded_post_load_watcher_rechecks_actual_gap(self):
         self.assertIn('const int RecoveryWatchFrames = 150;',FIX)
         self.assertIn('if (recoveryStarted) { StopRecovery(); return; }',FIX)
         self.assertIn('Time.frameCount - latestScheduleFrame >= RecoveryWatchFrames',FIX)
         self.assertIn('lastPollFrame == Time.frameCount',FIX)
-        self.assertIn('observed.TryGetValue(child, out previous)',FIX)
-        self.assertIn('previous.ChildNode == childNode',FIX)
-        self.assertIn('previous.ParentNode == parentNode',FIX)
-        self.assertIn('NodeGeometryHistory.Near(previous.ParentPosition, parentNode.position)',FIX)
-        self.assertIn('return;',FIX.split('NodeGeometryHistory.Near(previous.ParentPosition, parentNode.position)',1)[1][:100])
+        self.assertIn('initialParents.TryGetValue(p, out originalParent)',FIX)
+        self.assertNotIn('observed.TryGetValue(child, out previous)',FIX)
+        self.assertIn('delta.sqrMagnitude < PositionEpsilon * PositionEpsilon',FIX)
 
     def test_connection_recovery_uses_saved_node_ids_not_world_proximity(self):
         self.assertRegex(FIX, r'TrySavedConnection\(\s*"parent", child, parent, out own, out peer\)')

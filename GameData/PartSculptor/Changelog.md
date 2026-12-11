@@ -1,5 +1,14 @@
 Changelog
 
+0.0.6.146 (2026-12-11)
+	Persist parent-local surface attachment contacts on editor save and restore them during bounded editor reload/revert recovery. Preserve intentional offsets; older craft need a correctly positioned resave.
+
+0.0.6.145 (2026-12-11)
+	Add editor recovery and saved stack-gap diagnostics, including skipped and aligned connections, to investigate revert spacing. No attachment behavior changes.
+
+0.0.6.144 (2026-12-11)
+	Recheck actual stack-node gaps during bounded editor reload/revert recovery even when local node coordinates are unchanged. Preserve saved offsets and stop on mouse editing or topology changes.
+
 0.0.6.143 (2026-12-11)
 	Add a saved option to place the three editor tool buttons below the stock tools; force the second row when KSPShipyard is installed.
 

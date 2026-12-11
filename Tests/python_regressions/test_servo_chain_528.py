@@ -19,8 +19,8 @@ class ServoChain528(unittest.TestCase):
         self.assertIn('if (servoJoin && !RefreshServoJoin(child, parent, childNode, parentNode)) return;',FIX)
         self.assertIn('return servoRestoredNodeIds.Contains(node.id);',MAIN)
         self.assertLess(FIX.index('RestoreConnection(child, parent);'),FIX.index('RestoreSubtree(child, visited);'))
-    def test_recheck_unchanged_local_nodes_only_for_servo_chain(self):
-        self.assertIn('if (!servoJoin && wasObserved',FIX)
+    def test_recheck_unchanged_local_nodes_for_all_relevant_joins(self):
+        self.assertNotIn('if (!servoJoin && wasObserved',FIX)
         self.assertIn('Time.frameCount - latestScheduleFrame >= RecoveryWatchFrames',FIX)
         self.assertIn('recoveryStarted && (Input.GetMouseButtonDown(0)',FIX)
     def test_gap_save_refreshes_both_ends_and_retains_prior_if_unresolved(self):
