@@ -812,6 +812,9 @@ namespace PartSculptor
             bool.TryParse(config.GetNodes("MODULE").First(n => n.GetValue("name") == "Welded").GetValue("subassemblyOnly"), out subassemblyOnly);
             current.SubassemblyOnly = subassemblyOnly;
             if (subassemblyOnly) ValidateNewSubassemblyName(name);
+            // Reject older or manually edited unsafe exports before stock drag cube rendering.
+            MorphedPartExporter.ValidateWeldDeployableConfig(config);
+            MorphedPartExporter.ValidateWeldDecoupleConfig(config);
             PrepareConfig(config, destination); // preflight before touching GameDatabase
             removeDirectoryOnFailure = !database.root.AllDirectories.Any(d => d != null && d.url == url);
             registeredDirectory = GeneratedEditorPart.ResolveGeneratedDirectory(database.root, url, destination);

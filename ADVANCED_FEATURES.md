@@ -845,6 +845,7 @@ Combines multiple selected parts into a single exported part.
 - Generated procedural parts
 - Infernal Robotics parts
 - Breaking Ground robotics parts
+- Parts containing `ModuleDecouple` (even as static snapshots)
 
 ---
 

@@ -25,7 +25,7 @@ class IndependentPlacement0613(unittest.TestCase):
         self.assertIn('ValidateEditedConfig(cfg,name,generated: true)',body)
         self.assertIn('GeneratedPartsParent()',body)
         self.assertIn('part.GetNode("MODEL").SetValue("model",GeneratedPartsDirectory+"/"+name+"/model",true)',body)
-        self.assertIn('SaveGeneratedAssets(primitive,name,text.ToString(),parent)',body)
+        self.assertIn('SaveGeneratedAssets(primitive,name,text.ToString(),parent,',body)
         self.assertIn('GeneratedPartsDirectory = "PartSculptor/GeneratedParts"',EXP)
         self.assertIn('MorphedPartExporter.GeneratedPartsDirectory+"/"+name',GEN)
     def test_name_namespace_covers_both_directories(self):

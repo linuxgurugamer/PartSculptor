@@ -1,5 +1,20 @@
 Changelog
 
+0.0.6.136 (2026-12-10)
+	Require confirmation before welding, listing all omitted connected parts and reasons, including hidden solar panels and Conformal Decals. Cancel preserves the selection; changed exclusions require a fresh review.
+
+0.0.6.135 (2026-12-10)
+	Hide solar panels and Conformal Decals from the weld candidate list and reject them as reference or source parts, including static snapshots.
+
+0.0.6.134 (2026-12-10)
+	Skip ConformalDecals/SelectionGlow selection overlays in MU exports and welds. Preserve non-overlay material/submesh correspondence, including extra selection-only material passes; retain shader validation for all other materials.
+
+0.0.6.133 (2026-12-10)
+	Exclude parts containing ModuleDecouple from all welding, including static snapshots. Reject decouplers in original configs, edited previews, final exports and experimental insertion of older exports.
+
+0.0.6.132 (2026-12-10)
+	Prevent unsafe functional welds containing ModuleDeployablePart controllers (including solar panels, deployable antennas and radiators, and installed subclasses). The static MU lacks their deployment/tracking contract, which can cause ModuleDeployablePart.AssumeDragCubePosition to throw during stock drag cube generation. Block preview/export, manual config re-addition and experimental insertion of older exports. Explicit static snapshots remain available; keep working deployables separate and remove affected older exports from GameData before restart.
+
 0.0.6.131 (2026-12-10)
 	For welded ModuleLight controllers missing their original dimming animation, explicitly bind an independent emissive lens fallback to the actual lamp output. Preserve stock switching, resource use and blinking. Scope the fallback to an unambiguous source lens without a separate color controller; log light type, range, direction, color and culling mask.
 
