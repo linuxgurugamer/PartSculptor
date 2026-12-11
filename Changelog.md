@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.137 (2026-12-10)
+	Skip the weld omission confirmation if no connected parts are excluded. Functional welds can retain the largest stock inventory or combine all inventory slots and volume limits into one empty inventory; static snapshots still omit inventories.
+
 0.0.6.136 (2026-12-10)
 	Require confirmation before welding, listing all omitted connected parts and reasons, including hidden solar panels and Conformal Decals. Cancel preserves the selection; changed exclusions require a fresh review.
 

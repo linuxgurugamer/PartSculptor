@@ -255,6 +255,7 @@ namespace PartSculptor
         static string previewText, previewBaseline, previewStatus;
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
+        static bool sumWeldInventories;
         static bool weldCompleted, weldCompletionPending, confirmRestart;
         static bool weldAsSubassembly;
         static Dictionary<Part, string> weldOmissions;
@@ -332,6 +333,7 @@ namespace PartSculptor
             confirmRestart = false; restartError = null;
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
+            sumWeldInventories = false;
             weldUseOriginalConfig = true;
             weldAsSubassembly = false;
             confirmWeldWarning = false;
@@ -586,7 +588,7 @@ namespace PartSculptor
         }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories);
         }
         static void DrawWeldComplete(int id)
         {
@@ -796,6 +798,22 @@ namespace PartSculptor
             }
             bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
+            if (!removeWeldFunctionality && MorphedPartExporter.WeldInventories(weldSelection).Any())
+            {
+                GUILayout.Label("Inventory capacity (ModuleInventoryPart)", wrap);
+                bool sum = sumWeldInventories;
+                bool largestChosen = GUILayout.Toggle(!sumWeldInventories, "Use inventory with largest packedVolumeLimit");
+                bool sumChosen = GUILayout.Toggle(sumWeldInventories, "Sum all inventory slots and volume limits");
+                if (sumWeldInventories && largestChosen) sum = false;
+                if (!sumWeldInventories && sumChosen) sum = true;
+                if (sum != sumWeldInventories)
+                {
+                    sumWeldInventories = sum;
+                    ++weldRevision;
+                    confirmWeldWarning = false;
+                }
+                GUILayout.Label("The exported inventory starts empty. Stored items are not copied.", wrap);
+            }
             bool hatchError = DrawWeldHatches(wrap);
             bool parachuteError = !removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldParachute);
             if (parachuteError)
@@ -843,9 +861,14 @@ namespace PartSculptor
                         if (savedConfig != null && savedWeldRevision != weldRevision)
                             throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
                         weldOmissions = CollectWeldOmissions();
-                        weldConfirmationRevision = weldRevision;
-                        weldConfirmationScroll = Vector2.zero;
-                        requestedWeldConfirmation = true;
+                        if (weldOmissions.Count == 0)
+                            FinishWeldExport();
+                        else
+                        {
+                            weldConfirmationRevision = weldRevision;
+                            weldConfirmationScroll = Vector2.zero;
+                            requestedWeldConfirmation = true;
+                        }
                     }
                     catch (Exception ex) { failed = true; status = ex.Message; ScaleDebug.RestoreWarning("Part weld failed: " + ex); }
                     bodyScroll.y = float.MaxValue;
@@ -882,6 +905,13 @@ namespace PartSculptor
             }
             return omitted;
         }
+        static void FinishWeldExport()
+        {
+            completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories);
+            status = "Exported to " + completedWeldDestination;
+            failed = false;
+            weldCompletionPending = true;
+        }
         static void DrawWeldConfirmation(int id)
         {
             var wrap = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
@@ -909,10 +939,7 @@ namespace PartSculptor
                         throw new InvalidOperationException("The vessel or exclusions changed. Review the selection and confirm again.");
                     if (savedConfig != null && savedWeldRevision != weldRevision)
                         throw new InvalidOperationException("Weld selection or settings changed. Review your config edits again.");
-                    completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch);
-                    status = "Exported to " + completedWeldDestination;
-                    failed = false;
-                    weldCompletionPending = true;
+                    FinishWeldExport();
                 }
                 catch (Exception ex) { failed = true; status = ex.Message; ScaleDebug.RestoreWarning("Part weld failed: " + ex); }
                 requestedWeldConfirmation = false;
@@ -1168,6 +1195,8 @@ namespace PartSculptor
                     }
                     if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
                     previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
+                    if (welding && !removeWeldFunctionality)
+                        previewText = MorphedPartExporter.RestoreWeldInventory(previewText, SelectedWeldParts(), sumWeldInventories);
                     savedConfig = previewText;
                     savedBaseline = previewBaseline;
                     savedWeldRevision = previewWeldRevision;
@@ -1321,7 +1350,7 @@ namespace PartSculptor
             "ModuleTestSubject", "ModulePartInfo",
             "ModuleCommand", "ModuleReactionWheel", "ModuleSAS", "ModuleScienceContainer", "ModuleDataTransmitter"
         };
-        // These stock cargo/inventory definitions must never be copied into a new part.
+        // Never copy source cargo/inventory definitions verbatim; functional welds synthesize one empty inventory.
         static readonly HashSet<string> AlwaysOmit = new HashSet<string>(StringComparer.Ordinal)
         { "ModuleCargoPart", "ModuleInventoryPart" };
         // Omitted modules are also excluded from retained-modifier calculations and weld warnings.
@@ -4413,7 +4442,47 @@ namespace PartSculptor
         {
             return typeof(MorphedPartExporter).Assembly.GetName().Version.ToString(4);
         }
-        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false)
+        internal static IEnumerable<ModuleInventoryPart> WeldInventories(IEnumerable<Part> parts)
+        {
+            return parts.Where(p => p != null).SelectMany(p => p.Modules.Cast<PartModule>())
+                .OfType<ModuleInventoryPart>().Where(m => m.moduleName == "ModuleInventoryPart");
+        }
+        static ConfigNode CreateWeldInventory(IEnumerable<Part> parts, bool sum)
+        {
+            var inventories = WeldInventories(parts).ToArray();
+            if (inventories.Length == 0) return null;
+            // Use live capacities (including scaling and MM changes), never saved cargo state.
+            // KSP's stock CFG and field use the capitalized InventorySlots name.
+            var largest = inventories.OrderByDescending(m => !m.HasPackedVolumeLimit)
+                .ThenByDescending(m => m.packedVolumeLimit).First();
+            long slots = sum ? inventories.Sum(m => (long)m.InventorySlots) : largest.InventorySlots;
+            double volume = sum ? (inventories.Any(m => !m.HasPackedVolumeLimit) ?
+                inventories.First(m => !m.HasPackedVolumeLimit).packedVolumeLimit :
+                inventories.Sum(m => (double)m.packedVolumeLimit)) : largest.packedVolumeLimit;
+            if (slots < 0 || slots > int.MaxValue || Math.Abs(volume) > float.MaxValue)
+                throw new InvalidOperationException("Welded inventory capacity is outside the supported range.");
+            var inventory = new ConfigNode("MODULE");
+            inventory.AddValue("name", "ModuleInventoryPart");
+            inventory.AddValue("InventorySlots", slots.ToString(CultureInfo.InvariantCulture));
+            inventory.AddValue("packedVolumeLimit", Number(volume));
+            // Keep the largest inventory's other limits rather than silently increasing mass capacity.
+            inventory.AddValue("massLimit", Number(largest.massLimit));
+            inventory.AddValue("allowedKerbalEvaDistance", Number(largest.allowedKerbalEvaDistance));
+            return inventory;
+        }
+        internal static string RestoreWeldInventory(string text, IEnumerable<Part> parts, bool sum)
+        {
+            ConfigNode inventory = CreateWeldInventory(parts, sum);
+            if (inventory == null) return text;
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            RemoveExcludedExportModules(cfg);
+            cfg.AddNode(inventory);
+            var result = new StringBuilder();
+            WriteConfigNode(result, cfg, 0);
+            return result.ToString();
+        }
+        static ConfigNode BuildWeldedConfig(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false, bool sumInventories = false)
         {
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
@@ -4528,6 +4597,11 @@ namespace PartSculptor
             if (encodedTitle != null) weldedMarker.AddValue(WeldTitleEncodedKey, encodedTitle);
             SetWeldLightEmissionFallback(cfg, weldedMarker, sources, removeFunctionality);
             RemoveExcludedExportModules(cfg);
+            if (!removeFunctionality)
+            {
+                ConfigNode inventory = CreateWeldInventory(sources.Select(source => source.Part), sumInventories);
+                if (inventory != null) cfg.AddNode(inventory);
+            }
             RemoveWeldPartInfoModules(cfg);
             EnsureExportTags(cfg);
             AddExportOrganizer(cfg);
@@ -4932,19 +5006,19 @@ namespace PartSculptor
             if (formatted == text) throw new InvalidOperationException("Cannot locate the Welded module for its report.");
             return AddWeldReport(formatted, sources, removeFunctionality, previewJettison);
         }
-        static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false)
+        static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false, bool sumInventories = false)
         {
-            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly), 0);
+            var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories), 0);
             return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
-            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality, subassemblyOnly);
+            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality, subassemblyOnly, sumInventories);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
@@ -4953,7 +5027,7 @@ namespace PartSculptor
             if (subassemblyOnly) WeldedRuntimeLoader.ValidateNewSubassemblyName(name);
             List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
             Collider retainedHatch = StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
-            string configText = WeldedText(sources, name, title, removeFunctionality, subassemblyOnly);
+            string configText = WeldedText(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories);
             string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));
             if (editedConfig != null)
             {
@@ -4967,6 +5041,7 @@ namespace PartSculptor
                 ValidateWeldTitleConfig(editedConfig, name, title);
                 configText = editedConfig;
                 configText = EnsureExportOrganizer(configText);
+                if (!removeFunctionality) configText = RestoreWeldInventory(configText, parts, sumInventories);
                 configText = EnsureWeldDescription(configText);
                 configText = AddWeldReport(configText, sources, removeFunctionality);
             }
