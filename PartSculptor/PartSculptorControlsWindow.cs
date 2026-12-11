@@ -724,6 +724,8 @@ namespace PartSculptor
                 if (!mayScale && !string.IsNullOrEmpty(restrictedReason))
                     GUILayout.Label("Scaling restricted: " + restrictedReason);
                 GUI.enabled = enabled && mayScale;
+                DrawControlsPresets();
+                GUILayout.Space(10);
                 DrawControlsScaleRow();
                 GUI.enabled = enabled;
             }
@@ -738,14 +740,6 @@ namespace PartSculptor
             {
                 DrawControlsSection("Morphing");
                 DrawControlsNumericTilt();
-            }
-
-            using (new GUILayout.VerticalScope(GUI.skin.box))
-            {
-                DrawControlsSection("Presets");
-                GUI.enabled = enabled && mayScale;
-                DrawControlsPresets();
-                GUI.enabled = enabled;
             }
 
             using (new GUILayout.VerticalScope(GUI.skin.box))

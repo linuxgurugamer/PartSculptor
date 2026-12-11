@@ -64,8 +64,39 @@ namespace PartSculptor
         private bool switchingToPlace;
         private bool disposing;
 
+        private static bool? shipyardInstalled;
+        internal static bool KSPShipyardInstalled
+        {
+            get
+            {
+                if (shipyardInstalled.HasValue) return shipyardInstalled.Value;
+                const string modName = "KSPShipyard";
+                foreach (var loaded in AssemblyLoader.loadedAssemblies)
+                {
+                    if (loaded.assembly != null && string.Equals(loaded.assembly.GetName().Name,
+                        modName, StringComparison.OrdinalIgnoreCase))
+                        return (shipyardInstalled = true).Value;
+                    if (!string.IsNullOrEmpty(loaded.url))
+                        foreach (string segment in loaded.url.Split('/', '\\'))
+                            if (string.Equals(segment, modName, StringComparison.OrdinalIgnoreCase))
+                                return (shipyardInstalled = true).Value;
+                }
+                string gameData = Path.Combine(KSPUtil.ApplicationRootPath, "GameData");
+                try
+                {
+                    foreach (string folder in Directory.GetDirectories(gameData))
+                        if (string.Equals(Path.GetFileName(folder), modName, StringComparison.OrdinalIgnoreCase))
+                            return (shipyardInstalled = true).Value;
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+                return (shipyardInstalled = false).Value;
+            }
+        }
+
         private void Start()
         {
+            Settings.Load();
             nativeClickHandler = OnNativeClick;
             nativeToggleHandler = OnNativeToggle;
         }
@@ -708,6 +739,7 @@ namespace PartSculptor
             // scaling, aspect ratio and mods moving the tool strip are handled.
             Vector3 up = corners[1] - corners[0];
             float height = up.magnitude;
+            if (height < 0.0001f) return;
             Vector3 centerRight = (corners[2] + corners[3]) * 0.5f;
             // Convert the requested 28 UI units to native world size so it
             // follows KSP UI scaling even though these buttons live on the
@@ -721,6 +753,29 @@ namespace PartSculptor
             // otherwise shrinking 32 -> 28 leaves a gap between the tools.
             toolRect.position = centerRight + right.normalized *
                 (buttonWorldWidth * 0.5f);
+            if (ScaleUserSettings.EditorButtonsBelow || KSPShipyardInstalled)
+            {
+                // Align the second row with the left edge of the actual stock
+                // strip and below its lowest corner, including UI scaling.
+                Vector3 origin = corners[0];
+                Vector3 rightAxis = right.normalized;
+                Vector3 upAxis = up.normalized;
+                float left = 0f, bottom = 0f;
+                foreach (RectTransform nativeTool in stockToolRects)
+                {
+                    if (nativeTool == null || !nativeTool.gameObject.activeInHierarchy) continue;
+                    nativeTool.GetWorldCorners(corners);
+                    foreach (Vector3 corner in corners)
+                    {
+                        Vector3 delta = corner - origin;
+                        left = Mathf.Min(left, Vector3.Dot(delta, rightAxis));
+                        bottom = Mathf.Min(bottom, Vector3.Dot(delta, upAxis));
+                    }
+                }
+                float rowGap = height * (IconGap / referenceHeight);
+                toolRect.position = origin + rightAxis * (left + buttonWorldWidth * 0.5f)
+                    + upAxis * (bottom - rowGap - buttonWorldHeight * 0.5f);
+            }
             toolRect.rotation = stockReference.rotation;
             if (morphToolRect != null)
             {

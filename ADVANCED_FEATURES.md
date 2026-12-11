@@ -845,7 +845,8 @@ Combines multiple selected parts into a single exported part.
 - Generated procedural parts
 - Infernal Robotics parts
 - Breaking Ground robotics parts
-- Parts containing `ModuleDecouple` (even as static snapshots)
+
+Engine plates, decouplers and separators can be included as nonfunctional structural geometry or removed by explicit choice. Their separation and dynamic-node controllers cannot be retained.
 
 ---
 

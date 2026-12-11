@@ -32,6 +32,6 @@ class WeldOmitPartInfo(unittest.TestCase):
         self.assertIn('if (RemoveWeldPartInfoModules(cfg))', report)
     def test_warning_exclusion(self):
         self.assertIn('!IsWeldPartInfo(m.moduleName) && !retained.Contains(m)', E)
-        self.assertIn('!Baked.Contains(type) && !IsWeldPartInfo(type);', E)
+        self.assertIn('!Baked.Contains(type) && !IsWeldPartInfo(type) && !IsWeldCompoundModule(type);', E)
 
 if __name__ == '__main__': unittest.main()

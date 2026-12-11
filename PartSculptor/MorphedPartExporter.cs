@@ -256,6 +256,8 @@ namespace PartSculptor
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
         static bool sumWeldInventories;
+        static bool? includeWeldCompounds;
+        static bool? includeWeldSeparators;
         static bool weldCompleted, weldCompletionPending, confirmRestart;
         static bool weldAsSubassembly;
         static Dictionary<Part, string> weldOmissions;
@@ -334,6 +336,8 @@ namespace PartSculptor
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
             sumWeldInventories = false;
+            includeWeldCompounds = null;
+            includeWeldSeparators = null;
             weldUseOriginalConfig = true;
             weldAsSubassembly = false;
             confirmWeldWarning = false;
@@ -368,6 +372,14 @@ namespace PartSculptor
             catch (Exception ex) { failed = true; status = ex.Message; }
             FitWindowToScreen();
         }
+        static HashSet<Part> EffectiveWeldSelection()
+        {
+            if (includeWeldCompounds != false && includeWeldSeparators != false) return new HashSet<Part>(weldSelection);
+            var allowed = new HashSet<Part>(weldSelection.Where(p =>
+                (includeWeldCompounds != false || !MorphedPartExporter.HasWeldCompound(p)) &&
+                (includeWeldSeparators != false || !MorphedPartExporter.HasWeldSeparator(p))));
+            return MorphedPartExporter.ConnectedWeldParts(weldAnchor, allowed, true);
+        }
         static List<Part> SelectedWeldParts()
         {
             var selected = new List<Part>();
@@ -377,6 +389,14 @@ namespace PartSculptor
                 if (candidate != weldAnchor && weldSelection.Contains(candidate)) selected.Add(candidate);
             if (selected.Count != weldSelection.Count)
                 throw new InvalidOperationException("Selection changed. Reopen Weld parts.");
+            if (selected.Any(MorphedPartExporter.HasWeldCompound) && !includeWeldCompounds.HasValue)
+                throw new InvalidOperationException("Choose whether to include compound parts for show or remove them.");
+            if (selected.Any(MorphedPartExporter.HasWeldSeparator) && !includeWeldSeparators.HasValue)
+                throw new InvalidOperationException("Choose whether to include engine plates, decouplers and separators without functionality or remove them and disconnected branches.");
+            var effective = EffectiveWeldSelection();
+            selected.RemoveAll(p => !effective.Contains(p));
+            if (selected.Count < 2 || selected[0] != weldAnchor)
+                throw new InvalidOperationException("Select at least two connected parts after exclusions; use a reference part that will be retained.");
             return selected;
         }
         // Rebuild only on open, after an editor modification, or a slow fallback
@@ -502,8 +522,8 @@ namespace PartSculptor
                     if (child != null && child.parent == p && weldEligible.Contains(child)) weldFrontier.Add(child);
             }
             RefreshWeldHatches();
-            var features = MorphedPartExporter.GetWeldFeatures(weldSelection);
-            string engineError = MorphedPartExporter.WeldEngineSelectionError(weldSelection);
+            var features = MorphedPartExporter.GetWeldFeatures(EffectiveWeldSelection());
+            string engineError = MorphedPartExporter.WeldEngineSelectionError(EffectiveWeldSelection());
             if (!previousSelection.SetEquals(weldSelection) || features != weldFeatures || engineError != weldEngineError)
             {
                 ++weldRevision; confirmWeldWarning = false;
@@ -516,7 +536,8 @@ namespace PartSculptor
         }
         static void RefreshWeldHatches()
         {
-            var live = StaticMuWriter.GetWeldHatches(weldCandidates.Where(p => p != null && weldSelection.Contains(p)));
+            var effective = EffectiveWeldSelection();
+            var live = StaticMuWriter.GetWeldHatches(weldCandidates.Where(p => p != null && effective.Contains(p)));
             Collider preferred = StaticMuWriter.ReferenceWeldHatch(weldAnchor, live);
             if (!weldHatches.SequenceEqual(live) || referenceWeldHatch != preferred)
             {
@@ -761,7 +782,7 @@ namespace PartSculptor
                     UpdateWeldSelection(previousSelection);
                 }
             }
-            GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts, Infernal Robotics or stock robotics parts, and parts with ModuleDecouple cannot be welded, even as static snapshots. Solar panels and Conformal Decals are omitted from this list and cannot be welded.", wrap);
+            GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts, Infernal Robotics and stock robotics parts cannot be welded, even as static snapshots. Engine plates, decouplers and separators may be included without functionality. Solar panels and Conformal Decals are omitted from this list and cannot be welded.", wrap);
             if (weldIncompatibleEngines.Count != 0)
                 GUILayout.Label("Only identical engines can be selected. Deselect all selected engines to choose a different engine type (unless the reference is an engine).", wrap);
             if (weldEngineError != null) GUILayout.Label(weldEngineError, InvalidNameStyle(wrap));
@@ -798,7 +819,52 @@ namespace PartSculptor
             }
             bool staticOnly = GUILayout.Toggle(removeWeldFunctionality, weldUseOriginalConfig ? "Remove functional modules, IVA and crew (static snapshot)" : weldRemoveLabel);
             if (staticOnly != removeWeldFunctionality) { removeWeldFunctionality = staticOnly; ++weldRevision; confirmWeldWarning = false; }
-            if (!removeWeldFunctionality && MorphedPartExporter.WeldInventories(weldSelection).Any())
+            bool hasCompounds = weldSelection.Any(MorphedPartExporter.HasWeldCompound);
+            if (hasCompounds)
+            {
+                GUILayout.Label("There are compound parts (struts and/or fuel lines) included in the weld. Do you want to include them for show, or remove them from the weld?", warning);
+                bool? choice = includeWeldCompounds;
+                bool showChosen = GUILayout.Toggle(includeWeldCompounds == true, "Include them for show");
+                bool removeChosen = GUILayout.Toggle(includeWeldCompounds == false, "Remove them from the weld");
+                if (includeWeldCompounds != true && showChosen) choice = true;
+                if (includeWeldCompounds != false && removeChosen) choice = false;
+                if (choice != includeWeldCompounds)
+                {
+                    includeWeldCompounds = choice;
+                    ++weldRevision;
+                    confirmWeldWarning = false;
+                    UpdateWeldSelection(new HashSet<Part>(weldSelection));
+                }
+                GUILayout.Label("Visual-only inclusion freezes the live mesh; no strut joint or fuel transfer is retained. Removal also omits mass and cost.", wrap);
+            }
+            bool hasSeparators = weldSelection.Any(MorphedPartExporter.HasWeldSeparator);
+            if (hasSeparators)
+            {
+                GUILayout.Label("Engine plates, decouplers and/or separators are included in the weld. Include them without functionality, or remove them and any disconnected downstream parts from the weld?", warning);
+                bool? choice = includeWeldSeparators;
+                bool keep = GUILayout.Toggle(includeWeldSeparators == true, "Include engine plates, decouplers and separators without functionality");
+                GUIStyle separatorToggle = new GUIStyle(GUI.skin.toggle) { wordWrap = true };
+                bool remove = GUILayout.Toggle(includeWeldSeparators == false, "Remove engine plates, decouplers, separators, and anything downstream from the top welded part from the weld", separatorToggle);
+                if (includeWeldSeparators != true && keep) choice = true;
+                if (includeWeldSeparators != false && remove) choice = false;
+                if (choice != includeWeldSeparators)
+                {
+                    includeWeldSeparators = choice;
+                    ++weldRevision;
+                    ClearPreview();
+                    confirmWeldWarning = false;
+                    UpdateWeldSelection(new HashSet<Part>(weldSelection));
+                }
+                GUILayout.Label("Including retains the current geometry, solid colliders and attachment nodes, but no separation, jettison or dynamic node switching. Removing also excludes branches no longer connected to the welding reference part.", wrap);
+                if (includeWeldSeparators == false && MorphedPartExporter.HasWeldSeparator(weldAnchor))
+                    GUILayout.Label("Reopen welding with a different reference part to remove this reference.", warning);
+            }
+            var effectiveSelection = EffectiveWeldSelection();
+            bool compoundError = (hasCompounds && !includeWeldCompounds.HasValue) || (hasSeparators && !includeWeldSeparators.HasValue) || effectiveSelection.Count < 2;
+            if (hasCompounds) GUILayout.Label("Parts to weld after compound choice: " + effectiveSelection.Count + " (minimum 2).", wrap);
+            if (hasCompounds && includeWeldCompounds == false && !effectiveSelection.Contains(weldAnchor))
+                GUILayout.Label("The reference is a compound part. Reopen welding with a non-compound reference to remove it.", warning);
+            if (!removeWeldFunctionality && MorphedPartExporter.WeldInventories(effectiveSelection).Any())
             {
                 GUILayout.Label("Inventory capacity (ModuleInventoryPart)", wrap);
                 bool sum = sumWeldInventories;
@@ -815,14 +881,14 @@ namespace PartSculptor
                 GUILayout.Label("The exported inventory starts empty. Stored items are not copied.", wrap);
             }
             bool hatchError = DrawWeldHatches(wrap);
-            bool parachuteError = !removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldParachute);
+            bool parachuteError = !removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldParachute);
             if (parachuteError)
             {
                 var chuteErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
                 chuteErrorStyle.normal.textColor = Color.red;
                 GUILayout.Label(MorphedPartExporter.WeldParachuteError, chuteErrorStyle);
             }
-            bool deployableError = !removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldDeployable);
+            bool deployableError = !removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldDeployable);
             if (deployableError)
             {
                 var deployableErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
@@ -850,7 +916,7 @@ namespace PartSculptor
             bool enabled = GUI.enabled;
             try
             {
-                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !parachuteError && !deployableError && !hatchError && titleError == null && (!hasFunctionality || confirmWeldWarning);
+                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !compoundError && !parachuteError && !deployableError && !hatchError && titleError == null && (!hasFunctionality || confirmWeldWarning);
                 if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
                 if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                 {
@@ -892,11 +958,21 @@ namespace PartSculptor
                 throw new InvalidOperationException("Weld selection changed. Review the selected parts.");
             var allowed = new HashSet<Part>(connected.Where(p => MorphedPartExporter.WeldExclusionReason(p) == null));
             var reachable = MorphedPartExporter.ConnectedWeldParts(weldAnchor, allowed, true);
+            var effective = new HashSet<Part>(SelectedWeldParts());
             var omitted = new Dictionary<Part, string>();
             foreach (Part p in EditorLogic.fetch.ship.parts)
             {
-                if (p == null || !connected.Contains(p) || weldSelection.Contains(p)) continue;
+                if (p == null || !connected.Contains(p) || effective.Contains(p)) continue;
                 string reason = MorphedPartExporter.WeldExclusionReason(p);
+                if (reason == null && weldSelection.Contains(p))
+                {
+                    if (includeWeldSeparators == false && MorphedPartExporter.HasWeldSeparator(p))
+                        reason = "Engine plate, decoupler or separator removed by choice";
+                    else if (includeWeldCompounds == false && MorphedPartExporter.HasWeldCompound(p))
+                        reason = "Compound part removed by choice";
+                    else if (includeWeldSeparators == false) reason = "Disconnected by removal of engine plate, decoupler or separator";
+                    else if (includeWeldCompounds == false) reason = "Disconnected by compound removal";
+                }
                 if (reason == null)
                     reason = !reachable.Contains(p) ? "Not connected through eligible parts" :
                         (weldIncompatibleEngines.Contains(p) ? "Incompatible engine" : "Not selected");
@@ -917,7 +993,7 @@ namespace PartSculptor
             var wrap = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
             GUILayout.BeginArea(new Rect(Padding, TitleHeight, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - FooterHeight)));
-            GUILayout.Label("Parts to weld: " + weldSelection.Count + "    Excluded parts: " + weldOmissions.Count, wrap);
+            GUILayout.Label("Parts to weld: " + EffectiveWeldSelection().Count + "    Excluded parts: " + weldOmissions.Count, wrap);
             GUILayout.Label("The following parts will not be included in the exported part. The original vessel is unchanged.", wrap);
             weldConfirmationScroll = GUILayout.BeginScrollView(weldConfirmationScroll, GUILayout.ExpandHeight(true));
             if (weldOmissions.Count == 0) GUILayout.Label("No excluded parts.", wrap);
@@ -1118,7 +1194,7 @@ namespace PartSculptor
                 if (revision != weldRevision)
                     throw new InvalidOperationException("Available hatches changed. Review the hatch selection before continuing.");
             }
-            var liveFeatures = MorphedPartExporter.GetWeldFeatures(weldSelection);
+            var liveFeatures = MorphedPartExporter.GetWeldFeatures(SelectedWeldParts());
             if (liveFeatures != weldFeatures)
             {
                 confirmWeldWarning = false;
@@ -1191,6 +1267,7 @@ namespace PartSculptor
                         MorphedPartExporter.ValidateWeldParachuteConfig(previewText);
                         MorphedPartExporter.ValidateWeldDeployableConfig(previewText);
                         MorphedPartExporter.ValidateWeldDecoupleConfig(previewText);
+                        MorphedPartExporter.ValidateWeldCompoundConfig(previewText);
                         MorphedPartExporter.ValidateWeldGlowStripConfig(previewText);
                     }
                     if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
@@ -2082,6 +2159,7 @@ namespace PartSculptor
             internal ConfigNode Config;
             internal string OriginalPath, OriginalText, OriginalReadError;
             internal bool UseOriginalConfig;
+            internal bool CompoundVisualOnly;
             // ConfigNodes may be shared by repeated source parts; track decisions per instance.
             internal readonly HashSet<ConfigNode> DuplicateEngineModules = new HashSet<ConfigNode>();
             internal readonly Dictionary<ConfigNode, int> EngineModuleCopies = new Dictionary<ConfigNode, int>();
@@ -2142,6 +2220,36 @@ namespace PartSculptor
             string reason = WeldExclusionReason(p);
             return reason == "Solar panel" || reason == "Conformal Decal";
         }
+        internal static bool IsWeldCompoundModule(string name)
+        {
+            return string.Equals(name, "CModuleStrut", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "CModuleLinkedMesh", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "CModuleFuelLine", StringComparison.OrdinalIgnoreCase);
+        }
+        internal static bool HasWeldCompound(Part p)
+        {
+            if (p == null) return false;
+            if (p.Modules != null)
+                foreach (PartModule module in p.Modules)
+                {
+                    if (module == null) continue;
+                    if (IsWeldCompoundModule(module.moduleName)) return true;
+                    for (Type type = module.GetType(); type != null; type = type.BaseType)
+                        if (IsWeldCompoundModule(type.Name)) return true;
+                }
+            ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
+            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldCompoundModule));
+        }
+        internal static void ValidateWeldCompoundConfig(ConfigNode cfg)
+        {
+            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldCompoundModule)))
+                throw new InvalidOperationException("Compound modules cannot be retained in welded parts; include their geometry for show only.");
+        }
+        internal static void ValidateWeldCompoundConfig(string text)
+        {
+            ConfigNode root = ConfigNode.Parse(text);
+            ValidateWeldCompoundConfig(root.name == "PART" ? root : root.GetNode("PART"));
+        }
         static string WeldModuleExclusion(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
@@ -2149,8 +2257,7 @@ namespace PartSculptor
                 return "Solar panel";
             if (name.StartsWith("ModuleConformal", StringComparison.OrdinalIgnoreCase))
                 return "Conformal Decal";
-            if (name.Equals("ModuleDecouple", StringComparison.OrdinalIgnoreCase))
-                return "Decoupler part (ModuleDecouple)";
+            
             if (name.StartsWith("ModuleRobotic", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("ModuleRobotArmScanner", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("BaseServo", StringComparison.OrdinalIgnoreCase))
@@ -2262,6 +2369,7 @@ namespace PartSculptor
             foreach (Part p in parts)
             {
                 if (p == null || p.partInfo == null || p.partInfo.partConfig == null) continue;
+                if (HasWeldSeparator(p)) continue;
                 if (p.CrewCapacity > 0) result |= WeldFeatures.Crew;
                 if (HasWeldGlowStrip(p)) result |= WeldFeatures.GlowStrip;
                 if (p.partInfo.partConfig.GetNodes("INTERNAL").Length > 0) result |= WeldFeatures.IVA;
@@ -2269,7 +2377,7 @@ namespace PartSculptor
                     if (!IsBakedWeldModule(p, m)) result |= WeldFeatures.ConfigModules;
                 var retained = RetainedWeldModules(p, false);
                 foreach (PartModule m in p.Modules)
-                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName))
+                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName) && !IsWeldCompoundModule(m.moduleName))
                         result |= WeldFeatures.RuntimeModules;
             }
             return result;
@@ -2568,7 +2676,8 @@ namespace PartSculptor
         static bool IsBakedWeldModule(Part part, ConfigNode module)
         {
             string type = module.GetValue("name") ?? "";
-            if (Baked.Contains(type) || IsWeldVisualSwitcher(module)) return true;
+            if (Baked.Contains(type) || IsWeldVisualSwitcher(module) || IsWeldCompoundModule(type)) return true;
+            if (IsWeldSeparatorModule(type) || HasWeldSeparator(part)) return true;
             if (IsWeldPartInfo(type)) return true;
             if (IsWeldGlowStrip(type)) return true;
             if (type != "ModuleB9PartSwitch" || part == null || part.partInfo == null || part.partInfo.partConfig == null) return false;
@@ -2648,11 +2757,31 @@ namespace PartSculptor
             ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
             return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldDeployableModule));
         }
+        internal static bool IsWeldSeparatorModule(string name)
+        {
+            return string.Equals(name, "ModuleDecouple", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "ModuleAnchoredDecoupler", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "ModuleDecouplerBase", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(name, "ModuleDynamicNodes", StringComparison.OrdinalIgnoreCase);
+        }
+        internal static bool HasWeldSeparator(Part p)
+        {
+            if (p == null) return false;
+            if (p.Modules != null)
+                foreach (PartModule module in p.Modules)
+                {
+                    if (module == null) continue;
+                    if (IsWeldSeparatorModule(module.moduleName)) return true;
+                    for (Type type = module.GetType(); type != null; type = type.BaseType)
+                        if (IsWeldSeparatorModule(type.Name)) return true;
+                }
+            ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
+            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldSeparatorModule));
+        }
         internal static void ValidateWeldDecoupleConfig(ConfigNode cfg)
         {
-            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(n =>
-                string.Equals(n, "ModuleDecouple", StringComparison.OrdinalIgnoreCase))))
-                throw new InvalidOperationException("Parts with ModuleDecouple cannot be welded, even as static snapshots. Keep decouplers separate.");
+            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldSeparatorModule)))
+                throw new InvalidOperationException("Separation and dynamic-node modules cannot be retained in welded parts.");
         }
         internal static void ValidateWeldDecoupleConfig(string text)
         {
@@ -4167,7 +4296,18 @@ namespace PartSculptor
                 source.Config = useOriginalConfig ? originalPlan.Source : p.partInfo.partConfig;
                 if (source.Config == null || (useOriginalConfig && ReferenceEquals(source.Config, p.partInfo.partConfig)))
                     throw new InvalidOperationException("Could not obtain the requested config source for " + p.partInfo.name);
-                ValidateWeldDecoupleConfig(source.Config);
+                // Work on a copy; never remove modules from the loaded or original part config.
+                if (HasWeldSeparator(p))
+                {
+                    source.Config = Copy(source.Config);
+                    foreach (ConfigNode module in WeldConfigModules(source.Config).ToArray())
+                        if (!IsWeldJettison(module)) source.Config.RemoveNode(module);
+                    foreach (ConfigNode effects in source.Config.GetNodes("EFFECTS")) source.Config.RemoveNode(effects);
+                }
+                else ValidateWeldDecoupleConfig(source.Config);
+                source.CompoundVisualOnly = HasWeldCompound(p);
+                if (!source.CompoundVisualOnly && WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldCompoundModule)))
+                    throw new InvalidOperationException("Original config contains a compound controller not present in the loaded part. Use the loaded config or exclude this part.");
                 if (syncColliders)
                     Log.Info("[weld-config] " + p.partInfo.name + " basis=" +
                         (useOriginalConfig ? "original disk file " + source.OriginalPath : "loaded after ModuleManager") +
@@ -4245,6 +4385,7 @@ namespace PartSculptor
             {
                 WeldSource source = sources[i];
                 int ordinal = 0;
+                if (source.CompoundVisualOnly) continue;
                 foreach (AttachNode node in source.Part.attachNodes)
                 {
                     if (node == null || node == source.Part.srfAttachNode || InternalNode(node, selected)) continue;
@@ -4316,12 +4457,14 @@ namespace PartSculptor
                 foreach (ConfigNode.Value field in source.Config.values)
                 {
                     string key = field.name;
-                    if (SkipWeldValue(key) || source.ConvertedLegacyValues.Contains(field) || !seen.Add(key)) continue;
+                    if ((HasWeldSeparator(source.Part) && (key == "stageOffset" || key == "childStageOffset" || key == "stagingIcon" || key == "stageable")) ||
+                        SkipWeldValue(key) || source.ConvertedLegacyValues.Contains(field) || !seen.Add(key)) continue;
                     string[] first = WeldUnconvertedValues(source, key);
                     double minimum = double.PositiveInfinity;
                     bool numeric = first.Length == 1 && !IsWeldNodeReference(key);
                     foreach (WeldSource candidate in sources)
                     {
+                        if (HasWeldSeparator(candidate.Part) && (key == "stageOffset" || key == "childStageOffset" || key == "stagingIcon" || key == "stageable")) continue;
                         string[] values = candidate.ConvertedLegacyValues.Count == 0 ? candidate.Config.GetValues(key) : WeldUnconvertedValues(candidate, key);
                         if (values.Length == 0) continue;
                         double value;
@@ -4444,7 +4587,7 @@ namespace PartSculptor
         }
         internal static IEnumerable<ModuleInventoryPart> WeldInventories(IEnumerable<Part> parts)
         {
-            return parts.Where(p => p != null).SelectMany(p => p.Modules.Cast<PartModule>())
+            return parts.Where(p => p != null && !HasWeldSeparator(p)).SelectMany(p => p.Modules.Cast<PartModule>())
                 .OfType<ModuleInventoryPart>().Where(m => m.moduleName == "ModuleInventoryPart");
         }
         static ConfigNode CreateWeldInventory(IEnumerable<Part> parts, bool sum)
@@ -4522,7 +4665,7 @@ namespace PartSculptor
                 mass += source.Mass; cost += source.DryCost;
                 center += (float)source.Mass * WeldPoint(source, p.CoMOffset);
                 ConfigNode original = source.Config;
-                if (!removeFunctionality)
+                if (!removeFunctionality && !HasWeldSeparator(p))
                 {
                     crewCapacity += p.CrewCapacity;
                     foreach (ConfigNode module in WeldConfigModules(original))
@@ -4540,13 +4683,13 @@ namespace PartSculptor
                 int nodeIndex = 0;
                 foreach (AttachNode node in p.attachNodes)
                 {
-                    if (node == null || node == p.srfAttachNode || InternalNode(node, selected)) continue;
+                    if (source.CompoundVisualOnly || node == null || node == p.srfAttachNode || InternalNode(node, selected)) continue;
                     // Prefix all external IDs and include an ordinal for duplicate/sanitized names.
                     AddWeldedNode(cfg, source, "node_stack_" + WeldStackNodeId(i, nodeIndex++, node), "node_stack_" + node.id, node);
                     stack = true;
                 }
                 AttachNode surface = p.srfAttachNode;
-                if (surface != null && !InternalNode(surface, selected))
+                if (!source.CompoundVisualOnly && surface != null && !InternalNode(surface, selected))
                 {
                     if (surface.attachedPart != null)
                     {
@@ -4616,7 +4759,7 @@ namespace PartSculptor
         }
         static bool IsWeldRisk(string type)
         {
-            return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type) && !IsWeldPartInfo(type);
+            return !string.IsNullOrEmpty(type) && type != "Welded" && !Baked.Contains(type) && !IsWeldPartInfo(type) && !IsWeldCompoundModule(type);
         }
         static bool IsWeldJettison(ConfigNode module)
         {
@@ -5050,6 +5193,7 @@ namespace PartSculptor
             ValidateWeldParachuteConfig(configText);
             ValidateWeldDeployableConfig(configText);
             ValidateWeldDecoupleConfig(configText);
+            ValidateWeldCompoundConfig(configText);
             ValidateWeldGlowStripConfig(configText);
             ValidateWeldAnimationConfig(configText, sources);
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
@@ -5082,6 +5226,7 @@ namespace PartSculptor
         bool bakeSkinnedMeshes; // Enabled only by SaveWelded, not single-part exports.
         Collider retainedWeldHatch;
         int writtenWeldHatches;
+        int writtenWeldLadders;
         Dictionary<string, string> weldTransformNames;
         List<MorphedPartExporter.WeldLegacyTransform> weldLegacyTransforms;
         // Dedicated export diagnostics stay enabled even with normal debug logging off.
@@ -5180,6 +5325,7 @@ namespace PartSculptor
             bakeSkinnedMeshes = true;
             retainedWeldHatch = retainedHatch;
             writtenWeldHatches = 0;
+            writtenWeldLadders = 0;
             // Resolve and sample all clips before geometry/collider export.
             var animationCurves = PrepareWeldAnimationCurves(sources);
             try
@@ -5203,7 +5349,15 @@ namespace PartSculptor
                             "; exporting live active GameObjects only");
                         Welded.LogGeometryInventory(part, source.Model, "weld-source", name + "/" + i);
                         int beforeRender = renderCount, beforeSolid = solidCount;
-                        PrepareExportColliders(source.Model);
+                        if (source.CompoundVisualOnly)
+                        {
+                            // Decorative links have no independent physics or EVA triggers.
+                            exportColliders.Clear();
+                            weldEvaTags.Clear();
+                            detachedEvaColliders.Clear();
+                            colliderDiagnostics.Clear();
+                        }
+                        else PrepareExportColliders(source.Model);
                         WeldVariantLog.Info("[weld-physics] export source=" + part.partInfo.name +
                             "; selectedConfigPhysics=" + (source.Config.GetValue("PhysicsSignificance") ?? "(default)") +
                             "; livePhysics=" + part.PhysicsSignificance + "; liveMass=" + part.mass +
@@ -5212,7 +5366,7 @@ namespace PartSculptor
                         // prefab collider is enabled. Never recover inactive variants.
                         foreach (Collider c in source.Model.GetComponentsInChildren<Collider>(false))
                         {
-                            if (c == null || c.enabled || !c.gameObject.activeInHierarchy || c.GetComponentInParent<Part>() != part ||
+                            if (source.CompoundVisualOnly || c == null || c.enabled || !c.gameObject.activeInHierarchy || c.GetComponentInParent<Part>() != part ||
                                 exportColliders.ContainsKey(c) || FaceMorphSupport.IsAuxiliaryCollision(c.transform) ||
                                 IsSurfaceAttachHelper(c.transform) || !SupportedCollider(c) ||
                                 (morph != null && morph.IsReplacedExportCollider(c)) ||
@@ -5230,7 +5384,8 @@ namespace PartSculptor
                         WriteLegacyTransforms(w, null);
                         WriteDetachedEvaColliders(w);
                         w.Write(EndChild);
-                        ValidateGeometry(beforeRender, beforeSolid);
+                        if (source.CompoundVisualOnly) ValidateGeometry(beforeRender, beforeSolid, true);
+                        else ValidateGeometry(beforeRender, beforeSolid);
                         WeldVariantLog.Info("[weld-physics] source=" + part.partInfo.name +
                             "; writtenSolidColliders=" + (solidCount - beforeSolid));
                         foreach (var entry in exportColliders)
@@ -5246,11 +5401,12 @@ namespace PartSculptor
                             if (!exportColliders.ContainsKey(container))
                                 throw new InvalidOperationException("Cargo bay container collider was not exported: " + container.name);
                     }
+                    if (solidCount == 0) throw new InvalidOperationException("The weld must contain at least one solid collider.");
                     WriteWeldAnimations(w, sources, animationCurves);
                     int expectedHatches = retainedWeldHatch == null ? 0 : 1;
                     if (writtenWeldHatches != expectedHatches)
                         throw new InvalidOperationException("Weld hatch selection changed during export. Expected " + expectedHatches + " hatch, wrote " + writtenWeldHatches + ". Reopen Weld parts.");
-                    WeldVariantLog.Info("[weld-eva] total retained airlocks=" + writtenWeldHatches);
+                    WeldVariantLog.Info("[weld-eva] total retained airlocks=" + writtenWeldHatches + "; ladders=" + writtenWeldLadders);
                     // One shared material/texture table for the entire MU, not one per part.
                     w.Write(Materials); w.Write(materials.Count);
                     foreach (Material material in materials) WriteMaterial(w, material);
@@ -5573,14 +5729,14 @@ namespace PartSculptor
             w.Write(name); V(w, p); V4(w, new Vector4(q.x, q.y, q.z, q.w)); V(w, s);
             w.Write(TagLayer); w.Write(tag); w.Write(layer);
         }
-        void ValidateGeometry(int beforeRender, int beforeSolid)
+        void ValidateGeometry(int beforeRender, int beforeSolid, bool visualOnly = false)
         {
             string label = part.partInfo != null ? part.partInfo.title + " (" + part.name + ")" : part.name;
             if (renderCount == beforeRender || solidCount == beforeSolid)
                 DumpColliderDiagnostics();
             if (renderCount == beforeRender)
                 throw new InvalidOperationException("Selected part has no exportable visible geometry: " + label);
-            if (solidCount == beforeSolid)
+            if (!visualOnly && solidCount == beforeSolid)
                 throw new InvalidOperationException("Selected part has no exportable solid collider: " + label +
                     ". See KSP.log for Export collider: entries.");
         }
@@ -5684,6 +5840,7 @@ namespace PartSculptor
             // (e.g. a runtime-created hatch). An explicit live trigger tag or
             // stock primary hatch is sufficient; don't recover arbitrary solids.
             return live.enabled || owner.airlock == live.transform ||
+                (WeldEvaTag(owner, live, original) == "Ladder" && original != null && original.isTrigger) ||
                 (EvaTag(live.gameObject.tag) != null && live.isTrigger) ||
                 (original != null && original.enabled && original.isTrigger);
         }
@@ -5765,6 +5922,27 @@ namespace PartSculptor
             return retained;
         }
 
+        // Recover an editor-hidden ladder on the retained hatch's source part.
+        // Do not resurrect ladders belonging to an inactive model variant: every
+        // inactive ancestor must be active in the authored prefab, or be the
+        // selected hatch itself. Require an explicit ladder tag/trigger match.
+        bool CanRecoverInactiveHatchLadder(Collider c, Collider original)
+        {
+            if (retainedWeldHatch == null || !OwnedEvaCollider(part, retainedWeldHatch.transform) ||
+                WeldEvaTag(c, original) != "Ladder") return false;
+            if (original == null || !original.isTrigger || EvaTag(original.gameObject.tag) != "Ladder") return false;
+            for (Transform t = c.transform; t != null && t != part.transform; t = t.parent)
+            {
+                if (t.gameObject.activeSelf || t == retainedWeldHatch.transform) continue;
+                Transform prefab = FaceMorphSupport.PrefabTransform(part, t);
+                if (prefab == null || !prefab.gameObject.activeSelf) return false;
+                // Only the ladder object itself or a tagged EVA ancestor may
+                // be inactive; a disabled visual branch may be another variant.
+                if (t != c.transform && EvaTag(prefab.gameObject.tag) == null) return false;
+            }
+            return true;
+        }
+
         void PrepareDetachedEvaColliders(Transform model)
         {
             if (!bakeSkinnedMeshes || removeIVA) return;
@@ -5772,7 +5950,8 @@ namespace PartSculptor
             foreach (Collider c in part.GetComponentsInChildren<Collider>(true)
                 .Where(c => c != null).OrderByDescending(c => c.gameObject.activeInHierarchy))
             {
-                if (c.transform == part.transform || !OwnedEvaCollider(part, c.transform) || exportColliders.ContainsKey(c)) continue;
+                if (c.transform == part.transform || !OwnedEvaCollider(part, c.transform) || exportColliders.ContainsKey(c) ||
+                    IsSurfaceAttachHelper(c.transform)) continue;
                 Collider original = FindPrefabCollider(part, c);
                 string tag = WeldEvaTag(c, original);
                 if (tag == null) continue;
@@ -5785,7 +5964,8 @@ namespace PartSculptor
                 bool primaryRecovery = tag == "Airlock" && part.airlock == c.transform && !hasActiveHatch;
                 WeldVariantLog.Info("[weld-eva] candidate omitted by normal traversal; path=" + ColliderPath(c.transform) +
                     "; tag=" + tag + "; active=" + active + "; insideModel=" + insideModel + "; primary=" + (part.airlock == c.transform));
-                if ((!active && !primaryRecovery) || (insideModel && active)) continue;
+                bool ladderRecovery = !active && tag == "Ladder" && CanRecoverInactiveHatchLadder(c, original);
+                if ((!active && !primaryRecovery && !ladderRecovery) || (insideModel && active)) continue;
                 if (!CanRecoverEva(c, original) || !SupportedCollider(c))
                 {
                     WeldVariantLog.Info("[weld-eva] cannot recover trigger; path=" + ColliderPath(c.transform) +
@@ -5799,7 +5979,8 @@ namespace PartSculptor
             }
             WeldVariantLog.Info("[weld-eva] source=" + weldSourceIndex + "; part=" + part.partInfo.name +
                 "; crew=" + part.CrewCapacity + "; stockAirlock=" + (part.airlock == null ? "null" : ColliderPath(part.airlock)) +
-                "; exportedHatches=" + weldEvaTags.Values.Count(t => t == "Airlock") + "; detachedTriggers=" + detachedEvaColliders.Count);
+                "; exportedHatches=" + weldEvaTags.Values.Count(t => t == "Airlock") +
+                "; exportedLadders=" + weldEvaTags.Values.Count(t => t == "Ladder") + "; detachedTriggers=" + detachedEvaColliders.Count);
         }
 
         void WriteDetachedEvaColliders(BinaryWriter w)
@@ -5825,6 +6006,7 @@ namespace PartSculptor
                 }
                 WriteCollider(w, c, true);
                 if (weldEvaTags[c.transform] == "Airlock") ++writtenWeldHatches;
+                else if (weldEvaTags[c.transform] == "Ladder") ++writtenWeldLadders;
                 for (int i = 0; i <= chain.Count; ++i) w.Write(EndChild);
             }
         }
@@ -6019,6 +6201,7 @@ namespace PartSculptor
                     w.Write(EndChild);
                 }
                 if (bakeSkinnedMeshes && c == retainedWeldHatch) ++writtenWeldHatches;
+                if (bakeSkinnedMeshes && trigger && evaTag == "Ladder") ++writtenWeldLadders;
                 if (!trigger) ++solidCount;
             }
             foreach (Transform child in t)

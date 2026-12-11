@@ -9,7 +9,7 @@ class DeployableGuard(unittest.TestCase):
         for token in ('type.StartsWith("ModuleDeployable", StringComparison.Ordinal)', 'module is ModuleDeployablePart', 'typeof(ModuleDeployablePart).IsAssignableFrom(candidate)', 'm.GetValues("name").Any(IsWeldDeployableModule)'):
             self.assertIn(token,E)
     def test_ui_functional_only(self):
-        self.assertIn('!removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldDeployable)',E)
+        self.assertIn('!removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldDeployable)',E)
         self.assertIn('!parachuteError && !deployableError && !hatchError',E)
     def test_prepare_checks_both_config_sources_before_planning(self):
         self.assertIn('!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part) ||',E)

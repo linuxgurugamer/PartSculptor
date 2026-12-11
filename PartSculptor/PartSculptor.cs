@@ -1,4 +1,4 @@
-// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
+﻿// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
 // Scales model, colliders, attach nodes, dry mass and stock resource capacity.
 // Dry mass and resource capacity scale with the non-uniform volume (X * Y * Z).
 // Other part/module stats follow TWEAKSCALEEXPONENTS rules loaded from GameData.
@@ -452,6 +452,31 @@ namespace PartSculptor
             return false;
         }
 
+        // Flight initialization can overwrite the MU's interaction layer.
+        // Restore only real owned ladder triggers, never solid collision meshes
+        // or disabled deployment geometry.
+        private void CheckWeldLadders(string phase)
+        {
+            if (part == null || !HighLogic.LoadedSceneIsFlight) return;
+            int count = 0;
+            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || !c.isTrigger || c.gameObject.tag != "Ladder") continue;
+                Part owner = null;
+                for (Transform t = c.transform; t != null && owner == null; t = t.parent)
+                    owner = t.GetComponent<Part>();
+                if (owner != part) continue;
+                if (c.enabled && c.gameObject.activeInHierarchy)
+                {
+                    c.gameObject.layer = 21;
+                    ++count;
+                }
+                GeometryLog.Info("[weld-eva] " + phase + "; ladder=" + GeometryPath(c.transform, part.transform) +
+                    "; layer=" + c.gameObject.layer + "; enabled=" + c.enabled + "; active=" + c.gameObject.activeInHierarchy);
+            }
+            GeometryLog.Info("[weld-eva] " + phase + "; part=" + part.name + "; validLadders=" + count);
+        }
+
         private void CheckWeldAirlock(string phase)
         {
             if (part == null || part.CrewCapacity <= 0) return;
@@ -487,6 +512,7 @@ namespace PartSculptor
             if (HighLogic.LoadedSceneIsFlight || HighLogic.LoadedSceneIsEditor)
             {
                 CheckWeldAirlock("OnStartFinished");
+                CheckWeldLadders("OnStartFinished");
                 if (part != null)
                 {
                     try
@@ -766,6 +792,7 @@ namespace PartSculptor
             {
                 flightEvaChecked = true;
                 CheckWeldAirlock("flight ready");
+                CheckWeldLadders("flight ready");
                 if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
             }
             SampleWeldPhysicsStartup();

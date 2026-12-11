@@ -11,7 +11,7 @@ class HatchRegistration(unittest.TestCase):
         self.assertIn('if (owner.airlock == live.transform) return "Airlock";',W)
         self.assertIn('EvaTag(live.gameObject.tag) != null && live.isTrigger',W)
     def test_separate_scan_and_ownership(self):
-        for x in ('part.GetComponentsInChildren<Collider>(true)', 'OwnedEvaCollider(part, c.transform)', 'exportColliders.ContainsKey(c)', 'OrderByDescending(c => c.gameObject.activeInHierarchy)', 'part.airlock == c.transform && !hasActiveHatch', 'if ((!active && !primaryRecovery) || (insideModel && active)) continue;'):
+        for x in ('part.GetComponentsInChildren<Collider>(true)', 'OwnedEvaCollider(part, c.transform)', 'exportColliders.ContainsKey(c)', 'OrderByDescending(c => c.gameObject.activeInHierarchy)', 'part.airlock == c.transform && !hasActiveHatch', 'if ((!active && !primaryRecovery && !ladderRecovery) || (insideModel && active)) continue;'):
             self.assertIn(x,D)
     def test_detached_only_collider_and_transform_chain(self):
         for x in ('t.localPosition, t.localRotation, t.localScale','i == 0 ? EvaTriggerLayer : 0','WriteCollider(w, c, true);','i <= chain.Count'):

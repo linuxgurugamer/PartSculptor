@@ -20,7 +20,7 @@ class OmitInventory0671(unittest.TestCase):
         retained = E.split('static HashSet<PartModule> RetainedWeldModules(', 1)[1].split('static IEnumerable<ConfigNode> WeldConfigModules', 1)[0]
         self.assertIn('if (IsBakedWeldModule(p, config) || type == "Welded") continue;', retained)
         self.assertIn('type != "Welded" && !Baked.Contains(type)', E)
-        self.assertIn('if (Baked.Contains(type) || IsWeldVisualSwitcher(module)) return true;', E)
+        self.assertIn('if (Baked.Contains(type) || IsWeldVisualSwitcher(module) || IsWeldCompoundModule(type)) return true;', E)
 
     def test_all_generated_config_builders_filter_before_classification(self):
         for start, end in [('internal static string BuildGeneratedConfigText(', 'internal static string ExportGenerated('),

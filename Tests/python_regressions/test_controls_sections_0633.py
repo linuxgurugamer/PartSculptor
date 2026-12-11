@@ -16,17 +16,22 @@ class ControlsSections0633(unittest.TestCase):
             self.assertNotIn(name, scroll)
         self.assertIn('DrawControlsSection("Calculated values");', before)
 
-    def test_five_boxed_sections_in_order(self):
+    def test_four_boxed_sections_in_order(self):
         scroll = CONTENTS.split('GUILayout.BeginScrollView', 1)[1].split('GUILayout.EndScrollView', 1)[0]
-        self.assertEqual(scroll.count('new GUILayout.VerticalScope(GUI.skin.box)'), 5)
-        headings = ['Scaling', 'Attachment options', 'Morphing', 'Presets', 'Actions']
+        self.assertEqual(scroll.count('new GUILayout.VerticalScope(GUI.skin.box)'), 4)
+        headings = ['Scaling', 'Attachment options', 'Morphing', 'Actions']
         positions = [scroll.index('DrawControlsSection("'+h+'");') for h in headings]
         self.assertEqual(positions, sorted(positions))
         self.assertIn('GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired', ROW)
         self.assertIn('DrawControlsSharedToggles();', scroll[positions[1]:positions[2]])
         self.assertIn('DrawControlsNumericTilt();', scroll[positions[2]:positions[3]])
-        self.assertIn('DrawControlsPresets();', scroll[positions[3]:positions[4]])
-        self.assertIn('DrawControlsActions();', scroll[positions[4]:])
+        scaling = scroll[positions[0]:positions[1]]
+        self.assertNotIn('DrawControlsSection("Presets");', scroll)
+        self.assertEqual(scroll.count('DrawControlsPresets();'), 1)
+        self.assertLess(scaling.index('GUI.enabled = enabled && mayScale;'), scaling.index('DrawControlsPresets();'))
+        self.assertLess(scaling.index('DrawControlsPresets();'), scaling.index('DrawControlsScaleRow();'))
+        self.assertLess(scaling.index('DrawControlsScaleRow();'), scaling.index('GUI.enabled = enabled;'))
+        self.assertIn('DrawControlsActions();', scroll[positions[3]:])
 
     def test_single_scale_row_and_button(self):
         self.assertIn('GUILayout.HorizontalScope()', ROW)

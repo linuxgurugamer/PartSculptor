@@ -815,6 +815,7 @@ namespace PartSculptor
             // Reject older or manually edited unsafe exports before stock drag cube rendering.
             MorphedPartExporter.ValidateWeldDeployableConfig(config);
             MorphedPartExporter.ValidateWeldDecoupleConfig(config);
+            MorphedPartExporter.ValidateWeldCompoundConfig(config);
             PrepareConfig(config, destination); // preflight before touching GameDatabase
             removeDirectoryOnFailure = !database.root.AllDirectories.Any(d => d != null && d.url == url);
             registeredDirectory = GeneratedEditorPart.ResolveGeneratedDirectory(database.root, url, destination);

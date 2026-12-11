@@ -10,7 +10,7 @@ class WeldParachuteStart(unittest.TestCase):
         for name in ('ModuleParachute','RealChuteModule','RealChuteFAR'):
             self.assertIn('type == "'+name+'"', E)
         self.assertIn('!removeFunctionality && result.Any(source => HasWeldParachute(source.Part)', E)
-        self.assertIn('!removeWeldFunctionality && weldSelection.Any(MorphedPartExporter.HasWeldParachute)', E)
+        self.assertIn('!removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldParachute)', E)
         self.assertIn('weldEngineError == null && !parachuteError', E)
     def test_preview_and_final_config_validated(self):
         self.assertIn('ValidateWeldParachuteConfig(previewText);', E)

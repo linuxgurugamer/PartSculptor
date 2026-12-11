@@ -1,5 +1,23 @@
 Changelog
 
+0.0.6.143 (2026-12-11)
+	Add a saved option to place the three editor tool buttons below the stock tools; force the second row when KSPShipyard is installed.
+
+0.0.6.142 (2026-12-11)
+	Merge the All Controls preset controls into the top of the Scaling section, above manual XYZ scaling.
+
+0.0.6.141 (2026-12-11)
+	Clarify the engine plate, decoupler and separator removal option and its disconnected-branch behavior; wrap the longer option label.
+
+0.0.6.140 (2026-12-11)
+	Allow engine plates and decouplers to be included as nonfunctional structural geometry or removed by explicit choice. Preserve solid colliders and attachment nodes, omit their functional modules, and retain the config validation against separation and dynamic-node controllers.
+
+0.0.6.139 (2026-12-11)
+	Require a compound-part choice for struts and fuel lines: freeze their visible live model without compound controllers or colliders, or omit them entirely from the weld, including mass and cost. Removed parts appear in the exclusion confirmation.
+
+0.0.6.138 (2026-12-11)
+	Recover editor-hidden hatch ladder triggers from matching authored prefab colliders, preserve their live transform chains, restore active ladder trigger layers in flight, and log exported/loaded ladder counts. Inactive visual variants and static snapshots remain excluded.
+
 0.0.6.137 (2026-12-10)
 	Skip the weld omission confirmation if no connected parts are excluded. Functional welds can retain the largest stock inventory or combine all inventory slots and volume limits into one empty inventory; static snapshots still omit inventories.
 

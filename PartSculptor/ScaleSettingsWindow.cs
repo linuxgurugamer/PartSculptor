@@ -26,6 +26,8 @@ namespace PartSculptor
         static float morphSnapIncrement = 0.05f;
         static float morphTipOpacity = 1f;
         static bool useAlternateSkin;
+        static bool editorButtonsBelow;
+        internal static bool EditorButtonsBelow { get { return editorButtonsBelow; } }
         static string exportPartNamePrefix = "", weldPartNamePrefix = "";
         internal static string ExportPartNamePrefix { get { return exportPartNamePrefix; } }
         internal static string WeldPartNamePrefix { get { return weldPartNamePrefix; } }
@@ -115,6 +117,8 @@ namespace PartSculptor
                                     IsValidMorphTipOpacity(opacity)) morphTipOpacity = opacity;
                                 if (bool.TryParse(n.GetValue("useAlternateSkin"), out parsed))
                                     useAlternateSkin = parsed;
+                                if (bool.TryParse(n.GetValue("editorButtonsBelow"), out parsed))
+                                    editorButtonsBelow = parsed;
                             }
                         }
                     }
@@ -156,6 +160,7 @@ namespace PartSculptor
             internal bool? LockProportionsDefault, LockMorphXZDefault;
             internal float MorphSnapIncrement, MorphTipOpacity;
             internal bool UseAlternateSkin;
+            internal bool EditorButtonsBelow;
             internal string ExportPartNamePrefix, WeldPartNamePrefix;
             internal bool FileExisted;
             internal byte[] FileContents;
@@ -183,6 +188,7 @@ namespace PartSculptor
                     MorphSnapIncrement = morphSnapIncrement,
                     MorphTipOpacity = morphTipOpacity,
                     UseAlternateSkin = useAlternateSkin,
+                    EditorButtonsBelow = editorButtonsBelow,
                     ExportPartNamePrefix = exportPartNamePrefix,
                     WeldPartNamePrefix = weldPartNamePrefix,
                     FileExisted = File.Exists(path)
@@ -243,6 +249,7 @@ namespace PartSculptor
                 morphSnapIncrement = snapshot.MorphSnapIncrement;
                 morphTipOpacity = snapshot.MorphTipOpacity;
                 useAlternateSkin = snapshot.UseAlternateSkin;
+                editorButtonsBelow = snapshot.EditorButtonsBelow;
                 exportPartNamePrefix = snapshot.ExportPartNamePrefix;
                 weldPartNamePrefix = snapshot.WeldPartNamePrefix;
                 return true;
@@ -332,6 +339,17 @@ namespace PartSculptor
             bool alternateSkinValue, bool faceMatchValue, bool copyStepsValue,
             bool hidePawControls, bool generateCollisionFallback, string exportPrefix, string weldPrefix, out string error)
         {
+            return SaveDefaults(matchValue, childrenValue, lockValue, morphLockValue,
+                snapValue, opacityValue, alternateSkinValue, faceMatchValue, copyStepsValue,
+                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, editorButtonsBelow, out error);
+        }
+
+        internal static bool SaveDefaults(bool matchValue, bool childrenValue,
+            bool lockValue, bool morphLockValue, float snapValue, float opacityValue,
+            bool alternateSkinValue, bool faceMatchValue, bool copyStepsValue,
+            bool hidePawControls, bool generateCollisionFallback, string exportPrefix, string weldPrefix,
+            bool buttonsBelowValue, out string error)
+        {
             if (!ValidPartNamePrefix(exportPrefix) || !ValidPartNamePrefix(weldPrefix))
             {
                 error = "Prefixes: up to 60 letters, numbers, underscores or dashes.";
@@ -371,6 +389,7 @@ namespace PartSculptor
                 node.AddValue("morphSnapIncrement", snapValue.ToString("0.00", CultureInfo.InvariantCulture));
                 node.AddValue("morphTipOpacity", opacityValue.ToString("0.00", CultureInfo.InvariantCulture));
                 node.AddValue("useAlternateSkin", alternateSkinValue);
+                node.AddValue("editorButtonsBelow", buttonsBelowValue);
                 node.AddValue("exportPartNamePrefix", exportPrefix);
                 node.AddValue("weldPartNamePrefix", weldPrefix);
                 temporary = path + ".tmp";
@@ -391,6 +410,7 @@ namespace PartSculptor
                 morphSnapIncrement = snapValue;
                 morphTipOpacity = opacityValue;
                 useAlternateSkin = alternateSkinValue;
+                editorButtonsBelow = buttonsBelowValue;
                 exportPartNamePrefix = exportPrefix;
                 weldPartNamePrefix = weldPrefix;
                 Settings.MatchNodeSizesDefault = matchValue;
@@ -533,6 +553,7 @@ namespace PartSculptor
         int snapSelection;
         float tipOpacity;
         bool alternateSkin;
+        bool buttonsBelow;
         string exportPrefix = "", weldPrefix = "";
         bool savePending;
         bool applyPending;
@@ -549,6 +570,7 @@ namespace PartSculptor
             internal int SnapSelection;
             internal float TipOpacity;
             internal bool AlternateSkin;
+            internal bool ButtonsBelow;
             internal string ExportPrefix, WeldPrefix;
             // Session-level PAW toggles can differ from the default settings.
             internal bool ActiveMatchNodes, ActiveMatchFaces, ActiveCopySteps, ActiveStretchChildren;
@@ -570,6 +592,7 @@ namespace PartSculptor
             opened.SnapSelection = snapSelection;
             opened.TipOpacity = tipOpacity;
             opened.AlternateSkin = alternateSkin;
+            opened.ButtonsBelow = buttonsBelow;
             opened.ExportPrefix = exportPrefix;
             opened.WeldPrefix = weldPrefix;
             opened.ActiveMatchNodes = ModulePartSculptor.MatchNodeSizesGlobal;
@@ -591,6 +614,7 @@ namespace PartSculptor
             snapSelection = opened.SnapSelection;
             tipOpacity = opened.TipOpacity;
             alternateSkin = opened.AlternateSkin;
+            buttonsBelow = opened.ButtonsBelow;
             exportPrefix = opened.ExportPrefix;
             weldPrefix = opened.WeldPrefix;
 
@@ -629,6 +653,7 @@ namespace PartSculptor
             morphLockDefault = Settings.LockMorphXZDefault;
             tipOpacity = ScaleUserSettings.MorphTipOpacity;
             alternateSkin = ScaleUserSettings.UseAlternateSkin;
+            buttonsBelow = ScaleUserSettings.EditorButtonsBelow;
             exportPrefix = ScaleUserSettings.ExportPartNamePrefix;
             weldPrefix = ScaleUserSettings.WeldPartNamePrefix;
             snapSelection = 1;
@@ -689,7 +714,7 @@ namespace PartSculptor
             if (ScaleUserSettings.SaveDefaults(matchNodeDefault, childrenDefault, lockDefault,
                 morphLockDefault, ScaleUserSettings.MorphSnapChoices[snapSelection],
                 tipOpacity, alternateSkin, matchFacesDefault, copyStepsDefault,
-                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, out error))
+                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, buttonsBelow, out error))
             {
                 appliedSinceOpening = true;
                 if (closeAfterSaving) Close();
@@ -772,6 +797,17 @@ namespace PartSculptor
             alternateSkin = GUILayout.Toggle(alternateSkin,
                 new GUIContent("Use alternate skin",
                     "Use the host Unity IMGUI skin instead of the KSP skin in PartSculptor windows."));
+            GUILayout.Space(8f);
+            bool shipyardInstalled = EditorStretchTool.KSPShipyardInstalled;
+            bool previousEnabled = GUI.enabled;
+            GUI.enabled = previousEnabled && !shipyardInstalled;
+            bool requestedBelow = GUILayout.Toggle(buttonsBelow || shipyardInstalled,
+                new GUIContent("Place editor tool buttons below stock buttons",
+                    "Place Stretch, Morph and Procedural Geometry in a second row."));
+            GUI.enabled = previousEnabled;
+            if (!shipyardInstalled) buttonsBelow = requestedBelow;
+            if (shipyardInstalled)
+                GUILayout.Label("KSPShipyard detected: the second row is required.");
             GUILayout.Space(8f);
             generateCollisionFallback = GUILayout.Toggle(generateCollisionFallback,
                 new GUIContent("Generate vertex collision fallback (experimental)",
