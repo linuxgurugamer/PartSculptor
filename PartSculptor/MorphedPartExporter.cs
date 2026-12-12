@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 // Native KSP .mu v5 writer for static snapshots of the live editor model.
 // File-format reference: https://github.com/taniwha/io_object_mu/blob/master/mu.py
 // Independent implementation: Unity coordinates are already the native MU coordinates.
@@ -21,7 +21,7 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ExportMorphedPart()
         {
-            if (initialized && !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor)
+            if (initialized && !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor && !PartSculptorWhiteBlacklist.Locked(part, "lockPart"))
                 MorphedPartExportWindow.Open(this);
         }
 
@@ -74,6 +74,7 @@ namespace PartSculptor
         {
             if (!initialized || IgnoreKerbalOrFlag || !HighLogic.LoadedSceneIsEditor || part == null || model == null)
                 throw new InvalidOperationException("Select an initialized part in the editor.");
+            if (PartSculptorWhiteBlacklist.Locked(part, "lockPart")) throw new InvalidOperationException("Part locked by PartSculptor configuration");
             plan.Validate(part, model);
             float baseMass = NativeDryMass(part.mass);
             float baseCost = BaseDryCost(0f);
@@ -256,6 +257,7 @@ namespace PartSculptor
         static string savedConfig, savedBaseline;
         static bool welding, removeWeldFunctionality, confirmWeldWarning, weldUseOriginalConfig;
         static bool sumWeldInventories;
+        static bool freezeWeldSolar;
         static bool? includeWeldCompounds;
         static bool? includeWeldSeparators;
         static bool weldCompleted, weldCompletionPending, confirmRestart;
@@ -336,6 +338,7 @@ namespace PartSculptor
             checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
             removeWeldFunctionality = false;
             sumWeldInventories = false;
+            freezeWeldSolar = false;
             includeWeldCompounds = null;
             includeWeldSeparators = null;
             weldUseOriginalConfig = true;
@@ -363,7 +366,7 @@ namespace PartSculptor
                 if (!connected.Contains(anchor)) throw new InvalidOperationException("Reference part is no longer attached to the vessel.");
                 foreach (Part candidate in EditorLogic.fetch.ship.parts)
                     if (candidate != null && connected.Contains(candidate) &&
-                        !MorphedPartExporter.HideWeldCandidate(candidate)) weldCandidates.Add(candidate);
+                        !MorphedPartExporter.HideWeldCandidate(candidate, freezeWeldSolar)) weldCandidates.Add(candidate);
                 weldSelection.Add(anchor);
                 name = MorphedPartExporter.SuggestName(anchor.partInfo.name, true);
                 weldTitle = "Welded " + (string.IsNullOrWhiteSpace(anchor.partInfo.title) ? name : anchor.partInfo.title);
@@ -407,7 +410,12 @@ namespace PartSculptor
             var previousSelection = new HashSet<Part>(weldSelection);
             var vesselParts = EditorLogic.fetch != null && EditorLogic.fetch.ship != null
                 ? new HashSet<Part>(EditorLogic.fetch.ship.parts) : new HashSet<Part>();
-            weldCandidates.RemoveAll(p => p != null && MorphedPartExporter.HideWeldCandidate(p));
+            var physical = MorphedPartExporter.ConnectedWeldParts(weldAnchor, vesselParts, true);
+            weldCandidates.Clear();
+            if (EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
+                foreach (Part candidate in EditorLogic.fetch.ship.parts)
+                    if (candidate != null && physical.Contains(candidate) &&
+                        !MorphedPartExporter.HideWeldCandidate(candidate, freezeWeldSolar)) weldCandidates.Add(candidate);
             var allowed = new HashSet<Part>();
             var indices = new Dictionary<Part, int>();
             var exclusions = new Dictionary<Part, string>();
@@ -416,7 +424,7 @@ namespace PartSculptor
                 Part p = weldCandidates[i];
                 if (p == null || !vesselParts.Contains(p)) continue;
                 indices[p] = i;
-                string exclusion = MorphedPartExporter.WeldExclusionReason(p);
+                string exclusion = MorphedPartExporter.WeldExclusionReason(p, freezeWeldSolar);
                 if (exclusion == null) allowed.Add(p);
                 else exclusions[p] = exclusion;
             }
@@ -445,7 +453,7 @@ namespace PartSculptor
                 string parentLabel = p.parent != null && indices.TryGetValue(p.parent, out parentIndex)
                     ? " (parent #" + (parentIndex + 1) + ")" : " (root)";
                 string exclusion;
-                string blockedLabel = exclusions.TryGetValue(p, out exclusion) ? " [Cannot weld: " + exclusion + "]" :
+                string blockedLabel = exclusions.TryGetValue(p, out exclusion) ? " [Cannot weld: " + (exclusion == "Solar panel" && MorphedPartExporter.HasAnimatedWeldSolar(p) ? (freezeWeldSolar ? "unsupported solar controller or missing animation binding" : "enable static solar conversion") : exclusion) + "]" :
                     (!weldEligible.Contains(p) ? " [Not connected through eligible parts]" : "");
                 weldRowLabels.Add((i + 1) + ". " + title + parentLabel + (p == weldAnchor ? " [reference]" : "") + blockedLabel);
             }
@@ -609,7 +617,7 @@ namespace PartSculptor
         }
         static string WeldConfigText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar);
         }
         static void DrawWeldComplete(int id)
         {
@@ -743,6 +751,21 @@ namespace PartSculptor
             GUILayout.Label(titleError ?? "", InvalidNameStyle(wrap));
             if (GUILayout.Button("Manage welded parts...")) WeldedPartsWindow.Open();
             GUILayout.Label("Output: GameData/" + MorphedPartExporter.WeldExportDirectory + "/" + (error == null ? name : "<part-name>"), wrap);
+            bool hasAnimatedSolar = EditorLogic.fetch != null && EditorLogic.fetch.ship != null &&
+                EditorLogic.fetch.ship.parts.Any(MorphedPartExporter.HasAnimatedWeldSolar);
+            if (hasAnimatedSolar)
+            {
+                bool freeze = GUILayout.Toggle(freezeWeldSolar, "Treat animated solar panels as static (no tracking or deployment)");
+                GUILayout.Label("Fully extend the panels in the editor before welding. The current extended geometry and power generation are retained.", wrap);
+                if (freeze != freezeWeldSolar)
+                {
+                    freezeWeldSolar = freeze;
+                    ++weldRevision;
+                    ClearPreview();
+                    confirmWeldWarning = false;
+                    RefreshWeldCache();
+                }
+            }
             var eligible = weldEligible;
             GUILayout.BeginHorizontal();
             bool branch = GUILayout.Button("Select branch");
@@ -782,7 +805,7 @@ namespace PartSculptor
                     UpdateWeldSelection(previousSelection);
                 }
             }
-            GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts, Infernal Robotics and stock robotics parts cannot be welded, even as static snapshots. Engine plates, decouplers and separators may be included without functionality. Solar panels and Conformal Decals are omitted from this list and cannot be welded.", wrap);
+            GUILayout.Label("Selected parts: " + weldSelection.Count + " (minimum 2). Only parts attached to the selection can be added; removing a bridge deselects its disconnected branch. Procedural parts, Infernal Robotics and stock robotics parts cannot be welded, even as static snapshots. Engine plates, decouplers and separators may be included without functionality. Animated solar panels are listed; enable static solar conversion to select eligible tracking panels. Unsupported tracking panels remain excluded; Conformal Decals cannot be welded.", wrap);
             if (weldIncompatibleEngines.Count != 0)
                 GUILayout.Label("Only identical engines can be selected. Deselect all selected engines to choose a different engine type (unless the reference is an engine).", wrap);
             if (weldEngineError != null) GUILayout.Label(weldEngineError, InvalidNameStyle(wrap));
@@ -880,6 +903,8 @@ namespace PartSculptor
                 }
                 GUILayout.Label("The exported inventory starts empty. Stored items are not copied.", wrap);
             }
+            string solarPoseError = freezeWeldSolar ? effectiveSelection.Select(MorphedPartExporter.FrozenSolarError).FirstOrDefault(e => e != null) : null;
+            if (solarPoseError != null) GUILayout.Label(solarPoseError, InvalidNameStyle(wrap));
             bool hatchError = DrawWeldHatches(wrap);
             bool parachuteError = !removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldParachute);
             if (parachuteError)
@@ -888,7 +913,7 @@ namespace PartSculptor
                 chuteErrorStyle.normal.textColor = Color.red;
                 GUILayout.Label(MorphedPartExporter.WeldParachuteError, chuteErrorStyle);
             }
-            bool deployableError = !removeWeldFunctionality && effectiveSelection.Any(MorphedPartExporter.HasWeldDeployable);
+            bool deployableError = !removeWeldFunctionality && effectiveSelection.Any(p => MorphedPartExporter.HasWeldDeployable(p, freezeWeldSolar));
             if (deployableError)
             {
                 var deployableErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
@@ -916,7 +941,7 @@ namespace PartSculptor
             bool enabled = GUI.enabled;
             try
             {
-                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !compoundError && !parachuteError && !deployableError && !hatchError && titleError == null && (!hasFunctionality || confirmWeldWarning);
+                GUI.enabled = enabled && error == null && weldSelection.Count >= 2 && weldEngineError == null && !compoundError && !parachuteError && !deployableError && solarPoseError == null && !hatchError && titleError == null && (!hasFunctionality || confirmWeldWarning);
                 if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
                 if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                 {
@@ -947,7 +972,7 @@ namespace PartSculptor
         }
 
         // Re-scan the physical vessel, not the filtered candidate list: hidden
-        // solar panels and decals must appear in the confirmation as omissions.
+        // tracking solar panels and decals must appear in the confirmation as omissions.
         static Dictionary<Part, string> CollectWeldOmissions()
         {
             if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null)
@@ -956,14 +981,14 @@ namespace PartSculptor
             var connected = MorphedPartExporter.ConnectedWeldParts(weldAnchor, vessel, true);
             if (!connected.Contains(weldAnchor) || !weldSelection.IsSubsetOf(connected) || weldSelection.Count < 2)
                 throw new InvalidOperationException("Weld selection changed. Review the selected parts.");
-            var allowed = new HashSet<Part>(connected.Where(p => MorphedPartExporter.WeldExclusionReason(p) == null));
+            var allowed = new HashSet<Part>(connected.Where(p => MorphedPartExporter.WeldExclusionReason(p, freezeWeldSolar) == null));
             var reachable = MorphedPartExporter.ConnectedWeldParts(weldAnchor, allowed, true);
             var effective = new HashSet<Part>(SelectedWeldParts());
             var omitted = new Dictionary<Part, string>();
             foreach (Part p in EditorLogic.fetch.ship.parts)
             {
                 if (p == null || !connected.Contains(p) || effective.Contains(p)) continue;
-                string reason = MorphedPartExporter.WeldExclusionReason(p);
+                string reason = MorphedPartExporter.WeldExclusionReason(p, freezeWeldSolar);
                 if (reason == null && weldSelection.Contains(p))
                 {
                     if (includeWeldSeparators == false && MorphedPartExporter.HasWeldSeparator(p))
@@ -983,7 +1008,7 @@ namespace PartSculptor
         }
         static void FinishWeldExport()
         {
-            completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories);
+            completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar);
             status = "Exported to " + completedWeldDestination;
             failed = false;
             weldCompletionPending = true;
@@ -1332,7 +1357,7 @@ namespace PartSculptor
                             if (choice.Required) GUILayout.Label("Required removal: " + choice.Reason, wrap);
                         }
                         if (plan.Modules.Count == 0) GUILayout.Label("No functional modules.");
-                        plan.RemoveIVA = GUILayout.Toggle(plan.RemoveIVA, "Remove IVA and set crew capacity to zero");
+                        plan.RemoveIVA = GUILayout.Toggle(plan.RemoveIVA, "Remove IVA (keep crew capacity)");
                         if (plan.Modified) GUILayout.Label("Retained modules may depend on removed features; check the exported part in KSP.", wrap);
                     }
                 }
@@ -1695,7 +1720,7 @@ namespace PartSculptor
             Directory.CreateDirectory(temporary);
             try
             {
-                var writer = new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, plan.RemoveIVA, morph);
+                var writer = new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, false, morph);
                 writer.Save(model, Path.Combine(temporary, "model.mu"), name);
                 string configPath = Path.Combine(temporary, "part.cfg");
                 WriteLocalizedPartConfig(temporary, name, configText, displayTitle, displayDescription);
@@ -2083,11 +2108,11 @@ namespace PartSculptor
             cfg.AddValue("rescaleFactor", "1");
             cfg.AddValue("mass", Number(mass));
             if (mass <= 0) throw new InvalidOperationException("Exported dry mass must be positive.");
-            cfg.AddValue("CrewCapacity", plan.RemoveIVA ? "0" : part.CrewCapacity.ToString(CultureInfo.InvariantCulture));
+            cfg.AddValue("CrewCapacity", part.CrewCapacity.ToString(CultureInfo.InvariantCulture));
             cfg.AddValue("CoMOffset", Vector(part.CoMOffset));
             cfg.AddValue("CoLOffset", Vector(part.CoLOffset));
             cfg.AddValue("CoPOffset", Vector(part.CoPOffset));
-            if (plan.RemoveIVA && !plan.Modules.Exists(c => !c.Remove)) cfg.SetValue("category", "Structural", true);
+
             cfg.AddNode("MODEL").AddValue("model", ExportDirectory + "/" + name + "/model");
             // Do not copy stale DRAG_CUBE or MODEL, NODE, variant, or sculpting records.
             // Rebuild ordinary stack and surface nodes from their current part-local geometry.
@@ -2215,10 +2240,10 @@ namespace PartSculptor
         // Detect the actual module, not the part's title. No optional mod or DLC
         // assembly reference is required. Config checks also cover disabled or
         // unloaded modules; source/model paths cover static parts from these packs.
-        internal static bool HideWeldCandidate(Part p)
+        internal static bool HideWeldCandidate(Part p, bool freezeSolar = false)
         {
-            string reason = WeldExclusionReason(p);
-            return reason == "Solar panel" || reason == "Conformal Decal";
+            string reason = WeldExclusionReason(p, freezeSolar);
+            return reason == "Conformal Decal" || (reason == "Solar panel" && !HasAnimatedWeldSolar(p));
         }
         internal static bool IsWeldCompoundModule(string name)
         {
@@ -2253,8 +2278,6 @@ namespace PartSculptor
         static string WeldModuleExclusion(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            if (name.Equals("ModuleDeployableSolarPanel", StringComparison.OrdinalIgnoreCase))
-                return "Solar panel";
             if (name.StartsWith("ModuleConformal", StringComparison.OrdinalIgnoreCase))
                 return "Conformal Decal";
             
@@ -2296,13 +2319,56 @@ namespace PartSculptor
                     return "Procedural part";
             return null;
         }
-        internal static string WeldExclusionReason(Part p)
+        static bool CanFreezeWeldSolar(ModuleDeployableSolarPanel panel)
+        {
+            return panel != null && panel.GetType() == typeof(ModuleDeployableSolarPanel) &&
+                (!string.IsNullOrWhiteSpace(panel.animationName) || HasConfiguredSolarAnimation(panel));
+        }
+        static bool HasConfiguredSolarAnimation(ModuleDeployableSolarPanel panel)
+        {
+            Part p = panel.part;
+            if (p == null || p.partInfo == null || p.partInfo.partConfig == null || p.Modules == null) return false;
+            var live = p.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().ToArray();
+            var configs = WeldConfigModules(p.partInfo.partConfig).Where(m => m.GetValue("name") == "ModuleDeployableSolarPanel").ToArray();
+            int index = Array.IndexOf(live, panel);
+            return live.Length == configs.Length && index >= 0 && !string.IsNullOrWhiteSpace(configs[index].GetValue("animationName"));
+        }
+        internal static bool HasAnimatedWeldSolar(Part p)
+        {
+            if (p == null) return false;
+            // Discovery is deliberately broader than conversion eligibility. Show unsupported
+            // controller types as disabled rows rather than silently hiding deployable panels.
+            if (p.Modules != null && p.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>()
+                .Any(panel => !string.IsNullOrWhiteSpace(panel.animationName) || HasConfiguredSolarAnimation(panel))) return true;
+            ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
+            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValue("name") == "ModuleDeployableSolarPanel" && !string.IsNullOrWhiteSpace(m.GetValue("animationName")));
+        }
+        static bool FrozenSolarConfig(Part p, ConfigNode module, bool freezeSolar)
+        {
+            return freezeSolar && module.GetValue("name") == "ModuleDeployableSolarPanel" && p != null && p.Modules != null &&
+                p.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().Any(CanFreezeWeldSolar);
+        }
+        internal static string FrozenSolarError(Part p)
+        {
+            if (p == null || p.Modules == null || !HasAnimatedWeldSolar(p)) return null;
+            foreach (var panel in p.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().Where(CanFreezeWeldSolar))
+            {
+                // Stock deployState is the authoritative deployment state, not a guessed mesh pose.
+                if (!string.Equals(panel.deployState.ToString(), "EXTENDED", StringComparison.OrdinalIgnoreCase))
+                    return "Fully extend solar panel before welding: " + p.partInfo.title;
+            }
+            return null;
+        }
+        internal static string WeldExclusionReason(Part p, bool freezeSolar = false)
         {
             if (p == null) return "Part is no longer available";
+            if (PartSculptorWhiteBlacklist.Locked(p, "lockWelding")) return "PartSculptor config: welding locked";
             if (p.Modules != null)
                 foreach (PartModule module in p.Modules)
                 {
                     if (module == null) continue;
+                    if (module is ModuleDeployableSolarPanel panel &&
+                        (panel.GetType() != typeof(ModuleDeployableSolarPanel) || (panel.isTracking && !(freezeSolar && CanFreezeWeldSolar(panel))))) return "Solar panel";
                     string reason = WeldModuleExclusion(module.moduleName);
                     if (reason != null) return reason;
                     for (Type type = module.GetType(); type != null; type = type.BaseType)
@@ -2328,6 +2394,7 @@ namespace PartSculptor
             if (config == null) return null;
             foreach (ConfigNode module in config.GetNodes("MODULE"))
             {
+                if (module.GetValues("name").Any(n => n == "ModuleDeployableSolarPanel") && !IsWeldNonTrackingSolar(module) && !FrozenSolarConfig(p, module, freezeSolar)) return "Solar panel";
                 string reason = WeldModuleExclusion(module.GetValue("name"));
                 if (reason != null) return reason;
             }
@@ -2714,12 +2781,19 @@ namespace PartSculptor
             if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldParachuteModule)))
                 throw new InvalidOperationException(WeldParachuteError);
         }
-        // Stock drag cube generation calls ModuleDeployablePart.AssumeDragCubePosition
-        // before normal startup. The current MU writer does not export deployable
-        // controllers' animations/tracking or inactive deployment geometry. Do not
-        // retain these controllers, including fixed panels sharing their base class,
-        // until their distinct initialization and drag cube contracts are supported.
-        internal const string WeldDeployableError = "Functional deployable-part welding is not supported (solar panels, deployable radiators, antennas and other ModuleDeployablePart controllers). Keep these parts separate, or explicitly select a static snapshot (no working deployment or solar generation from these modules).";
+        // Only stock solar controllers with explicit non-tracking configuration are allowed.
+        internal const string WeldDeployableError = "Tracking solar panels require the animated solar panel static option and full extension. Other deployable-part controllers are not supported. Non-tracking ModuleDeployableSolarPanel is allowed experimentally. Keep other deployables separate, or choose a static snapshot (no working deployment or solar generation from these modules).";
+        static bool IsWeldNonTrackingSolar(ConfigNode module)
+        {
+            string[] tracking = module.GetValues("isTracking");
+            bool value;
+            return module.GetValues("name").Length == 1 && module.GetValue("name") == "ModuleDeployableSolarPanel" &&
+                tracking.Length == 1 && bool.TryParse(tracking[0], out value) && !value;
+        }
+        static bool IsUnsupportedWeldDeployable(ConfigNode module)
+        {
+            return module.GetValues("name").Any(IsWeldDeployableModule) && !IsWeldNonTrackingSolar(module);
+        }
         static HashSet<string> weldDeployableModuleNames;
         internal static bool IsWeldDeployableModule(string type)
         {
@@ -2748,14 +2822,18 @@ namespace PartSculptor
             }
             return weldDeployableModuleNames.Contains(type);
         }
-        internal static bool HasWeldDeployable(Part p)
+        internal static bool HasWeldDeployable(Part p, bool freezeSolar = false)
         {
             if (p == null) return false;
             if (p.Modules != null)
                 foreach (PartModule module in p.Modules)
-                    if (module != null && (module is ModuleDeployablePart || IsWeldDeployableModule(module.moduleName))) return true;
+                    if (module != null && (module is ModuleDeployablePart || IsWeldDeployableModule(module.moduleName)))
+                    {
+                        var panel = module as ModuleDeployableSolarPanel;
+                        if (panel == null || panel.GetType() != typeof(ModuleDeployableSolarPanel) || (panel.isTracking && !(freezeSolar && CanFreezeWeldSolar(panel)))) return true;
+                    }
             ConfigNode cfg = p.partInfo == null ? null : p.partInfo.partConfig;
-            return cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldDeployableModule));
+            return cfg != null && WeldConfigModules(cfg).Any(m => IsUnsupportedWeldDeployable(m) && !FrozenSolarConfig(p, m, freezeSolar));
         }
         internal static bool IsWeldSeparatorModule(string name)
         {
@@ -2790,7 +2868,7 @@ namespace PartSculptor
         }
         internal static void ValidateWeldDeployableConfig(ConfigNode cfg)
         {
-            if (cfg != null && WeldConfigModules(cfg).Any(m => m.GetValues("name").Any(IsWeldDeployableModule)))
+            if (cfg != null && WeldConfigModules(cfg).Any(IsUnsupportedWeldDeployable))
                 throw new InvalidOperationException(WeldDeployableError);
         }
         internal static void ValidateWeldDeployableConfig(string text)
@@ -2955,7 +3033,8 @@ namespace PartSculptor
             return field.EndsWith("TransformName", StringComparison.OrdinalIgnoreCase) ||
                 field.Equals("transformName", StringComparison.OrdinalIgnoreCase) ||
                 field.Equals("transform", StringComparison.OrdinalIgnoreCase) ||
-                field.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase);
+                field.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("pivotName", StringComparison.OrdinalIgnoreCase);
         }
         static IEnumerable<string> WeldEffectTransforms(ConfigNode node)
         {
@@ -3134,6 +3213,7 @@ namespace PartSculptor
                     value.name.Equals("transformName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("transform", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("textureQuadName", StringComparison.OrdinalIgnoreCase) ||
+                    value.name.Equals("pivotName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("lightName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("lightMeshRendererName", StringComparison.OrdinalIgnoreCase) ||
                     value.name.Equals("flareRendererName", StringComparison.OrdinalIgnoreCase)) &&
@@ -3403,9 +3483,10 @@ namespace PartSculptor
         internal static bool IsWeldLightModule(ConfigNode module)
         { return module.GetValue("name") == "ModuleLight"; }
         static bool IsWeldAnimationController(ConfigNode module)
-        { return IsWeldAnimationModule(module) || IsWeldLightModule(module); }
+        { return IsWeldAnimationModule(module) || IsWeldLightModule(module) ||
+            (IsWeldNonTrackingSolar(module) && !string.IsNullOrEmpty(module.GetValue("animationName"))); }
         internal static bool HasWeldAnimationName(ConfigNode module)
-        { return IsWeldAnimationModule(module) || (IsWeldLightModule(module) && !string.IsNullOrEmpty(module.GetValue("animationName"))); }
+        { return IsWeldAnimationModule(module) || ((IsWeldLightModule(module) || IsWeldNonTrackingSolar(module)) && !string.IsNullOrEmpty(module.GetValue("animationName"))); }
         static bool IsWeldCargoBay(ConfigNode module)
         { return module.GetValue("name") == "ModuleCargoBay"; }
         internal static string WeldWrapperName(WeldSource source, int index)
@@ -3420,6 +3501,141 @@ namespace PartSculptor
         // Animation paths use / as a separator. KSP can name a model clone by
         // its full GameData URL, so such literal names need a safe exported name.
         // Make named cargo containers unique too, since lookup is by name.
+        // Fixed panels need a raycast position/orientation, not an animated mesh
+        // binding. Preserve the exact reference as an empty, uniquely named MU
+        // transform when the original name cannot be safely renamed globally.
+        static bool TryWeldFixedSolarRaycast(WeldSource source, ModuleDeployableSolarPanel panel,
+            string target, int index, HashSet<string> used, out string name)
+        {
+            name = null;
+            var all = source.Model.GetComponentsInChildren<Transform>(true)
+                .Where(t => t.GetComponentInParent<Part>() == source.Part).ToArray();
+            var candidates = all.Where(t => t.name == target).ToArray();
+            // Prefer the controller's cached runtime reference, if available.
+            Transform binding = null;
+            for (Type type = panel.GetType(); type != null && binding == null; type = type.BaseType)
+            {
+                var field = type.GetField("raycastTransform", System.Reflection.BindingFlags.Instance |
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic |
+                    System.Reflection.BindingFlags.DeclaredOnly);
+                if (field != null && typeof(Transform).IsAssignableFrom(field.FieldType))
+                    binding = field.GetValue(panel) as Transform;
+            }
+            if (binding == null || !all.Contains(binding))
+                binding = source.Part.FindModelTransform(target);
+            if (binding == null || !all.Contains(binding))
+            {
+                var active = candidates.Where(t => t.gameObject.activeInHierarchy).ToArray();
+                binding = active.Length == 1 ? active[0] : candidates.Length == 1 ? candidates[0] : null;
+            }
+            // Replacement models (e.g. ReStock) may use suncatcher instead
+            // of the original configured name. Only accept an unambiguous
+            // active reference on this source part, never a sibling panel.
+            if (binding == null && candidates.Length == 0)
+            {
+                var catchers = all.Where(t => t.gameObject.activeInHierarchy &&
+                    string.Equals(t.name, "suncatcher", StringComparison.OrdinalIgnoreCase)).ToArray();
+                if (catchers.Length == 1)
+                {
+                    binding = catchers[0];
+                    Log.Info("[weld-solar] replacement raycast: " + target + " -> " + binding.name +
+                        "; source=" + index + "; part=" + source.Part.partInfo.name);
+                }
+            }
+            if (binding == null)
+            {
+                Log.Info("[weld-solar] unresolved fixed raycast=" + target + "; candidates=" + candidates.Length +
+                    "; model transforms=" + string.Join(", ", all.Select(t => t.name + (t.gameObject.activeInHierarchy ? " (active)" : " (inactive)")).ToArray()));
+                return false;
+            }
+            Transform parent = binding;
+            while (parent != null && !parent.gameObject.activeInHierarchy) parent = parent.parent;
+            if (parent == null || !all.Contains(parent)) return false;
+            string stem = "weld_solar_raycast_" + index.ToString(CultureInfo.InvariantCulture) + "_" + WeldAnimationToken(target);
+            name = stem;
+            int suffix = 0;
+            while (!used.Add(name)) name = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+            source.LegacyTransforms.Add(new WeldLegacyTransform { Name = name, Parent = parent,
+                Position = parent.InverseTransformPoint(binding.position),
+                Rotation = Quaternion.Inverse(parent.rotation) * binding.rotation, Scale = Vector3.one });
+            Log.Info("[weld-solar] fixed raycast alias: " + target + " -> " + name +
+                "; selected=" + binding.name + "; active=" + binding.gameObject.activeInHierarchy +
+                "; candidates=" + candidates.Length + "; parent=" + parent.name);
+            return true;
+        }
+        static void PlanWeldSolarPanels(List<WeldSource> sources, bool removeFunctionality, bool freezeSolar)
+        {
+            if (removeFunctionality) return;
+            var used = new HashSet<string>(sources.SelectMany(s => s.Model.GetComponentsInChildren<Transform>(true)
+                .Select(t => t.name)).Concat(sources.SelectMany(s => s.TransformNames.Values)), StringComparer.Ordinal);
+            for (int index = 0; index < sources.Count; ++index)
+            {
+                WeldSource source = sources[index];
+                var modules = WeldConfigModules(source.Config).Where(IsWeldNonTrackingSolar).ToArray();
+                var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().ToArray();
+                if (modules.Length == 0 && live.Length == 0) continue;
+                if (modules.Length != live.Length || live.Any(m => m.GetType() != typeof(ModuleDeployableSolarPanel) || (m.isTracking && !(freezeSolar && CanFreezeWeldSolar(m)))))
+                    throw new InvalidOperationException("Cannot match non-tracking solar panel configuration on " + source.Part.partInfo.title);
+                for (int i = 0; i < modules.Length; ++i)
+                {
+                    ConfigNode module = modules[i];
+                    ModuleDeployableSolarPanel panel = live[i];
+                    // Do not mutate the part's loaded or original config. Bind the actual live model names.
+                    ConfigNode definition = Copy(module);
+                    definition.SetValue("isTracking", "false", true);
+                    definition.SetValue("animationName", panel.animationName ?? "", true);
+                    definition.SetValue("pivotName", panel.pivotName ?? "", true);
+                    definition.SetValue("raycastTransformName", panel.raycastTransformName ?? "", true);
+                    definition.SetValue("secondaryTransformName", panel.secondaryTransformName ?? "", true);
+                    bool frozen = freezeSolar && CanFreezeWeldSolar(panel);
+                    if (frozen)
+                    {
+                        definition.SetValue("animationName", "", true);
+                        definition.SetValue("pivotName", "", true);
+                        definition.SetValue("secondaryTransformName", "", true);
+                        definition.SetValue("retractable", "false", true);
+                        Log.Info("[weld-solar] freezing extended solar panel: " + source.Part.partInfo.name);
+                    }
+                    foreach (string field in new[] { "pivotName", "raycastTransformName", "secondaryTransformName" })
+                    {
+                        string target = definition.GetValue(field);
+                        if (string.IsNullOrEmpty(target))
+                        {
+                            if (frozen && field == "raycastTransformName")
+                                throw new InvalidOperationException("Frozen solar panel has no raycast reference: " + source.Part.partInfo.title);
+                            continue;
+                        }
+                        var matches = source.Model.GetComponentsInChildren<Transform>(false)
+                            .Where(t => t.name == target && t.GetComponentInParent<Part>() == source.Part).ToArray();
+                        if (matches.Length == 0 && field != "raycastTransformName" && string.IsNullOrEmpty(module.GetValue(field)))
+                        {
+                            definition.SetValue(field, "", true);
+                            continue;
+                        }
+                        if (matches.Length != 1 || (frozen && field == "raycastTransformName"))
+                        {
+                            string alias;
+                            if (field == "raycastTransformName" && (frozen || string.IsNullOrEmpty(panel.animationName)) &&
+                                TryWeldFixedSolarRaycast(source, panel, target, index, used, out alias))
+                            {
+                                definition.SetValue(field, alias, true);
+                                continue;
+                            }
+                            throw new InvalidOperationException("Cannot weld solar panel: missing or ambiguous " + field + " '" + target + "' on " + source.Part.partInfo.title + "; active matches=" + matches.Length + ". See [weld-solar] diagnostics.");
+                        }
+                        string mapped;
+                        if (source.TransformNames.TryGetValue(target, out mapped))
+                        {
+                            if (sources.Any(other => other != source && other.TransformNames.Values.Contains(mapped)))
+                                throw new InvalidOperationException("Solar panel transform shares an engine binding: " + target);
+                        }
+                        else ReserveWeldAnimationTransformName(source, target, index, used);
+                    }
+                    source.MergedDefinitions.Add(module, definition);
+                    Log.Info("[weld-solar] non-tracking panel: " + source.Part.partInfo.name + "; raycast=" + definition.GetValue("raycastTransformName"));
+                }
+            }
+        }
         static void PlanWeldAnimationPathNames(List<WeldSource> sources, bool removeFunctionality)
         {
             if (removeFunctionality) return;
@@ -3429,7 +3645,7 @@ namespace PartSculptor
             {
                 WeldSource source = sources[index];
                 ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
-                if (modules.Any(IsWeldAnimationController))
+                if (modules.Any(IsWeldAnimationController) || modules.Any(IsWeldNonTrackingSolar))
                     foreach (string name in source.Model.GetComponentsInChildren<Transform>(false)
                         .Where(t => t.GetComponentInParent<Part>() == source.Part && t.name.Contains("/")).Select(t => t.name).Distinct())
                         if (!source.TransformNames.ContainsKey(name) || source.TransformNames[name].Contains("/"))
@@ -3690,15 +3906,18 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 var localNames = new HashSet<string>(StringComparer.Ordinal);
                 var resolvedNames = new HashSet<string>(StringComparer.Ordinal);
-                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(IsWeldAnimationController))
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(m => IsWeldAnimationController(m) || IsWeldNonTrackingSolar(m)))
                 {
                     bool isLight = IsWeldLightModule(module);
-                    string originalName = module.GetValue("animationName");
+                    bool isSolar = IsWeldNonTrackingSolar(module);
+                    ConfigNode animationConfig = isSolar ? source.MergedDefinitions[module] : module;
+                    string originalName = animationConfig.GetValue("animationName");
+                    if (isSolar && string.IsNullOrEmpty(originalName)) continue;
                     if (!isLight && (string.IsNullOrEmpty(originalName) || !localNames.Add(originalName)))
-                        throw new InvalidOperationException("Missing or duplicate ModuleAnimateGeneric animationName on " + source.Part.partInfo.title);
+                        throw new InvalidOperationException("Missing or duplicate controller animationName on " + source.Part.partInfo.title);
                     string actualName;
-                    var bindings = ResolveWeldAnimationBindings(source, module, out actualName);
-                    ConfigNode definition = isLight ? source.MergedDefinitions[module] : Copy(module);
+                    var bindings = ResolveWeldAnimationBindings(source, animationConfig, out actualName);
+                    ConfigNode definition = isLight || isSolar ? source.MergedDefinitions[module] : Copy(module);
                     if (isLight && bindings.Count == 0)
                     {
                         // ModuleLight can retain a legacy animation name and dim flag
@@ -3743,8 +3962,8 @@ namespace PartSculptor
                     var group = new WeldAnimationGroup { Source = source, Module = module, Name = actualName,
                         OriginalName = originalName, Duration = duration, Wrap = wrap };
                     groups.Add(group);
-                    if (!isLight) definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
-                    if (!isLight) source.MergedDefinitions.Add(module, definition);
+                    if (!isLight && !isSolar) definition.SetValue("layer", groups.Count.ToString(CultureInfo.InvariantCulture), true);
+                    if (!isLight && !isSolar) source.MergedDefinitions.Add(module, definition);
                     source.GeneralModuleCopies.Add(module, 1);
                     source.OwnedAnimationGroups.Add(group);
                     source.AnimationProviders.Add(module, group);
@@ -3800,7 +4019,7 @@ namespace PartSculptor
             var reserved = new HashSet<string>(groups.Select(g => g.Module.GetValue("moduleID") ?? "genericAnim"), StringComparer.Ordinal);
             foreach (WeldAnimationGroup group in groups)
             {
-                if (IsWeldLightModule(group.Module)) continue;
+                if (IsWeldLightModule(group.Module) || IsWeldNonTrackingSolar(group.Module)) continue;
                 string id = group.Module.GetValue("moduleID") ?? "genericAnim";
                 if (ids.Add(id)) continue;
                 string unique = group.Name;
@@ -3891,6 +4110,14 @@ namespace PartSculptor
             if (controllers.Any(m => m.GetValues("animationName").Length != 1) ||
                 actual.Length != expected.Count || !expected.SetEquals(actual))
                 throw new InvalidOperationException("Weld animation names were changed or removed in the config preview. Reset to generated animation bindings.");
+            var solar = modules.Where(IsWeldNonTrackingSolar).ToArray();
+            var expectedSolar = sources.SelectMany(source => WeldConfigModules(source.Config)
+                .Where(m => IsWeldNonTrackingSolar(m) && source.MergedDefinitions.ContainsKey(m))
+                .Select(m => CopyWeldEngineModule(source, m))).ToArray();
+            if (solar.Length != expectedSolar.Length || solar.Where((m, i) =>
+                new[] { "animationName", "pivotName", "raycastTransformName", "secondaryTransformName" }.Any(field =>
+                    m.GetValues(field).Length > 1 || (m.GetValue(field) ?? "") != (expectedSolar[i].GetValue(field) ?? ""))).Any())
+                throw new InvalidOperationException("Weld solar panel bindings were changed in the config preview. Reset to generated solar panel bindings.");
             var bays = modules.Where(IsWeldCargoBay).ToArray();
             var providers = sources.SelectMany(s => WeldConfigModules(s.Config).Where(m => s.CargoAnimationProviders.ContainsKey(m))
                 .Select(m => s.CargoAnimationProviders[m].Name)).ToArray();
@@ -3964,7 +4191,7 @@ namespace PartSculptor
                     // B9 has its own additive consolidation, not engine-copy semantics.
                     if (IsWeldB9(module)) continue;
                     if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;
-                    if (IsWeldLightModule(module)) continue;
+                    if (IsWeldLightModule(module) || IsWeldNonTrackingSolar(module)) continue;
                     double maxThrust = 0, minThrust = 0;
                     // Do not consolidate a propulsion definition whose thrust is ambiguous.
                     bool engine = IsWeldEngine(module);
@@ -4225,7 +4452,7 @@ namespace PartSculptor
                 group.AddNode(Copy(entry.Node));
             }
         }
-        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig)
+        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig, bool freezeSolar = false)
         {
             if (!HighLogic.LoadedSceneIsEditor || EditorLogic.fetch == null || EditorLogic.fetch.ship == null ||
                 anchor == null || parts == null || parts.Count < 2 || parts[0] != anchor)
@@ -4236,13 +4463,18 @@ namespace PartSculptor
             {
                 if (p == null || !EditorLogic.fetch.ship.parts.Contains(p) || p.partInfo == null || p.partInfo.partConfig == null)
                     throw new InvalidOperationException("A selected part is no longer in the vessel or has no config. Reopen Weld parts.");
-                string exclusion = WeldExclusionReason(p);
+                string exclusion = WeldExclusionReason(p, freezeSolar);
+                if (freezeSolar)
+                {
+                    string poseError = FrozenSolarError(p);
+                    if (poseError != null) throw new InvalidOperationException(poseError);
+                }
                 if (exclusion != null)
                     throw new InvalidOperationException("Cannot weld " + p.partInfo.title + ": " + exclusion);
             }
             string engineError = WeldEngineSelectionError(parts);
             if (engineError != null) throw new InvalidOperationException(engineError);
-            var reached = ConnectedWeldParts(anchor, selected);
+            var reached = ConnectedWeldParts(anchor, selected, true);
             if (reached.Count != parts.Count) throw new InvalidOperationException("Selected parts must form one connected assembly.");
             var result = new List<WeldSource>();
             // Read each distinct source once per preview/export operation.
@@ -4305,6 +4537,20 @@ namespace PartSculptor
                     foreach (ConfigNode effects in source.Config.GetNodes("EFFECTS")) source.Config.RemoveNode(effects);
                 }
                 else ValidateWeldDecoupleConfig(source.Config);
+                if (freezeSolar && HasAnimatedWeldSolar(p))
+                {
+                    source.Config = Copy(source.Config);
+                    var solarConfigs = WeldConfigModules(source.Config).Where(m => m.GetValue("name") == "ModuleDeployableSolarPanel").ToArray();
+                    var solarLive = p.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().ToArray();
+                    if (solarConfigs.Length != solarLive.Length)
+                        throw new InvalidOperationException("Cannot match solar panel configuration on " + p.partInfo.title);
+                    for (int i = 0; i < solarConfigs.Length; ++i)
+                        if (CanFreezeWeldSolar(solarLive[i]))
+                        {
+                            solarConfigs[i].SetValue("isTracking", "false", true);
+                            solarConfigs[i].SetValue("animationName", "", true);
+                        }
+                }
                 source.CompoundVisualOnly = HasWeldCompound(p);
                 if (!source.CompoundVisualOnly && WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldCompoundModule)))
                     throw new InvalidOperationException("Original config contains a compound controller not present in the loaded part. Use the loaded config or exclude this part.");
@@ -4317,13 +4563,14 @@ namespace PartSculptor
             if (!removeFunctionality && result.Any(source => HasWeldParachute(source.Part) ||
                 WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldParachuteModule))))
                 throw new InvalidOperationException(WeldParachuteError);
-            if (!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part) ||
-                WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldDeployableModule))))
+            if (!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part, freezeSolar) ||
+                WeldConfigModules(source.Config).Any(IsUnsupportedWeldDeployable)))
                 throw new InvalidOperationException(WeldDeployableError);
             ValidateWeldEngineConfigs(result);
             ValidateWeldThrustTransforms(result, removeFunctionality);
             PlanWeldAttachmentNodes(result);
             PlanWeldEngineTransforms(result, removeFunctionality);
+            PlanWeldSolarPanels(result, removeFunctionality, freezeSolar);
             PlanWeldAnimationPathNames(result, removeFunctionality);
             PlanWeldAnimations(result, removeFunctionality);
             PlanWeldEffects(result, removeFunctionality);
@@ -5154,21 +5401,21 @@ namespace PartSculptor
             var text = new StringBuilder(); WriteConfigNode(text, BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories), 0);
             return AddWeldReport(text.ToString(), sources, removeFunctionality);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
-            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig), name, title, removeFunctionality, subassemblyOnly, sumInventories);
+            return WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig, freezeSolar), name, title, removeFunctionality, subassemblyOnly, sumInventories);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             string parent = WeldExportPath(WeldExportDirectory);
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
             if (subassemblyOnly) WeldedRuntimeLoader.ValidateNewSubassemblyName(name);
-            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig);
+            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig, freezeSolar);
             Collider retainedHatch = StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch);
             string configText = WeldedText(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories);
             string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));

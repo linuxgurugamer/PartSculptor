@@ -1,5 +1,29 @@
 Changelog
 
+0.0.6.154 (2026-12-11)
+	Use dedicated top-level PARTSCULPTORWHITEBLACKLIST nodes instead of named MODULE nodes; update configuration examples and documentation.
+
+0.0.6.153 (2026-12-11)
+	Load additive per-part feature restrictions from top-level PartSculptorWhiteBlacklist MODULE nodes across GameData.
+
+0.0.6.152 (2026-12-11)
+	Show animated solar panels even when blocked, explain the static conversion requirement, and recover animation names from matching loaded configs when the live field is empty.
+
+0.0.6.151 (2026-12-11)
+	Add optional fixed-pose welding of fully extended animated stock solar panels, with independent power generation and no deployment or tracking.
+
+0.0.6.150 (2026-12-11)
+	Recover missing fixed solar raycast references using a unique active source-local suncatcher (including ReStock models); preserve independent MU aliases.
+
+0.0.6.149 (2026-12-11)
+	Recover fixed non-tracking solar raycast references from the live controller/model with unique empty MU aliases when the active name is missing or duplicated. Log unresolved bindings; never export inactive variant geometry.
+
+0.0.6.148 (2026-12-11)
+	Allow non-tracking stock solar panels in welds, preserving independent controllers and remapping model transforms and usable deployment animation clips. Keep tracking panels excluded.
+
+0.0.6.147 (2026-12-11)
+	Remove IVA independently of crew capacity, category and interaction colliders in selective part export.
+
 0.0.6.146 (2026-12-11)
 	Persist parent-local surface attachment contacts on editor save and restore them during bounded editor reload/revert recovery. Preserve intentional offsets; older craft need a correctly positioned resave.
 

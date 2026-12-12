@@ -9,6 +9,8 @@ rem    but not always
 
 set H=%KSPDIR%
 
+set H2=R:\KSP\KSP_1.12.5-dev3
+
 set GAMEDIR=PartSculptor
 set GAMEDATA="GameData"
 set VERSIONFILE=%GAMEDIR%.version
@@ -23,7 +25,7 @@ copy /Y Changelog.md %GAMEDATA%\%GAMEDIR%
 copy /Y Version.md %GAMEDATA%\%GAMEDIR%
 
 xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%H%\GameData\%GAMEDIR%"
-xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%DP0%\GameData\%GAMEDIR%"
+xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%H2%\GameData\%GAMEDIR%"
 
 echo Deployed
 rem pause

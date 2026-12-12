@@ -2418,6 +2418,15 @@ namespace PartSculptor
                 Fields["numericTiltZDegrees"].uiControlEditor.onFieldChanged = OnNumericTiltInputChanged;
                 RegisterEditorListener();
                 if (!string.IsNullOrEmpty(restrictedReason)) HideRestrictedControls();
+                if (PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms"))
+                {
+                    foreach (string key in new[] { "ToggleFaceMorphGizmo", "ResetFaceMorph", "ApplyNumericFaceTilt", "MatchFaceToParentNow" })
+                        if (Events[key] != null) Events[key].guiActiveEditor = false;
+                    foreach (string key in new[] { "numericTiltFace", "numericTiltXDegrees", "numericTiltZDegrees" })
+                        if (Fields[key] != null) Fields[key].guiActiveEditor = false;
+                }
+                if (PartSculptorWhiteBlacklist.Locked(part, "lockWelding") && Events["WeldParts"] != null) Events["WeldParts"].guiActiveEditor = false;
+                if (PartSculptorWhiteBlacklist.Locked(part, "lockPart")) HideFields();
             }
 
         }
@@ -2628,7 +2637,7 @@ namespace PartSculptor
                      name.StartsWith("ModuleDeployable", StringComparison.OrdinalIgnoreCase)))
                     return "Animation: " + name;
             }
-            return null;
+            return PartSculptorWhiteBlacklist.Locked(part, "lockScaling") ? "PartSculptor config: scaling locked" : null;
         }
 
         void HideRestrictedControls()
@@ -2710,6 +2719,11 @@ namespace PartSculptor
 
         void OnSymAxisChanged(BaseField field, object oldValue)
         {
+            if (PartSculptorWhiteBlacklist.Locked(part, "lockScaling"))
+            {
+                scaleX = lastX; scaleY = lastY; scaleZ = lastZ;
+                return;
+            }
             ScaleDebug.Change(part, "symmetry", field.name, oldValue,
                 field.GetValue(this), "symmetry counterpart");
             // Values are pushed explicitly by the originating part; geometry is
@@ -2787,7 +2801,7 @@ namespace PartSculptor
             foreach (Part p in part.symmetryCounterparts)
             {
                 ModulePartSculptor m = p != null ? p.FindModuleImplementing<ModulePartSculptor>() : null;
-                if (m != null && m.initialized && m.model != null) roots.Add(m);
+                if (m != null && m.initialized && m.model != null && !PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling")) roots.Add(m);
             }
             foreach (ModulePartSculptor m in roots) m.Apply(true, true, false);
 
@@ -2870,7 +2884,7 @@ namespace PartSculptor
             {
                 if (p == null) continue;
                 ModulePartSculptor m = p.FindModuleImplementing<ModulePartSculptor>();
-                if (m == null) continue;
+                if (m == null || PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling")) continue;
                 m.scaleX = scaleX; m.scaleY = scaleY; m.scaleZ = scaleZ;
                 m.lastX = scaleX; m.lastY = scaleY; m.lastZ = scaleZ;
                 m.RefreshDisplays();
@@ -3029,17 +3043,17 @@ namespace PartSculptor
         // resource and symmetry paths as ordinary PartSculptor morph editing.
         // There is exactly one native editor undo checkpoint per operation.
         internal bool TrySetProceduralRings(IList<ProceduralRing> requested, out string error)
-        { return TrySetProceduralGeometry(requested, proceduralVertices, out error); }
+        { return TrySetProceduralGeometry(requested, proceduralVertices, false, out error); }
 
         internal bool TrySetProceduralVertices(IList<ProceduralVertex> requested, out string error)
-        { return TrySetProceduralGeometry(proceduralRings, requested, out error); }
+        { return TrySetProceduralGeometry(proceduralRings, requested, true, out error); }
 
         private bool TrySetProceduralGeometry(IList<ProceduralRing> requested,
-            IList<ProceduralVertex> vertices, out string error)
+            IList<ProceduralVertex> vertices, bool editingVertices, out string error)
         {
             error = "";
-            if (!CanUseScaleGizmo || !HighLogic.LoadedSceneIsEditor)
-            { error = "Procedural Geometry is only available in the editor"; return false; }
+            if (!CanEditBase || (editingVertices ? !CanEditVertices : !CanEditGeometry))
+            { error = "Procedural geometry operation is locked or unavailable"; return false; }
             var ordered = requested != null ? new List<ProceduralRing>(requested) :
                 new List<ProceduralRing>();
             ordered.Sort((a, b) => a.Height.CompareTo(b.Height));
@@ -3060,8 +3074,8 @@ namespace PartSculptor
                 }
             foreach (ModulePartSculptor module in targets)
             {
-                if (!module.EnsureFaceMorph())
-                { error = module.FaceMorphFailure; return false; }
+                if (!(editingVertices ? module.CanEditVertices : module.CanEditGeometry) || !module.EnsureFaceMorph())
+                { error = "Procedural geometry locked or unavailable on " + module.part.name; return false; }
                 if (!module.faceMorph.CanSetProceduralGeometry(ordered, individual, out error))
                 { error = module.part.name + ": topology: " + error; return false; }
                 double vertexVolume;
@@ -3217,7 +3231,7 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ApplyNumericFaceTilt()
         {
-            if (!CanUseScaleGizmo || !EnsureFaceMorph())
+            if (!CanEditGeometry || !EnsureFaceMorph())
             {
                 NumericTiltError("Face morph unavailable: " +
                     (!string.IsNullOrEmpty(morphFailure) ? morphFailure : MorphSelectionFailure));
@@ -3337,7 +3351,7 @@ namespace PartSculptor
             bool updateConnectedFaces = true, bool notifyEditor = true,
             bool updateSymmetry = true, Part stationaryConnectedChild = null)
         {
-            if (!CanUseScaleGizmo) return;
+            if (!CanEditGeometry) return;
             bottom = FaceMorphMath.Clamp(bottom);
             top = FaceMorphMath.Clamp(top);
             // Morphing changes real volume and effective face dimensions.
@@ -3377,7 +3391,7 @@ namespace PartSculptor
                 {
                     ModulePartSculptor m = counterpart != null ?
                         counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                    if (m == null || !m.EnsureFaceMorph()) return; // all-or-nothing
+                    if (m == null || !m.CanEditGeometry || !m.EnsureFaceMorph()) return; // all-or-nothing
                     targets.Add(m);
                 }
             foreach (ModulePartSculptor m in targets)
@@ -3668,7 +3682,7 @@ namespace PartSculptor
         {
             status = "Mirrored morph step unavailable";
             if (driver == null || before == null || !driver.initialized ||
-                !initialized || !CanUseScaleGizmo ||
+                !initialized || !CanEditGeometry ||
                 !driver.EnsureFaceMorph() || !EnsureFaceMorph())
             {
                 status = "One of the connected parts cannot be morphed";
@@ -3857,7 +3871,7 @@ namespace PartSculptor
         public void ToggleFaceMorphGizmo()
         {
             if (FaceMorphGizmo.IsFor(this)) FaceMorphGizmo.Hide();
-            else if (CanUseScaleGizmo)
+            else if (CanEditGeometry)
             {
                 if (EnsureFaceMorph()) FaceMorphGizmo.Show(this);
                 else
@@ -3882,7 +3896,8 @@ namespace PartSculptor
         internal bool CanRevertToStock
         {
             get { return initialized && part != null && model != null &&
-                !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor; }
+                !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor &&
+                !PartSculptorWhiteBlacklist.Locked(part, "lockScaling") && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms") && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation"); }
         }
 
         [KSPEvent(guiActiveEditor = true, guiName = "Revert to stock",
@@ -3996,10 +4011,15 @@ namespace PartSculptor
 
         // A single editor gizmo is active at a time. PAW and gizmo both call
         // CommitChange, preserving the same safety, symmetry and child scaling.
+        internal bool CanEditGeometry { get { return CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms"); } }
+        internal bool CanEditVertices { get { return CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation"); } }
+        internal bool CanEditBase { get { return initialized && part != null && model != null && HighLogic.LoadedSceneIsEditor &&
+            !PartSculptorWhiteBlacklist.Locked(part, "lockPart") && (string.IsNullOrEmpty(restrictedReason) || restrictedReason == "PartSculptor config: scaling locked"); } }
+
         internal bool CanUseScaleGizmo
         {
             get { return initialized && part != null && model != null &&
-                string.IsNullOrEmpty(restrictedReason) && HighLogic.LoadedSceneIsEditor; }
+                string.IsNullOrEmpty(restrictedReason) && HighLogic.LoadedSceneIsEditor && !PartSculptorWhiteBlacklist.Locked(part, "lockScaling"); }
         }
 
         // A selected part can have PartSculptor installed but still be unable
@@ -4163,7 +4183,7 @@ namespace PartSculptor
 
         void ApplyPreset(ScalePresetDefinition definition)
         {
-            if (definition == null || !ScalePresetMath.Valid(definition)) return;
+            if (!CanUseScaleGizmo || definition == null || !ScalePresetMath.Valid(definition)) return;
             lastAppliedPreset = definition.Name;
             lastAppliedRelative = definition.Relative;
             ScaleDebug.Info(part, "ui", "preset requested: " + definition.Name +
@@ -4197,7 +4217,7 @@ namespace PartSculptor
         [KSPEvent(guiActiveEditor = true, guiName = "Reset scale", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ResetScale()
         {
-            if (IgnoreKerbalOrFlag) return;
+            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo) return;
             if (WheelProportionsRequired && !ScaleMath.SameScaleFactor(scaleX, scaleY, scaleZ))
             {
                 limitWarning = "Wheel parts require proportional scaling; use Revert part to stock to restore original dimensions";
@@ -4233,7 +4253,7 @@ namespace PartSculptor
         [KSPEvent(guiActiveEditor = true, guiName = "Swap X / Z", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void SwapXZ()
         {
-            if (IgnoreKerbalOrFlag) return;
+            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo) return;
             if (WheelProportionsRequired) return;
             ScaleDebug.Info(part, "ui", "swap X/Z requested");
             Vector3 before = Target;
@@ -4773,7 +4793,7 @@ namespace PartSculptor
                 status = "Parent has no morphed face";
                 return false;
             }
-            if (!CanUseScaleGizmo)
+            if (!CanEditGeometry)
             {
                 status = "This part cannot be edited here";
                 return false;

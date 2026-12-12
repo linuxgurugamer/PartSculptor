@@ -69,7 +69,7 @@ namespace PartSculptor
                 !EditorLogic.fetch.ship.parts.Contains(selected)) return;
             ModulePartSculptor next = selected != null
                 ? selected.FindModuleImplementing<ModulePartSculptor>() : null;
-            if (next != null && !next.initialized) next = null;
+            if (next != null && (!next.initialized || PartSculptorWhiteBlacklist.Locked(selected, "lockPart"))) next = null;
             if (selected == controlsWindowSelectedPart && next == controlsWindowOwner) return;
             ModulePartSculptor previous = controlsWindowOwner;
             controlsWindowOwner = next;
@@ -739,7 +739,9 @@ namespace PartSculptor
             using (new GUILayout.VerticalScope(GUI.skin.box))
             {
                 DrawControlsSection("Morphing");
+                GUI.enabled = enabled && CanEditGeometry;
                 DrawControlsNumericTilt();
+                GUI.enabled = enabled;
             }
 
             using (new GUILayout.VerticalScope(GUI.skin.box))
@@ -760,7 +762,7 @@ namespace PartSculptor
         private static void DrawControlsWindowForSelectedPart(int id)
         {
             ModulePartSculptor module = controlsWindowOwner;
-            if (module != null && module.part != null)
+            if (module != null && module.part != null && !PartSculptorWhiteBlacklist.Locked(module.part, "lockPart"))
             {
                 module.RefreshControlsWindowEdits(false);
                 module.DrawControlsWindowContents(id);

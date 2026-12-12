@@ -8,7 +8,7 @@ class HiddenWeldParts(unittest.TestCase):
         self.assertIn('weldCandidates.RemoveAll(p => p != null && MorphedPartExporter.HideWeldCandidate(p))', SRC)
     def test_shared_exclusions(self):
         self.assertIn('reason == "Solar panel" || reason == "Conformal Decal"', SRC)
-        self.assertIn('name.Equals("ModuleDeployableSolarPanel", StringComparison.OrdinalIgnoreCase)', SRC)
+        self.assertIn('panel.isTracking', SRC)
         self.assertIn('name.StartsWith("ModuleConformal", StringComparison.OrdinalIgnoreCase)', SRC)
         self.assertIn('normalized.IndexOf("/ConformalDecals/",', SRC)
         self.assertIn('string exclusion = WeldExclusionReason(p);', SRC)

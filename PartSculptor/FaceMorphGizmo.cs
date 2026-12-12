@@ -73,7 +73,7 @@ namespace PartSculptor
         {
             if (active != null && active.module == owner) return;
             Hide();
-            if (owner != null && owner.EnsureFaceMorph())
+            if (owner != null && owner.CanEditGeometry && owner.EnsureFaceMorph())
             {
                 ScaleGizmo.Hide();
                 active = new FaceMorphGizmo(owner);
@@ -601,7 +601,7 @@ namespace PartSculptor
         private void Update()
         {
             if (disposed || !HighLogic.LoadedSceneIsEditor ||
-                !module.CanUseScaleGizmo || module.part == null ||
+                !module.CanEditGeometry || module.part == null ||
                 module.FaceMorph == null || !module.FaceMorph.Valid)
             { Hide(); return; }
             UpdateGeometry();

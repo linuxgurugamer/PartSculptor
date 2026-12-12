@@ -923,6 +923,7 @@ namespace PartSculptor
         private bool UpdateHandlesInternal(ModulePartSculptor module)
         {
             Select(module);
+            if (module == null || !(vertexMode ? module.CanEditVertices : module.CanEditGeometry)) { CancelDrag(); return false; }
             if (vertexMode) return UpdateVertexHandles(module);
             ProceduralRing ring;
             if (!TryGetRing(module, out ring)) { CancelDrag(); return false; }
@@ -1157,6 +1158,8 @@ namespace PartSculptor
             if (GUILayout.Toggle(vertexMode, HelpContent("Vertices", "Insert, select, move or delete individual vertices; use soft selection and mirroring."), GUI.skin.button) && !vertexMode)
             { vertexMode = true; status = ""; }
             GUILayout.EndHorizontal();
+            GUI.enabled = GUI.enabled && (vertexMode ? module.CanEditVertices : module.CanEditGeometry);
+            if (!(vertexMode ? module.CanEditVertices : module.CanEditGeometry)) GUILayout.Label("Operation locked by PartSculptor configuration");
             string tooltip = HoveredHelpTooltip();
             if (vertexMode)
             {

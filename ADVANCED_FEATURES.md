@@ -1025,3 +1025,21 @@ For installation, setup, and everyday usage instructions, see:
 ## B9PartSwitch welding
 
 **B9PartSwitch consolidation:** Compatible nonvisual B9 switchers in the chosen config source are combined into one definition, even across different source part types. Module and subtype definitions must match except for moduleID, baseVolume, and additive subtype values (`volumeAdded`, `addedMass`, `addedCost`); subtype order, conditions, resource definitions, multipliers and other settings are preserved. The merged module sums live baseVolume when available (otherwise the configured value), plus the configured additive subtype values. Select the same active subtype on all merging tanks; the common live subtype is prioritized as the new default. The removed B9 modules' mass/cost modifiers are not baked again. Different compatible groups may remain separate only when their managed resources and global part-property controls do not overlap; duplicate IDs are renamed if unlinked. Parent/child switchers are not consolidated, and missing/ambiguous parent links or incompatible overlapping resource sets reject functional welding with a message. Use static welding to bake instead. Visual switches remain baked because only active geometry is exported. If B9 is added by ModuleManager, select **After ModuleManager patches**. Mixed switched and fixed tanks sharing a resource, other fuel-switch mods, and third-party moduleID references require manual review.
+
+## Per-part compatibility restrictions
+
+Mods can supply their own top-level `PARTSCULPTORWHITEBLACKLIST` nodes in any GameData `.cfg` file (not inside a `PART` node). All such blocks are merged; repeat a key to list multiple internal part names. Duplicates are ignored. Names are matched case-insensitively with KSP underscore/dot normalization.
+
+```cfg
+PARTSCULPTORWHITEBLACKLIST
+{
+    lockScaling = examplePartA
+    lockScaling = examplePartB
+    lockVertexDeformation = examplePartC
+    lockGeometryTransforms = examplePartD
+    lockWelding = examplePartE
+    lockPart = examplePartF
+}
+```
+
+`lockScaling` blocks new scaling operations; `lockVertexDeformation` blocks individual procedural vertex editing; `lockGeometryTransforms` blocks face morph and procedural ring editing; `lockWelding` excludes the part from welds; `lockPart` applies all locks and blocks individual export. Restrictions are additive, not overrides; there is no unlock key. Existing saved geometry is restored normally. Restart KSP after editing lists. A commented example is provided in `GameData/PartSculptor/Patches/PartSculptorWhiteBlacklist.cfg`.

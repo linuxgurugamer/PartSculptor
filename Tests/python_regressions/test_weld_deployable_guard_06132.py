@@ -14,7 +14,7 @@ class DeployableGuard(unittest.TestCase):
     def test_prepare_checks_both_config_sources_before_planning(self):
         self.assertIn('!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part) ||',E)
         a=E.index('!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part) ||')
-        self.assertIn('WeldConfigModules(source.Config).Any(m => m.GetValues("name").Any(IsWeldDeployableModule))',E[a:a+450])
+        self.assertIn('WeldConfigModules(source.Config).Any(IsUnsupportedWeldDeployable)',E[a:a+450])
         self.assertLess(a,E.index('PlanWeldAnimations(result, removeFunctionality);',a))
     def test_edited_preview_and_final_validated(self):
         self.assertIn('ValidateWeldDeployableConfig(previewText);',E)
@@ -27,5 +27,5 @@ class DeployableGuard(unittest.TestCase):
     def test_docs_disclose_no_solar_generation(self):
         self.assertIn('no working deployment or solar generation',E)
         for p in ('README.md','GameData/PartSculptor/README.md'):
-            self.assertIn('fixed or deployable solar panels',(R/p).read_text())
+            self.assertIn('Tracking solar panels remain excluded',(R/p).read_text())
 if __name__=='__main__': unittest.main()

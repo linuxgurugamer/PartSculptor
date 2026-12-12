@@ -20,5 +20,13 @@ class SelectiveExport0603(unittest.TestCase):
             self.assertIn(text, SRC)
         self.assertNotIn('part.RemoveModule(', SRC)
     def test_independent_snapshot_options_and_revalidation(self):
-        for text in ('HasEffects && !FreezeEffects', 'UnsupportedSections.Count != 0 && !DropSections', 'plan.RemoveIVA = GUILayout.Toggle', 'if (!plan.RemoveIVA)', 'plan.RemoveIVA ? "0"', 'plan.FreezeEffects, plan.RemoveIVA, morph', 'fresh.Modules[i].Live != Modules[i].Live', 'plan.Validate(part, model)'):
+        for text in ('HasEffects && !FreezeEffects', 'UnsupportedSections.Count != 0 && !DropSections', 'plan.RemoveIVA = GUILayout.Toggle', 'if (!plan.RemoveIVA)', 'cfg.AddValue("CrewCapacity", part.CrewCapacity.ToString(CultureInfo.InvariantCulture))', 'plan.FreezeEffects, false, morph', 'fresh.Modules[i].Live != Modules[i].Live', 'plan.Validate(part, model)'):
             self.assertIn(text, SRC)
+
+    def test_iva_removal_preserves_capacity_category_and_interaction_colliders(self):
+        self.assertIn('Remove IVA (keep crew capacity)', SRC)
+        self.assertNotIn('plan.RemoveIVA ?', SRC)
+        self.assertNotIn('if (plan.RemoveIVA &&', SRC)
+        self.assertIn('if (!plan.RemoveIVA)\n                foreach (ConfigNode iva in source.GetNodes("INTERNAL")) cfg.AddNode(Copy(iva));', SRC)
+        self.assertIn('new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, false, morph)', SRC)
+        self.assertIn('new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality, null)', SRC)

@@ -189,7 +189,7 @@ namespace PartSculptor
             ModulePartSculptor.RequestControlsWindowPart(clicked);
             ModulePartSculptor module = clicked.FindModuleImplementing<ModulePartSculptor>();
             string partTitle = clicked.partInfo != null ? clicked.partInfo.title : clicked.name;
-            if (module == null || !module.CanUseScaleGizmo)
+            if (module == null || !(proceduralMode ? (module.CanEditGeometry || module.CanEditVertices) : faceMode ? module.CanEditGeometry : module.CanUseScaleGizmo))
             {
                 ScaleGizmo.Hide();
                 FaceMorphGizmo.Hide();
