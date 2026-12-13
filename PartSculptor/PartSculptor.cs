@@ -1079,6 +1079,14 @@ namespace PartSculptor
         public string displayPartVolume = "Calculating...";
         private float nextPartVolumeRead;
         private bool partVolumeWindowVisible;
+        private bool partVolumeBudgetExceeded;
+        private bool partVolumeDirty = true;
+        private static int partVolumeWorkerBusy;
+        private System.Threading.Tasks.Task<PartVolumeResult> partVolumeTask;
+        private double partVolumeSnapshotDeterminant;
+        private int partVolumeSnapshotVertices, partVolumeSnapshotTriangles;
+        private string lastPartVolumeFailure;
+        private bool partVolumeDiscardPending;
 
 
         [KSPField(guiActiveEditor = true, guiName = "Dry mass",
@@ -1620,6 +1628,7 @@ namespace PartSculptor
             if (IgnoreKerbalOrFlag) return;
             if (node != null && node.HasValue("lockAxes")) hasSavedLockAxes = true;
             if (node != null && node.HasValue("lockMorphXZ")) hasSavedLockMorphXZ = true;
+            partVolumeDirty = true;
             attachmentFix.Load(node);
             nodeHistory.Load(node);
             proceduralRings.Clear();
@@ -2927,11 +2936,14 @@ namespace PartSculptor
                 (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
                 AttachmentLoadFix.LogFlightServoJoin(part, part.parent,
                     "frame+" + (Time.frameCount - geometryInitializedFrame));
-            if (faceMorph != null) faceMorph.SyncRingColliderStates();
+            if (faceMorph != null && HasProceduralGeometry) faceMorph.SyncRingColliderStates();
             if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled &&
                 (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
                 LogLaunchGeometryBounds("frame+" + (Time.frameCount - geometryInitializedFrame));
-            RefreshPartVolumeDisplay(); // after Update and the live geometry edits
+            // Keep shared notification dispatch independent of per-part geometry.
+            UnityEngine.Profiling.Profiler.BeginSample("PartSculptor.PartVolume");
+            try { RefreshPartVolumeDisplay(); } // after Update and the live geometry edits
+            finally { UnityEngine.Profiling.Profiler.EndSample(); }
             if (!shipNotificationPending || dispatchingShipNotification ||
                 !HighLogic.LoadedSceneIsEditor ||
                 Time.frameCount < shipNotificationQueuedFrame) return;
@@ -3105,6 +3117,7 @@ namespace PartSculptor
                 var surfaceMotions = module.faceMorph.CaptureSurfaceAttachments();
                 if (!module.faceMorph.SetProceduralGeometry(ordered, individual, out error))
                     return false; // prevalidated for every target above
+                module.partVolumeDirty = true;
                 module.proceduralRings = new List<ProceduralRing>(ordered);
                 module.proceduralVertices = new List<ProceduralVertex>(individual);
                 module.faceMorph.Apply(module.GetMorphFace(0), module.GetMorphFace(1), true,
@@ -3426,6 +3439,7 @@ namespace PartSculptor
             }
             foreach (ModulePartSculptor m in targets)
             {
+                m.partVolumeDirty = true;
                 m.morphBottomX = bottom.Width;
                 m.morphBottomZ = bottom.Depth;
                 m.morphBottomTiltX = bottom.TiltX;
@@ -5685,8 +5699,43 @@ namespace PartSculptor
         }
 
         // Measure only when a PAW is visible, not on every frame for every
-        // vessel part. Poll the live meshes so late stock/B9 variant switches,
-        // stretch, face morph and procedural vertex edits all appear here.
+        // vessel part. Cache untouched readings until a known edit or reopening;
+        // poll modified parts only while the window is visible.
+        // Snapshot only active, solid collision meshes; ignore hatch/ladder and
+        // other interaction triggers. No Unity objects are passed to the worker.
+        private void SnapshotVolumeColliders(List<MorphPoint> points, List<int> triangles)
+        {
+            foreach (MeshCollider collider in model.GetComponentsInChildren<MeshCollider>(false))
+            {
+                if (collider == null || !collider.enabled || collider.isTrigger || !collider.gameObject.activeInHierarchy) continue;
+                Mesh mesh = collider.sharedMesh;
+                // Do not report an incomplete subset of the collision meshes as a solid estimate.
+                if (mesh == null || !mesh.isReadable || mesh.vertexCount > PartVolumeCore.MaxVertices - points.Count)
+                { points.Clear(); triangles.Clear(); return; }
+                Matrix4x4 toPart = Matrix4x4.identity;
+                Transform cursor = collider.transform;
+                while (cursor != null && cursor != part.transform)
+                {
+                    toPart = Matrix4x4.TRS(cursor.localPosition, cursor.localRotation, cursor.localScale) * toPart;
+                    cursor = cursor.parent;
+                }
+                if (cursor == null) { points.Clear(); triangles.Clear(); return; }
+                int offset = points.Count;
+                foreach (Vector3 vertex in mesh.vertices)
+                {
+                    Vector3 v = toPart.MultiplyPoint3x4(vertex);
+                    points.Add(new MorphPoint(v.x,v.y,v.z));
+                }
+                for (int sub=0;sub<mesh.subMeshCount;sub++)
+                {
+                    if (mesh.GetTopology(sub)!=MeshTopology.Triangles ||
+                        mesh.GetIndexCount(sub)>(uint)(PartVolumeCore.MaxIndices-triangles.Count))
+                    { points.Clear(); triangles.Clear(); return; }
+                    foreach (int index in mesh.GetTriangles(sub)) triangles.Add(offset+index);
+                }
+            }
+        }
+
         private void RefreshPartVolumeDisplay()
         {
             if (!initialized || model == null || part == null ||
@@ -5695,12 +5744,38 @@ namespace PartSculptor
                 part.PartActionWindow == null || !part.PartActionWindow.gameObject.activeInHierarchy)
             {
                 partVolumeWindowVisible = false;
+                if (partVolumeTask != null) partVolumeDiscardPending = true;
                 return;
             }
-            if (partVolumeWindowVisible && Time.realtimeSinceStartup < nextPartVolumeRead) return;
+            bool opening = !partVolumeWindowVisible;
             partVolumeWindowVisible = true;
-            nextPartVolumeRead = Time.realtimeSinceStartup + 0.75f;
-            string value = "Unavailable";
+            if (opening) partVolumeDirty = true;
+            if (partVolumeTask != null)
+            {
+                if (!partVolumeTask.IsCompleted) return;
+                var completed = partVolumeTask;
+                partVolumeTask = null;
+                // Observe failures even if the snapshot is obsolete.
+                if (completed.IsFaulted)
+                    Log.Warning("Cannot measure part volume on " + part.name + ": " + completed.Exception.GetBaseException().Message);
+                bool discard = partVolumeDirty || partVolumeDiscardPending;
+                partVolumeDiscardPending = false;
+                if (!discard)
+                {
+                    PublishPartVolume(completed.Status == System.Threading.Tasks.TaskStatus.RanToCompletion ?
+                        completed.Result : new PartVolumeResult(), partVolumeSnapshotDeterminant);
+                    return;
+                }
+            }
+            if (!opening && Time.realtimeSinceStartup < nextPartVolumeRead) return;
+            bool modified = HasRequestedStretch || HasFaceMorph || HasProceduralGeometry;
+            if (!partVolumeDirty && (!modified || partVolumeBudgetExceeded)) return;
+            // Only one snapshot/calculation across all parts at a time. Never queue
+            // work for every open PAW while a complex measurement is running.
+            if (System.Threading.Interlocked.CompareExchange(ref partVolumeWorkerBusy, 1, 0) != 0) return;
+            partVolumeDirty = false;
+            partVolumeBudgetExceeded = false;
+            bool handedOff = false;
             try
             {
                 var points = new List<MorphPoint>();
@@ -5713,6 +5788,8 @@ namespace PartSculptor
                     if (renderer == null || !renderer.enabled || !filter.gameObject.activeInHierarchy) continue;
                     Mesh mesh = filter.sharedMesh;
                     if (mesh == null || !mesh.isReadable) { partial = true; continue; }
+                    if (mesh.vertexCount > PartVolumeCore.MaxVertices - points.Count)
+                    { partVolumeBudgetExceeded = true; break; }
                     int offset = points.Count;
                     // Compose local transforms directly: avoid world-coordinate
                     // round-off when welding seams and rotating the whole part.
@@ -5733,27 +5810,88 @@ namespace PartSculptor
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
                     {
                         if (mesh.GetTopology(sub) != MeshTopology.Triangles) { partial = true; continue; }
+                        if (mesh.GetIndexCount(sub) > (uint)(PartVolumeCore.MaxIndices - triangles.Count))
+                        { partVolumeBudgetExceeded = true; break; }
                         foreach (int index in mesh.GetTriangles(sub)) triangles.Add(offset + index);
                     }
+                    if (partVolumeBudgetExceeded) break;
                 }
                 // Skinning cannot be measured from its undeformed shared mesh.
                 foreach (SkinnedMeshRenderer renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
                     if (renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy) partial = true;
-                PartVolumeResult measurement = PartVolumeCore.Measure(points, triangles, partial);
-                double cubicMetres = measurement.Volume * Math.Abs((double)part.transform.localToWorldMatrix.determinant);
-                if (measurement.ClosedShells > 0 && Valid(cubicMetres))
+                partVolumeSnapshotVertices = points.Count;
+                partVolumeSnapshotTriangles = triangles.Count / 3;
+                partVolumeSnapshotDeterminant = Math.Abs((double)part.transform.localToWorldMatrix.determinant);
+                if (partVolumeBudgetExceeded)
                 {
-                    // General format retains useful precision for very small parts.
-                    value = cubicMetres.ToString("G5", CultureInfo.InvariantCulture) + " m³";
-                    if (measurement.Partial) value += " (partial)";
-                    else if (measurement.ClosedShells > 1) value += " (approx.)";
+                    PublishPartVolume(new PartVolumeResult { BudgetExceeded = true }, partVolumeSnapshotDeterminant);
+                    return;
+                }
+                var colliderPoints = new List<MorphPoint>();
+                var colliderTriangles = new List<int>();
+                try { SnapshotVolumeColliders(colliderPoints, colliderTriangles); }
+                catch (Exception e)
+                {
+                    colliderPoints.Clear(); colliderTriangles.Clear();
+                    Log.Warning("[part-volume] collider snapshot unavailable on " + part.name + ": " + e.Message);
+                }
+                // All Unity access is complete. The worker owns only plain managed
+                // vertex/index lists. Retain the deterministic complexity budget,
+                // not the main-thread wall-clock deadline.
+                partVolumeTask = System.Threading.Tasks.Task.Run(() =>
+                {
+                    try
+                    {
+                        var visual = PartVolumeCore.Measure(points, triangles, partial);
+                        return PartVolumeCore.Estimate(visual, points, triangles, colliderPoints, colliderTriangles);
+                    }
+                    finally { System.Threading.Interlocked.Exchange(ref partVolumeWorkerBusy, 0); }
+                });
+                handedOff = true;
+                if (displayPartVolume != "Calculating..." && opening)
+                {
+                    displayPartVolume = "Calculating...";
+                    part.PartActionWindow.displayDirty = true;
                 }
             }
             catch (Exception e)
             {
-                if (displayPartVolume != "Unavailable")
-                    Log.Warning("Cannot measure part volume on " + part.name + ": " + e.Message);
+                Log.Warning("Cannot measure part volume on " + part.name + ": " + e.Message);
+                PublishPartVolume(new PartVolumeResult(), 0d);
             }
+            finally
+            {
+                if (!handedOff) System.Threading.Interlocked.Exchange(ref partVolumeWorkerBusy, 0);
+            }
+        }
+
+        private void PublishPartVolume(PartVolumeResult measurement, double determinant)
+        {
+            partVolumeBudgetExceeded = measurement.BudgetExceeded;
+            string value = partVolumeBudgetExceeded ? "Unavailable (complex mesh)" : "Unavailable";
+            double cubicMetres = measurement.Volume * determinant;
+            if (measurement.ClosedShells > 0 && Valid(cubicMetres))
+            {
+                value = cubicMetres.ToString("G5", CultureInfo.InvariantCulture) + " m³";
+                if (measurement.ColliderEstimate) value += " (collider estimate)";
+                else if (measurement.HullEstimate) value += " (convex hull estimate)";
+                else if (measurement.Partial) value += " (partial)";
+                else if (measurement.ClosedShells > 1 || measurement.RepairedSeams) value += " (approx.)";
+            }
+            if (measurement.ClosedShells == 0 || measurement.ColliderEstimate || measurement.HullEstimate)
+            {
+                string failure = "[part-volume] " + part.name + ": " +
+                    (measurement.ColliderEstimate ? "collider estimate" : measurement.HullEstimate ? "convex hull estimate" :
+                    measurement.BudgetExceeded ? "complexity budget exceeded" : "no closed measurable shell") +
+                    "; vertices=" + partVolumeSnapshotVertices + "; triangles=" + partVolumeSnapshotTriangles +
+                    "; rejected shells=" + measurement.RejectedShells + "; partial=" + measurement.Partial +
+                    "; boundary edges=" + measurement.BoundaryEdges + "; non-manifold edges=" + measurement.NonManifoldEdges +
+                    "; winding conflicts=" + measurement.WindingConflicts + "; determinant=" + determinant.ToString(CultureInfo.InvariantCulture);
+                if (failure != lastPartVolumeFailure) Log.Warning(failure);
+                lastPartVolumeFailure = failure;
+            }
+            else lastPartVolumeFailure = null;
+            nextPartVolumeRead = Time.realtimeSinceStartup + 0.75f;
             if (value != displayPartVolume)
             {
                 displayPartVolume = value;
@@ -6767,6 +6905,7 @@ namespace PartSculptor
             NodeApplyReason reason = NodeApplyReason.User)
         {
             if (model == null) return;
+            partVolumeDirty = true;
 
             // Detect changes from symmetry, external mods, and undo. Direct
             // UI actions were validated in CommitChange(), but this path can

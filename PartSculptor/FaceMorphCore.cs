@@ -248,10 +248,34 @@ namespace PartSculptor
         internal double Volume;
         internal int ClosedShells;
         internal bool Partial;
+        internal bool BudgetExceeded;
+        internal bool RepairedSeams;
+        internal int RejectedShells;
+        internal int BoundaryEdges, NonManifoldEdges, WindingConflicts;
+        internal bool ColliderEstimate, HullEstimate;
     }
 
     internal static class PartVolumeCore
     {
+        internal const int MaxVertices = 100000;
+        internal const int MaxIndices = 300000;
+        private sealed class WorkBudget
+        {
+            private int remaining = 2000000;
+            internal bool Exhausted { get; private set; }
+            private readonly int milliseconds;
+            private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            internal WorkBudget(int milliseconds) { this.milliseconds = milliseconds; }
+            internal bool Spend()
+            {
+                if (Exhausted) return false;
+                Exhausted = --remaining < 0 || (milliseconds > 0 && (remaining & 127) == 0 && clock.ElapsedMilliseconds >= milliseconds);
+                return !Exhausted;
+            }
+        }
+        private static PartVolumeResult TooComplex()
+        { return new PartVolumeResult { Partial = true, BudgetExceeded = true }; }
+
         private sealed class Shell
         {
             internal readonly List<int> Faces = new List<int>();
@@ -285,7 +309,144 @@ namespace PartSculptor
 
         // Exact positional welding reconnects normal/UV/material seams without
         // merging nearby but distinct inner and outer walls of thin shells.
-        internal static PartVolumeResult Measure(IList<MorphPoint> input, IList<int> indices, bool partial = false)
+        internal static PartVolumeResult Measure(IList<MorphPoint> input, IList<int> indices, bool partial = false, int milliseconds = 0)
+        {
+            if (input.Count > MaxVertices || indices.Count > MaxIndices) return TooComplex();
+            var budget = new WorkBudget(milliseconds);
+            PartVolumeResult exact = MeasurePass(input, indices, partial, budget, false);
+            if (exact.ClosedShells != 0 || exact.BudgetExceeded || indices.Count == 0) return exact;
+            // Some imported meshes have tiny positional discrepancies at UV seams
+            // or duplicate triangles. Retry only when exact topology yields no solid.
+            PartVolumeResult repaired = MeasurePass(input, indices, partial, budget, true);
+            if (repaired.ClosedShells > 0) repaired.RepairedSeams = true;
+            return repaired;
+        }
+
+        // Fallbacks are for the informational display only. Keep Measure's
+        // strict closed-shell contract for other callers and regression tests.
+        internal static PartVolumeResult Estimate(PartVolumeResult visual,
+            IList<MorphPoint> points, IList<int> triangles,
+            IList<MorphPoint> colliderPoints, IList<int> colliderTriangles)
+        {
+            if (visual.ClosedShells > 0) return visual;
+            PartVolumeResult collider = Measure(colliderPoints, colliderTriangles);
+            if (collider.ClosedShells > 0 && !collider.Partial)
+            {
+                visual.Volume = collider.Volume;
+                visual.ClosedShells = collider.ClosedShells;
+                visual.ColliderEstimate = true;
+                visual.BudgetExceeded = false;
+                return visual;
+            }
+            PartVolumeResult hull = ConvexHull(points, triangles);
+            if (hull.ClosedShells > 0)
+            {
+                visual.Volume = hull.Volume;
+                visual.ClosedShells = 1;
+                visual.HullEstimate = true;
+                visual.BudgetExceeded = false;
+            }
+            else visual.BudgetExceeded |= hull.BudgetExceeded || collider.BudgetExceeded;
+            return visual;
+        }
+
+        private struct HullFace
+        {
+            internal int A, B, C;
+            internal MorphPoint Normal;
+            internal HullFace(int a, int b, int c, IList<MorphPoint> p, MorphPoint inside)
+            {
+                A=a; B=b; C=c;
+                Normal=Cross(Sub(p[b],p[a]),Sub(p[c],p[a]));
+                if (Dot(Normal,Sub(inside,p[a]))>0d)
+                { B=c; C=b; Normal=Cross(Sub(p[B],p[A]),Sub(p[C],p[A])); }
+                double length=Length(Normal);
+                if (length>0d) Normal=new MorphPoint(Normal.X/length,Normal.Y/length,Normal.Z/length);
+            }
+            internal double Distance(IList<MorphPoint> p, MorphPoint point)
+            { return Dot(Normal,Sub(point,p[A])); }
+        }
+
+        private static void HullEdge(Dictionary<long,Tuple<int,int>> horizon, int a, int b)
+        {
+            long key=Key(a,b);
+            if (!horizon.Remove(key)) horizon.Add(key,Tuple.Create(a,b));
+        }
+
+        // Incremental convex hull, with an interior point fixing face orientation.
+        // Only referenced, finite visual vertices participate. Concavity and
+        // cavities are intentionally not represented by this last-resort estimate.
+        internal static PartVolumeResult ConvexHull(IList<MorphPoint> input, IList<int> indices)
+        {
+            if (input.Count>MaxVertices || indices.Count>MaxIndices) return TooComplex();
+            var budget=new WorkBudget(0);
+            var p=new List<MorphPoint>();
+            var seen=new HashSet<Tuple<double,double,double>>();
+            foreach (int i in indices)
+            {
+                if (!budget.Spend()) return TooComplex();
+                if (i<0||i>=input.Count) continue;
+                MorphPoint v=input[i];
+                if (Finite(v.X)&&Finite(v.Y)&&Finite(v.Z)&&seen.Add(Tuple.Create(v.X,v.Y,v.Z))) p.Add(v);
+            }
+            if (p.Count<4) return new PartVolumeResult();
+            int a=0,b=0,c=0,d=0;
+            for (int i=1;i<p.Count;i++) if (p[i].X<p[a].X) a=i;
+            double extent=0d;
+            for (int i=0;i<p.Count;i++)
+            { double dist=Length(Sub(p[i],p[a])); if (dist>extent) { extent=dist; b=i; } }
+            if (!Finite(extent)||extent<=0d) return new PartVolumeResult();
+            double eps=extent*1e-9;
+            MorphPoint axis=Sub(p[b],p[a]); double best=0d;
+            for (int i=0;i<p.Count;i++)
+            { double dist=Length(Cross(axis,Sub(p[i],p[a])))/extent; if (dist>best) { best=dist; c=i; } }
+            if (best<=eps) return new PartVolumeResult();
+            MorphPoint normal=Cross(axis,Sub(p[c],p[a])); double norm=Length(normal); best=0d;
+            for (int i=0;i<p.Count;i++)
+            { double dist=Math.Abs(Dot(normal,Sub(p[i],p[a])))/norm; if (dist>best) { best=dist; d=i; } }
+            if (best<=eps) return new PartVolumeResult();
+            var inside=new MorphPoint((p[a].X+p[b].X+p[c].X+p[d].X)/4d,
+                (p[a].Y+p[b].Y+p[c].Y+p[d].Y)/4d,(p[a].Z+p[b].Z+p[c].Z+p[d].Z)/4d);
+            var faces=new List<HullFace> { new HullFace(a,b,c,p,inside), new HullFace(a,d,b,p,inside),
+                new HullFace(a,c,d,p,inside), new HullFace(b,d,c,p,inside) };
+            for (int i=0;i<p.Count;i++)
+            {
+                if (i==a||i==b||i==c||i==d) continue;
+                var horizon=new Dictionary<long,Tuple<int,int>>();
+                var retained=new List<HullFace>();
+                foreach (HullFace f in faces)
+                {
+                    if (!budget.Spend()) return TooComplex();
+                    if (f.Distance(p,p[i])>eps)
+                    { HullEdge(horizon,f.A,f.B); HullEdge(horizon,f.B,f.C); HullEdge(horizon,f.C,f.A); }
+                    else retained.Add(f);
+                }
+                if (horizon.Count==0) continue;
+                foreach (var edge in horizon.Values)
+                {
+                    if (!budget.Spend()) return TooComplex();
+                    var f=new HullFace(edge.Item1,edge.Item2,i,p,inside);
+                    if (Length(f.Normal)==0d) return new PartVolumeResult();
+                    retained.Add(f);
+                }
+                faces=retained;
+            }
+            // Validate closure and integrate using the original interior point.
+            var counts=new Dictionary<long,int>(); double volume=0d;
+            foreach (HullFace f in faces)
+            {
+                if (!budget.Spend()) return TooComplex();
+                foreach (long key in new[] {Key(f.A,f.B),Key(f.B,f.C),Key(f.C,f.A)})
+                { int n; counts.TryGetValue(key,out n); counts[key]=n+1; }
+                volume+=Dot(Sub(p[f.A],inside),Cross(Sub(p[f.B],inside),Sub(p[f.C],inside)))/6d;
+            }
+            foreach (int n in counts.Values) if (n!=2) return new PartVolumeResult();
+            if (!Finite(volume)||volume<=0d) return new PartVolumeResult();
+            return new PartVolumeResult { Volume=volume, ClosedShells=1, HullEstimate=true };
+        }
+
+        private static PartVolumeResult MeasurePass(IList<MorphPoint> input, IList<int> indices,
+            bool partial, WorkBudget budget, bool repair)
         {
             var result = new PartVolumeResult { Partial = partial };
             var vertices = new List<MorphPoint>();
@@ -293,18 +454,24 @@ namespace PartSculptor
             var remap = new int[input.Count];
             for (int i=0;i<input.Count;i++)
             {
+                if (!budget.Spend()) return TooComplex();
                 MorphPoint p=input[i];
                 if (!Finite(p.X)||!Finite(p.Y)||!Finite(p.Z)) { remap[i]=-1; result.Partial=true; continue; }
-                var key=Tuple.Create(p.X,p.Y,p.Z);
+                // One micrometre in part-local coordinates; never bridge a real gap.
+                // Quantization is used only on the recovery pass.
+                var key=repair ? Tuple.Create(Math.Round(p.X*1e6),Math.Round(p.Y*1e6),Math.Round(p.Z*1e6))
+                    : Tuple.Create(p.X,p.Y,p.Z);
                 int id;
                 if (!weld.TryGetValue(key,out id)) { id=vertices.Count; weld.Add(key,id); vertices.Add(p); }
                 remap[i]=id;
             }
             var faces=new List<int>();
+            var uniqueFaces=repair ? new HashSet<Tuple<int,int,int>>() : null;
             var edges=new Dictionary<long,List<EdgeUse>>();
             if (indices.Count%3!=0) result.Partial=true;
             for (int i=0;i+2<indices.Count;i+=3)
             {
+                if (!budget.Spend()) return TooComplex();
                 int a=indices[i], b=indices[i+1], c=indices[i+2];
                 if (a<0||b<0||c<0||a>=remap.Length||b>=remap.Length||c>=remap.Length)
                 { result.Partial=true; continue; }
@@ -313,9 +480,21 @@ namespace PartSculptor
                 if (a==b||b==c||a==c) continue;
                 MorphPoint normal=Cross(Sub(vertices[b],vertices[a]),Sub(vertices[c],vertices[a]));
                 if (Dot(normal,normal)==0d) continue;
+                if (uniqueFaces != null)
+                {
+                    int lo=Math.Min(a,Math.Min(b,c)), hi=Math.Max(a,Math.Max(b,c));
+                    int mid=a+b+c-lo-hi;
+                    if (!uniqueFaces.Add(Tuple.Create(lo,mid,hi))) continue;
+                }
                 int face=faces.Count/3;
                 faces.Add(a); faces.Add(b); faces.Add(c);
                 AddEdge(edges,a,b,face); AddEdge(edges,b,c,face); AddEdge(edges,c,a,face);
+            }
+            foreach (var edge in edges.Values)
+            {
+                if (!budget.Spend()) return TooComplex();
+                if (edge.Count == 1) result.BoundaryEdges++;
+                else if (edge.Count > 2) result.NonManifoldEdges++;
             }
             var signs=new int[faces.Count/3];
             var shells=new List<Shell>();
@@ -345,16 +524,17 @@ namespace PartSculptor
                         int direction=v<w?1:-1;
                         foreach (EdgeUse use in uses)
                         {
+                            if (!budget.Spend()) return TooComplex();
                             if (use.Face==f) continue;
                             int expected=-signs[f]*direction*use.Direction;
                             if (signs[use.Face]==0) { signs[use.Face]=expected; queue.Enqueue(use.Face); }
-                            else if (signs[use.Face]!=expected) closed=false;
+                            else if (signs[use.Face]!=expected) { closed=false; result.WindingConflicts++; }
                         }
                     }
                 }
                 // Repair inconsistent triangle winding by propagation; never
                 // assign a volume to an open or non-manifold component.
-                if (!closed||!Finite(signed)||Math.Abs(signed)<=0d) { result.Partial=true; continue; }
+                if (!closed||!Finite(signed)||Math.Abs(signed)<=0d) { result.Partial=true; result.RejectedShells++; continue; }
                 shell.Volume=Math.Abs(signed); shells.Add(shell);
             }
             result.ClosedShells=shells.Count;
@@ -367,8 +547,10 @@ namespace PartSculptor
                 int depth=0;
                 foreach (Shell outer in shells)
                 {
+                    if (!budget.Spend()) return TooComplex();
                     if (outer==shell||outer.Volume<=shell.Volume||!BoundsContain(outer,shell)) continue;
-                    if (Contains(outer,shell,vertices,faces,signs)) depth++;
+                    if (Contains(outer,shell,vertices,faces,signs,budget)) depth++;
+                    if (budget.Exhausted) return TooComplex();
                 }
                 result.Volume+=(depth%2==0?1d:-1d)*shell.Volume;
             }
@@ -386,7 +568,7 @@ namespace PartSculptor
         // Solid-angle winding test avoids ray/edge degeneracies. Sample inner
         // vertices, rejecting crossing candidates detectable at those points.
         // Bound the expensive work for dense models.
-        private static bool Contains(Shell outer, Shell inner, List<MorphPoint> vertices, List<int> faces, int[] signs)
+        private static bool Contains(Shell outer, Shell inner, List<MorphPoint> vertices, List<int> faces, int[] signs, WorkBudget budget)
         {
             var seen=new HashSet<int>();
             // A bounded, evenly spaced sample for unusually dense shells.
@@ -395,15 +577,16 @@ namespace PartSculptor
                 for (int j=0;j<3;j++)
                 {
                     int v=faces[3*inner.Faces[i]+j];
-                    if (seen.Add(v)&&!Inside(outer,vertices[v],vertices,faces,signs)) return false;
+                    if (seen.Add(v)&&!Inside(outer,vertices[v],vertices,faces,signs,budget)) return false;
                 }
             return seen.Count>0;
         }
-        private static bool Inside(Shell shell, MorphPoint p, List<MorphPoint> vertices, List<int> faces, int[] signs)
+        private static bool Inside(Shell shell, MorphPoint p, List<MorphPoint> vertices, List<int> faces, int[] signs, WorkBudget budget)
         {
             double angle=0d;
             foreach (int f in shell.Faces)
             {
+                if (!budget.Spend()) return false;
                 MorphPoint a=Sub(vertices[faces[3*f]],p),b=Sub(vertices[faces[3*f+1]],p),c=Sub(vertices[faces[3*f+2]],p);
                 double la=Length(a),lb=Length(b),lc=Length(c);
                 if (la==0d||lb==0d||lc==0d) return false;

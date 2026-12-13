@@ -1250,6 +1250,16 @@ internal static class Program
         var seamPoints=new List<MorphPoint>(); var seamTriangles=new List<int>();
         foreach (int index in triangles) { seamTriangles.Add(seamPoints.Count); seamPoints.Add(points[index]); }
         Equal(PartVolumeCore.Measure(seamPoints,seamTriangles).Volume,8d,"welded UV seams");
+        // Near-coincident UV seams and repeated triangles are repaired only on fallback.
+        for (int i=0;i<seamPoints.Count;i++)
+        {
+            MorphPoint v=seamPoints[i];
+            seamPoints[i]=new MorphPoint(v.X+(i%3)*1e-7,v.Y,v.Z);
+        }
+        seamTriangles.AddRange(new[] { 0,1,2 });
+        PartVolumeResult repaired=PartVolumeCore.Measure(seamPoints,seamTriangles);
+        Equal(repaired.ClosedShells,1,"near seam and duplicate triangle recovery");
+        Equal(repaired.RepairedSeams?1:0,1,"repaired volume flagged approximate");
         int swap=triangles[0]; triangles[0]=triangles[1]; triangles[1]=swap;
         Equal(PartVolumeCore.Measure(points,triangles).Volume,8d,"inconsistent winding repaired");
         // Nested shells are voids, even when their source winding agrees.
@@ -1281,6 +1291,18 @@ internal static class Program
         PartVolumeResult open=PartVolumeCore.Measure(points,triangles);
         Equal(open.ClosedShells,0,"open boundary is not filled");
         Equal(open.Partial?1:0,1,"incomplete boundary identified");
+        var colliderPoints=new List<MorphPoint>(); var colliderTriangles=new List<int>();
+        VolumeBox(colliderPoints,colliderTriangles,0,0,0,1,1,1);
+        PartVolumeResult fallback=PartVolumeCore.Estimate(open,points,triangles,colliderPoints,colliderTriangles);
+        Equal(fallback.Volume,8d,"closed collider fallback volume");
+        Equal(fallback.ColliderEstimate?1:0,1,"collider estimate flag");
+        colliderPoints.Clear(); colliderTriangles.Clear();
+        fallback=PartVolumeCore.Estimate(open,points,triangles,colliderPoints,colliderTriangles);
+        Equal(fallback.Volume,24d,"open stretched tube convex envelope");
+        Equal(fallback.HullEstimate?1:0,1,"convex hull estimate flag");
+        var flat=new List<MorphPoint> {new MorphPoint(0,0,0),new MorphPoint(1,0,0),new MorphPoint(1,1,0),new MorphPoint(0,1,0)};
+        Equal(PartVolumeCore.ConvexHull(flat,new[]{0,1,2,0,2,3}).ClosedShells,0,"flat mesh cannot enclose volume");
+        Equal(PartVolumeCore.Estimate(solid,points,triangles,colliderPoints,colliderTriangles).Volume,8d,"exact visual volume retains priority");
         points.Clear(); triangles.Clear();
         VolumeBox(points,triangles,0,0,0,.5,.5,.5);
         int offset=points.Count;

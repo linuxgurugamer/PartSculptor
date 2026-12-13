@@ -16,11 +16,11 @@ class PartVolume0521(unittest.TestCase):
         body=MAIN.split('private void RefreshPartVolumeDisplay()')[1].split('void UpdateCalculatedValues()')[0]
         for token in ('part.PartActionWindow.gameObject.activeInHierarchy','nextPartVolumeRead','displayDirty = true','Settings.HidePartSculptorPAWControls'):
             self.assertIn(token,body)
-    def test_current_visual_mesh_not_collision_hull_or_multiplier(self):
+    def test_current_visual_mesh_primary_not_resource_multiplier(self):
         body=MAIN.split('private void RefreshPartVolumeDisplay()')[1].split('void UpdateCalculatedValues()')[0]
         for token in ('GetComponentsInChildren<MeshFilter>(false)','renderer.enabled','filter.sharedMesh','mesh.vertices','mesh.GetTriangles(sub)','localToWorldMatrix.determinant','PartVolumeCore.Measure'):
             self.assertIn(token,body)
-        for token in ('MeshCollider','StretchVolumeFactor','VolumeFactor','ApplyResourceScaling','TrySetProcedural'):
+        for token in ('StretchVolumeFactor','VolumeFactor','ApplyResourceScaling','TrySetProcedural'):
             self.assertNotIn(token,body)
     def test_closed_shells_and_nested_voids(self):
         for token in ('uses.Count!=2','if (!closed','depth%2==0?1d:-1d','BoundsContain','Contains(outer,shell','Math.Atan2','remap[i]=id'):

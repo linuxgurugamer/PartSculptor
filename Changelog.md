@@ -1,5 +1,17 @@
 Changelog
 
+0.0.6.158 (2026-12-13)
+	Fall back to closed solid collision meshes and a bounded convex hull when visual geometry has no measurable shell; label estimates and report topology diagnostics.
+
+0.0.6.157 (2026-12-13)
+	Retry unmeasurable visual meshes with micrometre seam quantization and duplicate triangle removal; log volume failure details.
+
+0.0.6.156 (2026-12-13)
+	Measure PAW volume on a single managed worker without a machine-speed-dependent deadline; retain complexity limits and discard invalidated snapshots.
+
+0.0.6.155 (2026-12-13)
+	Bound PAW volume measurement work, cache unchanged stock readings per window opening, skip unused ring collider synchronization, and expose a profiler sample for volume measurement.
+
 0.0.6.154 (2026-12-11)
 	Use dedicated top-level PARTSCULPTORWHITEBLACKLIST nodes instead of named MODULE nodes; update configuration examples and documentation.
 
