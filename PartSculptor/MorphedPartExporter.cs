@@ -2923,6 +2923,48 @@ namespace PartSculptor
             string type = module.GetValue("name");
             return type == "ModuleEngines" || type == "ModuleEnginesFX";
         }
+        // Fuel is a live engine property, not a property of the selected tank subtype.
+        // Preserve the effective propellant definitions even when using the disk config.
+        static bool IsWeldPropellantNode(ConfigNode node)
+        { return node.name == "PROPELLANT" || node.name.StartsWith("PROPELLANT:", StringComparison.Ordinal); }
+        static void PreserveWeldEnginePropellants(WeldSource source, bool removeFunctionality, bool log)
+        {
+            if (removeFunctionality || HasWeldSeparator(source.Part)) return;
+            var configured = WeldConfigModules(source.Config).Where(IsWeldEngine).ToArray();
+            if (configured.Length == 0) return;
+            var loaded = WeldConfigModules(source.Part.partInfo.partConfig).Where(IsWeldEngine).ToArray();
+            var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleEngines>().ToArray();
+            if (configured.Length != loaded.Length || loaded.Length != live.Length)
+                throw new InvalidOperationException("Cannot match engine propellant definitions on " + source.Part.partInfo.title + ". Try After ModuleManager patches.");
+            source.Config = Copy(source.Config);
+            configured = WeldConfigModules(source.Config).Where(IsWeldEngine).ToArray();
+            for (int i = 0; i < configured.Length; ++i)
+            {
+                var target = configured[i];
+                var effective = loaded[i];
+                if (target.GetValue("name") != effective.GetValue("name") || effective.GetValue("name") != live[i].moduleName ||
+                    (target.GetValue("engineID") ?? "") != (effective.GetValue("engineID") ?? ""))
+                    throw new InvalidOperationException("Cannot match engine mode on " + source.Part.partInfo.title + ". Try After ModuleManager patches.");
+                var definitions = effective.nodes.Cast<ConfigNode>().Where(IsWeldPropellantNode).ToArray();
+                if (live[i].propellants == null || live[i].propellants.Count == 0)
+                    throw new InvalidOperationException("No live engine propellants on " + source.Part.partInfo.title);
+                var replacement = new List<ConfigNode>();
+                foreach (var propellant in live[i].propellants)
+                {
+                    var matches = definitions.Where(n => n.GetValue("name") == propellant.name).ToArray();
+                    if (matches.Length != 1)
+                        throw new InvalidOperationException("Cannot preserve live engine propellant '" + propellant.name + "' on " + source.Part.partInfo.title + ": missing or ambiguous loaded definition.");
+                    var node = Copy(matches[0]);
+                    node.name = "PROPELLANT";
+                    node.SetValue("ratio", propellant.ratio.ToString("R", CultureInfo.InvariantCulture), true);
+                    replacement.Add(node);
+                }
+                foreach (var node in target.nodes.Cast<ConfigNode>().Where(IsWeldPropellantNode).ToArray()) target.RemoveNode(node);
+                foreach (var node in replacement) target.AddNode(node);
+                if (log) Log.Info("[weld-engine-fuel] " + source.Part.partInfo.name + "; engine=" + i + "; propellants=" +
+                    string.Join(", ", replacement.Select(n => n.GetValue("name") + ":" + n.GetValue("ratio")).ToArray()));
+            }
+        }
         // Compare propulsion configuration, not cosmetic geometry or engine orientation.
         internal static string WeldEngineConfigIdentity(Part part, ConfigNode config)
         {
@@ -2948,6 +2990,11 @@ namespace PartSculptor
                     .Append(engine.maxThrust.ToString("R", CultureInfo.InvariantCulture)).Append('|')
                     .Append(engine.minThrust.ToString("R", CultureInfo.InvariantCulture)).Append('|')
                     .Append(engine.heatProduction.ToString("R", CultureInfo.InvariantCulture));
+            foreach (ModuleEngines engine in live)
+                if (engine.propellants != null)
+                    foreach (var propellant in engine.propellants)
+                        signature.Append("\npropellant:").Append(propellant.name).Append('|')
+                            .Append(propellant.ratio.ToString("R", CultureInfo.InvariantCulture));
             return signature.ToString();
         }
         static string WeldEngineMismatch(Part first, Part other)
@@ -3636,6 +3683,93 @@ namespace PartSculptor
                 }
             }
         }
+        static bool IsWeldControlSurface(ConfigNode module)
+        { return module.GetValue("name") == "ModuleControlSurface" || module.GetValue("name") == "ModuleWeldedControlSurface"; }
+        // Stock control surfaces resolve one transform by name, unlike engine thrust groups.
+        // Each source gets a separate binding, including mirrored copies of the same winglet.
+        static void PlanWeldControlSurfaces(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var used = new HashSet<string>(sources.SelectMany(s => s.Model.GetComponentsInChildren<Transform>(true)
+                .Select(t => t.name)).Concat(sources.SelectMany(s => s.TransformNames.Values))
+                .Concat(sources.SelectMany(s => s.LegacyTransforms.Select(t => t.Name))), StringComparer.Ordinal);
+            for (int index = 0; index < sources.Count; ++index)
+            {
+                WeldSource source = sources[index];
+                var modules = WeldConfigModules(source.Config).Where(IsWeldControlSurface).ToArray();
+                if (modules.Length == 0) continue;
+                var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleControlSurface>().ToArray();
+                if (modules.Length != live.Length)
+                    throw new InvalidOperationException("Cannot match control surface configuration on " + source.Part.partInfo.title);
+                var bound = new HashSet<string>(StringComparer.Ordinal);
+                for (int i = 0; i < modules.Length; ++i)
+                {
+                    string target = live[i].transformName;
+                    if (string.IsNullOrEmpty(target)) target = modules[i].GetValue("transformName");
+                    if (string.IsNullOrEmpty(target)) target = "obj_ctrlSrf";
+                    var matches = source.Model.GetComponentsInChildren<Transform>(false)
+                        .Where(t => t.name == target && t.gameObject.activeInHierarchy && t.GetComponentInParent<Part>() == source.Part).ToArray();
+                    if (matches.Length != 1 || !bound.Add(target))
+                        throw new InvalidOperationException("Cannot isolate control surface transform '" + target + "' on " + source.Part.partInfo.title);
+                    string previous;
+                    if (source.TransformNames.TryGetValue(target, out previous) && sources.Any(other => other != source && other.TransformNames.Values.Contains(previous)))
+                        throw new InvalidOperationException("Control surface shares a grouped transform on " + source.Part.partInfo.title);
+                    string stem = "weld_ctrlsurface_" + index.ToString(CultureInfo.InvariantCulture) + "_" + i.ToString(CultureInfo.InvariantCulture);
+                    string renamed = stem;
+                    int suffix = 0;
+                    while (!used.Add(renamed)) renamed = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+                    source.TransformNames[target] = renamed;
+                    ConfigNode definition = Copy(modules[i]);
+                    definition.SetValue("transformName", target, true);
+                    var surface = live[i];
+                    Transform originalFrame = ModuleWeldedControlSurface.OriginalFrame(surface);
+                    if (originalFrame == null || originalFrame.GetComponentInParent<Part>() != source.Part)
+                        throw new InvalidOperationException("Missing original control surface frame on " + source.Part.partInfo.title);
+                    Transform root = source.Part.transform;
+                    Vector3 lift = source.Part.CoLOffset, pressure = source.Part.CoPOffset;
+                    var previouslyWelded = surface as ModuleWeldedControlSurface;
+                    if (previouslyWelded != null)
+                    {
+                        Transform originalLift = source.Part.FindModelTransform(previouslyWelded.weldLiftPointName);
+                        Transform originalPressure = source.Part.FindModelTransform(previouslyWelded.weldPressurePointName);
+                        if (originalLift == null || originalPressure == null)
+                            throw new InvalidOperationException("Missing original welded aerodynamic points on " + source.Part.partInfo.title);
+                        lift = root.InverseTransformPoint(originalLift.position);
+                        pressure = root.InverseTransformPoint(originalPressure.position);
+                    }
+                    definition.SetValue("name", "ModuleWeldedControlSurface", true);
+                    definition.SetValue("weldFrameName", AddWeldControlMarker(source, used, renamed + "_frame",
+                        root.InverseTransformPoint(originalFrame.position), Quaternion.Inverse(root.rotation) * originalFrame.rotation), true);
+                    definition.SetValue("weldLiftPointName", AddWeldControlMarker(source, used, renamed + "_lift", lift, Quaternion.identity), true);
+                    definition.SetValue("weldPressurePointName", AddWeldControlMarker(source, used, renamed + "_pressure", pressure, Quaternion.identity), true);
+                    definition.SetValue("weldDeflectionDirection", Number(ModuleWeldedControlSurface.OriginalDirection(surface)), true);
+                    definition.SetValue("ignorePitch", surface.ignorePitch.ToString(), true);
+                    definition.SetValue("ignoreRoll", surface.ignoreRoll.ToString(), true);
+                    definition.SetValue("ignoreYaw", surface.ignoreYaw.ToString(), true);
+                    definition.SetValue("authorityLimiter", Number(surface.authorityLimiter), true);
+                    definition.SetValue("ctrlSurfaceRange", Number(surface.ctrlSurfaceRange), true);
+                    definition.SetValue("ctrlSurfaceArea", Number(surface.ctrlSurfaceArea), true);
+                    definition.SetValue("deflectionLiftCoeff", Number(surface.deflectionLiftCoeff), true);
+                    definition.SetValue("deployInvert", surface.deployInvert.ToString(), true);
+                    definition.SetValue("partDeployInvert", surface.partDeployInvert.ToString(), true);
+                    definition.SetValue("mirrorDeploy", surface.mirrorDeploy.ToString(), true);
+                    definition.SetValue("usesMirrorDeploy", surface.usesMirrorDeploy.ToString(), true);
+                    source.MergedDefinitions[modules[i]] = definition;
+                    Log.Info("[weld-control-surface] " + source.Part.partInfo.name + "; source=" + index + "; " + target + " -> " + renamed);
+                }
+            }
+        }
+        static string AddWeldControlMarker(WeldSource source, HashSet<string> used, string stem,
+            Vector3 position, Quaternion rotation)
+        {
+            string name = stem;
+            int suffix = 0;
+            while (!used.Add(name)) name = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+            // Null parent writes the marker under the source's rigid MU wrapper.
+            source.LegacyTransforms.Add(new WeldLegacyTransform { Name = name, Parent = null,
+                Position = position, Rotation = rotation, Scale = Vector3.one });
+            return name;
+        }
         static void PlanWeldAnimationPathNames(List<WeldSource> sources, bool removeFunctionality)
         {
             if (removeFunctionality) return;
@@ -4118,6 +4252,14 @@ namespace PartSculptor
                 new[] { "animationName", "pivotName", "raycastTransformName", "secondaryTransformName" }.Any(field =>
                     m.GetValues(field).Length > 1 || (m.GetValue(field) ?? "") != (expectedSolar[i].GetValue(field) ?? ""))).Any())
                 throw new InvalidOperationException("Weld solar panel bindings were changed in the config preview. Reset to generated solar panel bindings.");
+            var controlSurfaces = modules.Where(IsWeldControlSurface).ToArray();
+            var expectedControlSurfaces = sources.SelectMany(source => WeldConfigModules(source.Config)
+                .Where(m => IsWeldControlSurface(m) && source.MergedDefinitions.ContainsKey(m))
+                .Select(m => CopyWeldEngineModule(source, m))).ToArray();
+            if (controlSurfaces.Length != expectedControlSurfaces.Length || controlSurfaces.Where((m, i) =>
+                new[] { "name", "transformName", "weldFrameName", "weldLiftPointName", "weldPressurePointName" }.Any(field =>
+                    m.GetValues(field).Length != 1 || m.GetValue(field) != expectedControlSurfaces[i].GetValue(field))).Any())
+                throw new InvalidOperationException("Weld control surface bindings were changed in the config preview. Reset to generated control surface bindings.");
             var bays = modules.Where(IsWeldCargoBay).ToArray();
             var providers = sources.SelectMany(s => WeldConfigModules(s.Config).Where(m => s.CargoAnimationProviders.ContainsKey(m))
                 .Select(m => s.CargoAnimationProviders[m].Name)).ToArray();
@@ -4191,7 +4333,7 @@ namespace PartSculptor
                     // B9 has its own additive consolidation, not engine-copy semantics.
                     if (IsWeldB9(module)) continue;
                     if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;
-                    if (IsWeldLightModule(module) || IsWeldNonTrackingSolar(module)) continue;
+                    if (IsWeldLightModule(module) || IsWeldNonTrackingSolar(module) || IsWeldControlSurface(module)) continue;
                     double maxThrust = 0, minThrust = 0;
                     // Do not consolidate a propulsion definition whose thrust is ambiguous.
                     bool engine = IsWeldEngine(module);
@@ -4566,11 +4708,13 @@ namespace PartSculptor
             if (!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part, freezeSolar) ||
                 WeldConfigModules(source.Config).Any(IsUnsupportedWeldDeployable)))
                 throw new InvalidOperationException(WeldDeployableError);
+            foreach (WeldSource source in result) PreserveWeldEnginePropellants(source, removeFunctionality, syncColliders);
             ValidateWeldEngineConfigs(result);
             ValidateWeldThrustTransforms(result, removeFunctionality);
             PlanWeldAttachmentNodes(result);
             PlanWeldEngineTransforms(result, removeFunctionality);
             PlanWeldSolarPanels(result, removeFunctionality, freezeSolar);
+            PlanWeldControlSurfaces(result, removeFunctionality);
             PlanWeldAnimationPathNames(result, removeFunctionality);
             PlanWeldAnimations(result, removeFunctionality);
             PlanWeldEffects(result, removeFunctionality);

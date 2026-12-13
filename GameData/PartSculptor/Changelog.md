@@ -1,5 +1,14 @@
 Changelog
 
+0.0.6.161 (2026-12-13)
+	Experimental welded control-surface module retains each original aerodynamic frame and lift/pressure application points while using stock control and force calculations; preserve live axis settings and validate bindings.
+
+0.0.6.160 (2026-12-13)
+	Isolate each welded stock control surface by assigning a unique model transform and retaining its own module; resolve live transform names and reject ambiguous bindings.
+
+0.0.6.159 (2026-12-13)
+	Preserve live engine propellant names and ratios with loaded propellant definitions during welding, including original config mode.
+
 0.0.6.158 (2026-12-13)
 	Fall back to closed solid collision meshes and a bounded convex hull when visual geometry has no measurable shell; label estimates and report topology diagnostics.
 

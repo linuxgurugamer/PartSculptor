@@ -850,6 +850,10 @@ Engine plates, decouplers and separators can be included as nonfunctional struct
 
 ---
 
+## Welded control surfaces (experimental)
+
+Re-weld assemblies exported before 0.0.6.161. Stock `ModuleControlSurface` definitions become `ModuleWeldedControlSurface` definitions, one per original surface. Each retains its own hinge, aerodynamic reference frame, center of lift, and center of pressure. The module delegates to the stock KSP actuator and aerodynamic routines and scopes the shared part offsets to each surface during those routines. Pitch/roll/yaw enable settings and authority are copied from the live module. Leave the surfaces neutral (not deployed) when welding. Check actual flight response, not just visual deflection. Search KSP.log for `[weld-control-surface]` to verify the independent frame bindings. KSP runtime and third-party aerodynamic mods have not been verified.
+
 ## Welding Notes
 
 The original vessel is never modified.
