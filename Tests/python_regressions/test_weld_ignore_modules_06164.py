@@ -12,7 +12,7 @@ class WeldIgnoreModules(unittest.TestCase):
         self.assertIn('ignoredModules.Add(name)', B)
         self.assertIn('ignoredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase)', B)
         self.assertIn('ignoredModules.Contains((moduleName ?? "").Trim())', B)
-        cfg = (ROOT / 'GameData/PartSculptor/Patches/PartSculptorWhiteBlacklist.cfg').read_text()
+        cfg = (ROOT / 'GameData/PartSculptor/PartSculptorBlacklist.cfg').read_text()
         self.assertEqual([line.strip().split(' = ')[1] for line in cfg.splitlines() if line.strip().startswith('ignoreModule = ')],
             ['ModuleCargoPart', 'ModulePartInfoInPaw', 'ModuleDragModifier', 'ModuleTripLogger', 'ModulePartVariants'])
     def test_group_by_part_and_reason(self):

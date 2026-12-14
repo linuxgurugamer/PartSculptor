@@ -3166,7 +3166,7 @@ namespace PartSculptor
                     part.PartActionWindow.displayDirty = true;
             }
             if (exponentScaler != null) exponentScaler.Apply(scaleX, scaleY, scaleZ);
-            if (crewCapacityScaling != null) crewCapacityScaling.Apply(scaleX, scaleY, scaleZ);
+            if (crewCapacityScaling != null) crewCapacityScaling.Apply(StretchVolumeFactor);
             UpdateCalculatedValues();
         }
 
@@ -4655,7 +4655,7 @@ namespace PartSculptor
                 else if (exponentScaler != null)
                 {
                     exponentScaler.Apply(scaleX, scaleY, scaleZ);
-                    if (crewCapacityScaling != null && crewCapacityScaling.Apply(scaleX, scaleY, scaleZ))
+                    if (crewCapacityScaling != null && crewCapacityScaling.Apply(StretchVolumeFactor))
                         FireEditorShipModified();
                     if (dockingPorts != null) dockingPorts.Apply(Target * BaseFactor, b9Support != null);
                 }
@@ -7254,7 +7254,7 @@ namespace PartSculptor
             {
                 exponentScaler.Apply(scaleX, scaleY, scaleZ);
                 if (crewCapacityScaling != null)
-                    crewCapacityChanged = crewCapacityScaling.Apply(scaleX, scaleY, scaleZ);
+                    crewCapacityChanged = crewCapacityScaling.Apply(StretchVolumeFactor);
                 UpdateCalculatedValues();
             }
             if (dockingPorts != null) dockingPorts.Apply(Target * BaseFactor,

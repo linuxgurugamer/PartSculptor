@@ -8,14 +8,15 @@ class WeldDecouple(unittest.TestCase):
     def test_choice(self):
         for name in ('ModuleDecouple', 'ModuleAnchoredDecoupler', 'ModuleDecouplerBase', 'ModuleDynamicNodes'):
             self.assertIn('string.Equals(name, "'+name+'", StringComparison.OrdinalIgnoreCase)', SRC)
-        self.assertIn('!includeWeldSeparators.HasValue', SRC)
+        self.assertIn('includeWeldSeparators = false;', SRC)
+        self.assertNotIn('!includeWeldSeparators.HasValue', SRC)
         self.assertIn('includeWeldSeparators != false || !MorphedPartExporter.HasWeldSeparator(p)', SRC)
         self.assertIn('Engine plate, decoupler or separator removed by choice', SRC)
-        self.assertIn('ClearPreview();', SRC.split('if (choice != includeWeldSeparators)',1)[1].split('GUILayout.Label',1)[0])
+        self.assertIn('ClearPreview();', SRC.split('if (keep != includeWeldSeparators)',1)[1].split('GUILayout.Label',1)[0])
     def test_removal_label(self):
-        self.assertIn("Remove engine plates, decouplers, separators, and anything downstream from the top welded part from the weld", SRC)
-        self.assertIn("new GUIStyle(GUI.skin.toggle) { wordWrap = true }", SRC)
-        self.assertIn("Removing also excludes branches no longer connected to the welding reference part.", SRC)
+        self.assertIn('bool keep = GUILayout.Toggle(includeWeldSeparators, "Include engine plates, decouplers and separators without functionality");', SRC)
+        self.assertNotIn('GUILayout.Toggle(includeWeldSeparators == false', SRC)
+        self.assertIn("When unchecked, engine plates, decouplers, separators and branches disconnected from the reference part are excluded.", SRC)
     def test_config_guards(self):
         for arg in ('source.Config', 'previewText', 'configText'):
             self.assertIn('ValidateWeldDecoupleConfig(' + arg + ');', SRC)

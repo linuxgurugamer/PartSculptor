@@ -41,7 +41,7 @@ namespace PartSculptor
                 }
         }
 
-        internal bool Apply(float x, float y, float z)
+        internal bool Apply(double volumeFactor)
         {
             if (part == null || nativeCapacity <= 0 || dynamicallyManaged ||
                 !HighLogic.LoadedSceneIsEditor)
@@ -49,7 +49,7 @@ namespace PartSculptor
             int seats = ReadIvaSeatCount();
             int occupied = part.protoModuleCrew != null ? part.protoModuleCrew.Count : 0;
             CrewCapacityMath.Result next = CrewCapacityMath.Calculate(nativeCapacity,
-                (double)x * y * z, exponent, seats, occupied, part.CrewCapacity);
+                volumeFactor, exponent, seats, occupied, part.CrewCapacity);
             Last = next;
             if (next.Requested > next.Applied && next.Status != lastWarning)
             {
@@ -80,7 +80,7 @@ namespace PartSculptor
             values.Add(new ScaledValue("Crew", "Crew capacity", nativeCapacity,
                 part.CrewCapacity, Last.Status));
             values.Add(new ScaledValue("Crew", "Requested scaled capacity", nativeCapacity,
-                Last.Requested, "Exponent=" + exponent + "; may be limited by IVA"));
+                Last.Requested, "Shrink by volume; growth exponent=" + exponent + "; may be limited by IVA"));
             values.Add(new ScaledValue("Crew", "Available IVA seat definitions",
                 nativeCapacity, verifiedSeatCount,
                 "0 means an IVA seat count could not be verified"));

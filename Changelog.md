@@ -1,5 +1,38 @@
 Changelog
 
+0.0.6.192 (2026-12-14)
+	Classify disabled jettison functionality as a yellow welding warning, not a red error.
+
+0.0.6.191 (2026-12-14)
+	Add explanatory text to Errors, display the saved welded fuel config, and classify experimentally retained module definitions as yellow warnings instead of red.
+
+0.0.6.190 (2026-12-14)
+	Split Weld parts into six tabs, keep Close in a fixed footer, and use a single unchecked-by-default engine plate/separator inclusion toggle.
+
+0.0.6.189 (2026-12-14)
+	Use the default GUI toggle style for the weld separator removal option.
+
+0.0.6.188 (2026-12-14)
+	Move the default blacklist to GameData/PartSculptor/PartSculptorBlacklist.cfg; keep the existing configuration node syntax.
+
+0.0.6.187 (2026-12-14)
+	Exclude parts containing SmartTankPart, DiameterMatcher, or ModuleCarnationVariablePart from welding via the default module blacklist.
+
+0.0.6.186 (2026-12-14)
+	Exclude parts containing WingProcedural from welding via the default module blacklist.
+
+0.0.6.185 (2026-12-14)
+	Force the patched configuration source and hide Original config files when a selected weld contains a ReStock model.
+
+0.0.6.184 (2026-12-14)
+	Rename the welding inventory options to Use largest single inventory and Merge welded cargo volumes.
+
+0.0.6.183 (2026-12-14)
+	Preserve one KerbalSeat module per external seat, with unique seatPivotName bindings and matching renamed model pivots when welding.
+
+0.0.6.182 (2026-12-14)
+	Reduce empty crewed-part capacity in proportion to remaining sculpted volume, rounding down to a minimum of one seat; preserve existing growth and occupied-pod safeguards.
+
 0.0.6.181 (2026-12-14)
 	Remove the legacy ModuleEngines-to-ModuleEnginesFX welding conversion; preserve native engine types and raw legacy effect fields without synthesizing EFFECTS.
 

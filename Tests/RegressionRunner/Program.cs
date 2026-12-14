@@ -725,6 +725,23 @@ internal static class Program
         Equal(result.Applied, 1, "unknown IVA falls back to native");
         result = CrewCapacityMath.Calculate(4, .125, 2, 4, 0, 4);
         Equal(result.Applied, 1, "smaller crewed part can shrink empty crew count");
+        Equal(CrewCapacityMath.Calculate(4, .5, 2, 4, 0, 4).Applied, 2,
+            "half volume halves seat capacity even with growth exponent 2");
+        Equal(CrewCapacityMath.Calculate(8, .512, 2, 8, 0, 8).Applied, 4,
+            "uniform 80 percent axes retain 51.2 percent space");
+        Equal(CrewCapacityMath.Calculate(4, .7, 3, 4, 0, 4).Applied, 2,
+            "fractional seat is rounded down");
+        Equal(CrewCapacityMath.Calculate(4, .49999998, 2, 0, 0, 4).Applied, 2,
+            "near integer ratio and unknown IVA do not lose a seat");
+        Equal(CrewCapacityMath.Calculate(4, 1, 2, 4, 0, 2).Applied, 4,
+            "restoring original volume restores original capacity");
+        Equal(CrewCapacityMath.Calculate(4, .125, 2, 4, 2, 4).Applied, 4,
+            "occupied shrink waits until empty");
+        Equal(CrewCapacityMath.Calculate(0, .5, 2, 0, 0, 0).Applied, 0,
+            "uncrewed parts stay uncrewed");
+        for (int i = 0; i < 100; ++i)
+            Equal(CrewCapacityMath.Calculate(8, .5, 2, 8, 0, 4).Applied, 4,
+                "shrinking uses native capacity, never compounds");
         result = CrewCapacityMath.Calculate(1, 8, 2, 4, 1, 1);
         Equal(result.Applied, 1, "occupied pod remains unchanged");
         result = CrewCapacityMath.Calculate(1, 8, 2, 4, 3, 3);

@@ -11,7 +11,7 @@ class WeldTitle0670(unittest.TestCase):
         self.assertIn('static string weldTitle = "";', E)
         self.assertIn('weldTitle = "Welded " + (string.IsNullOrWhiteSpace(anchor.partInfo.title) ? name : anchor.partInfo.title);', E)
         self.assertIn('GUILayout.TextField(weldTitle, titleStyle)', E)
-        self.assertIn('weldTitle = newTitle;\n                ++weldRevision;', E)
+        self.assertRegex(E, r'weldTitle = newTitle;\s+\+\+weldRevision;')
         self.assertIn('titleError == null && (!hasFunctionality || confirmWeldWarning)', E)
         self.assertIn('string.IsNullOrWhiteSpace(title) ? "Part title must not be empty." : null', E)
     def test_title_propagation_and_validation(self):

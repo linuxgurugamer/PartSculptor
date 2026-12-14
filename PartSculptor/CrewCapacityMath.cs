@@ -27,11 +27,18 @@ namespace PartSculptor
                 result.Applied = currentCapacity;
                 return result;
             }
-            double multiplier = Math.Pow(Math.Max(1e-12d, volumeFactor), exponent / 3d);
+            // Shrinking uses the actual remaining space, not the growth exponent.
+            // Keep at least one seat in an originally crewed part. Round down
+            // with a small tolerance for float-derived geometry ratios near integers.
+            if (double.IsNaN(volumeFactor) || double.IsInfinity(volumeFactor) || volumeFactor <= 0d)
+                volumeFactor = 1d;
+            bool shrinking = volumeFactor < 1d - 1e-6d;
+            double multiplier = shrinking ? volumeFactor :
+                Math.Pow(volumeFactor < 1d + 1e-6d ? 1d : volumeFactor, exponent / 3d);
             double proposed = nativeCapacity * multiplier;
             if (double.IsNaN(proposed) || double.IsInfinity(proposed)) proposed = nativeCapacity;
             result.Requested = (int)Math.Max(1d, Math.Min(128d,
-                Math.Floor(proposed + 0.5d)));
+                Math.Floor(proposed + (shrinking ? 1e-6d * nativeCapacity : 0.5d))));
 
             // Seat capacity is known only if a real IVA seat layout is available.
             // For unknown/incomplete internals use the ORIGINAL capacity, never
@@ -50,7 +57,7 @@ namespace PartSculptor
             {
                 result.Applied = safe;
                 result.Status = availableIvaSeats <= 0
-                    ? "IVA seat layout unavailable; using original crew limit"
+                    ? "IVA seat layout unavailable; original capacity is the seat limit"
                     : result.Requested > safe
                         ? "Limited by real IVA seats; no synthetic seats created"
                         : "IVA seat capacity verified";

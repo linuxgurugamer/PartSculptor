@@ -21,9 +21,17 @@ class CrewCapacityTests(unittest.TestCase):
         self.assertIn('Crew aboard: capacity unchanged until empty', M)
     def test_apply_and_report(self):
         self.assertIn('new CrewCapacityScaling(part, exponentScaler.CrewExponent)', S)
-        self.assertIn('crewCapacityScaling.Apply(scaleX, scaleY, scaleZ)', S)
+        self.assertIn('crewCapacityScaling.Apply(StretchVolumeFactor)', S)
         self.assertIn('crewCapacityScaling.AppendReport(values)', S)
         self.assertIn('FireEditorShipModified()', S)
+    def test_shrink_uses_full_volume_ratio(self):
+        self.assertIn('bool shrinking = volumeFactor < 1d - 1e-6d;', M)
+        self.assertIn('double multiplier = shrinking ? volumeFactor :', M)
+        self.assertIn('Math.Floor(proposed + (shrinking ? 1e-6d * nativeCapacity : 0.5d))', M)
+        self.assertIn('internal bool Apply(double volumeFactor)', C)
+        self.assertIn('volumeFactor, exponent, seats, occupied, part.CrewCapacity', C)
+        self.assertEqual(S.count('crewCapacityScaling.Apply(StretchVolumeFactor)'), 3)
+        self.assertIn('ProceduralMeshBuilder.VolumeFactor(proceduralRings) * proceduralVertexVolumeFactor', S)
     def test_production_math_is_tested(self):
         csproj = (R / 'Tests' / 'RegressionRunner' / 'RegressionRunner.csproj').read_text()
         self.assertIn('CrewCapacityMath.cs', csproj)
