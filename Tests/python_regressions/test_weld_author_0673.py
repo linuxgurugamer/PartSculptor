@@ -11,7 +11,7 @@ class WeldAuthor0673(unittest.TestCase):
         cfg = SRC.split('static ConfigNode BuildWeldedConfig(', 1)[1].split('static string WeldedText(', 1)[0]
         self.assertEqual(cfg.count('cfg.AddValue("author", "PartSculptorWelder");'), 1)
         self.assertNotIn('WeldDefault(cfg, "author"', cfg)
-        self.assertLess(cfg.index('CopyWeldValues(cfg, sources);'), cfg.index('cfg.AddValue("author", "PartSculptorWelder");'))
+        self.assertLess(cfg.index('CopyWeldValues(cfg, sources, removeFunctionality);'), cfg.index('cfg.AddValue("author", "PartSculptorWelder");'))
 
     def test_weld_only(self):
         self.assertEqual(SRC.count('"PartSculptorWelder"'), 1)

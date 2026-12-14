@@ -8,10 +8,10 @@ MARKER = S.split('public class Welded: PartModule',1)[1].split('public partial c
 
 class WeldPhysics(unittest.TestCase):
     def test_weld_excludes_inherited_physics_flag(self):
-        skip = E.split('static bool SkipWeldValue(',1)[1].split('static string[] WeldUnconvertedValues',1)[0]
+        skip = E.split('static bool SkipWeldValue(',1)[1].split('static bool IsNativeEngineEffect',1)[0]
         self.assertIn('string.Equals(key, "PhysicsSignificance", StringComparison.OrdinalIgnoreCase)', skip)
         build = E.split('static ConfigNode BuildWeldedConfig(',1)[1].split('const string WeldCommentBegin',1)[0]
-        self.assertIn('CopyWeldValues(cfg, sources);', build)
+        self.assertIn('CopyWeldValues(cfg, sources, removeFunctionality);', build)
         self.assertIn('cfg.AddValue("PhysicsSignificance", "0");', build)
     def test_edited_config_normalized(self):
         normal = E.split('internal static bool NormalizeWeldPhysicsSignificance(',1)[1].split('static string AddWeldReport',1)[0]

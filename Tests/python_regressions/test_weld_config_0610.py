@@ -19,7 +19,7 @@ class WeldConfig0610(unittest.TestCase):
     def test_minimum_across_all_configs(self):
         for token in ('foreach (WeldSource source in sources)', 'foreach (WeldSource candidate in sources)', 'if (values.Length == 0) continue;', 'double.TryParse(values[0]', 'minimum = Math.Min(minimum, value)', 'if (numeric) cfg.AddValue(key, Number(minimum));', 'else foreach (string value in first) cfg.AddValue(key, IsWeldNodeReference(key) ? RemapWeldNodeName(value, source.AttachmentNodeNames) : value);'):
             self.assertIn(token, VALUES)
-        self.assertIn('CopyWeldValues(cfg, sources)', CFG)
+        self.assertIn('CopyWeldValues(cfg, sources, removeFunctionality)', CFG)
         self.assertIn('entryCost = Math.Min(entryCost, ConfigNumber(original, "entryCost", double.PositiveInfinity))', CFG)
     def test_geometry_and_additive_fields_excluded_from_scalar_copy(self):
         skip = SRC.split('static bool SkipWeldValue(',1)[1].split('static void CopyWeldValues',1)[0]

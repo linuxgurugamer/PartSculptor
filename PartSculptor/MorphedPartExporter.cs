@@ -2524,10 +2524,7 @@ namespace PartSculptor
             internal readonly Dictionary<string, string> AttachmentNodeNames = new Dictionary<string, string>(StringComparer.Ordinal);
             internal readonly Dictionary<string, string> TransformNames = new Dictionary<string, string>(StringComparer.Ordinal);
             internal readonly Dictionary<string, string> EffectNames = new Dictionary<string, string>(StringComparer.Ordinal);
-            internal readonly Dictionary<ConfigNode, Dictionary<string, string>> LegacyEngineEffectFields = new Dictionary<ConfigNode, Dictionary<string, string>>();
-            internal readonly List<WeldLegacyEffect> LegacyEffects = new List<WeldLegacyEffect>();
             internal readonly List<WeldLegacyTransform> LegacyTransforms = new List<WeldLegacyTransform>();
-            internal readonly HashSet<ConfigNode.Value> ConvertedLegacyValues = new HashSet<ConfigNode.Value>();
             // Explicit opt-in for a lens whose original animation could not be exported.
             internal readonly HashSet<string> LightEmissionFallbackIds = new HashSet<string>(StringComparer.Ordinal);
             internal readonly List<WeldAnimationGroup> OwnedAnimationGroups = new List<WeldAnimationGroup>();
@@ -2536,11 +2533,6 @@ namespace PartSculptor
             internal readonly HashSet<Collider> WeldCargoContainers = new HashSet<Collider>();
             internal readonly HashSet<Transform> AnimatedWeldTransforms = new HashSet<Transform>();
             internal string EngineIdentity;
-        }
-        internal sealed class WeldLegacyEffect
-        {
-            internal string Group;
-            internal ConfigNode Node;
         }
         internal sealed class WeldLegacyTransform
         {
@@ -3447,7 +3439,7 @@ namespace PartSculptor
             if (config != null)
                 foreach (ConfigNode effect in WeldEffectStanzas(config))
                     signature.Append("\n").Append(WeldSignature(effect));
-            if (config != null && modules.Any(LegacyEngineFXConverter.IsLegacyEngine))
+            if (config != null && modules.Any(m => m.GetValue("name") == "ModuleEngines"))
                 foreach (ConfigNode.Value value in config.values)
                     if (value.name.StartsWith("fx_", StringComparison.OrdinalIgnoreCase) || value.name.StartsWith("sound_", StringComparison.OrdinalIgnoreCase))
                         signature.Append("\nlegacy:").Append(value.name).Append('=').Append(value.value);
@@ -4957,12 +4949,6 @@ namespace PartSculptor
                 while (copy.HasValue("animationName")) copy.RemoveValue("animationName");
                 copy.AddValue("animationName", animationGroup.Name);
             }
-            Dictionary<string, string> legacyFields;
-            if (source.LegacyEngineEffectFields.TryGetValue(module, out legacyFields))
-            {
-                copy.SetValue("name", "ModuleEnginesFX", true);
-                foreach (var field in legacyFields) copy.SetValue(field.Key, field.Value, true);
-            }
             int copies;
             if (!source.EngineModuleCopies.TryGetValue(module, out copies) || copies <= 1) return copy;
             if (IsWeldEngine(module))
@@ -4980,120 +4966,6 @@ namespace PartSculptor
                     copy.SetValue("heatProduction", Number(heat), true);
             }
             return copy;
-        }
-        // Plan after duplicate consolidation: retain the original ConfigNode identities for
-        // live module matching, heat/thrust totals, and provider index remapping.
-        static void PlanLegacyWeldEffects(List<WeldSource> sources, bool removeFunctionality)
-        {
-            var usedTransforms = new HashSet<string>(StringComparer.Ordinal);
-            var usedGroups = new HashSet<string>(StringComparer.Ordinal);
-            foreach (WeldSource source in sources)
-            {
-                usedTransforms.UnionWith(source.Model.GetComponentsInChildren<Transform>(true).Select(t => t.name));
-                usedTransforms.UnionWith(source.TransformNames.Values);
-                usedGroups.UnionWith(WeldEffectStanzas(source.Config).SelectMany(n => n.nodes.Cast<ConfigNode>().Select(g => g.name)));
-                usedGroups.UnionWith(WeldConfigModules(source.Config).SelectMany(WeldEffectReferences));
-                usedGroups.UnionWith(source.EffectNames.Values);
-            }
-            var sharedGroups = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (int index = 0; index < sources.Count; ++index)
-            {
-                WeldSource source = sources[index];
-                ConfigNode[] modules = WeldConfigModules(source.Config).Where(LegacyEngineFXConverter.IsLegacyEngine).ToArray();
-                if (modules.Length == 0) continue;
-                foreach (ConfigNode module in modules)
-                    source.LegacyEngineEffectFields.Add(module, new Dictionary<string, string>(StringComparer.Ordinal));
-                int slot = 0;
-                foreach (ConfigNode.Value value in source.Config.values)
-                {
-                    if (removeFunctionality)
-                    {
-                        if (LegacyEngineFXConverter.IsEngineEffect(value)) source.ConvertedLegacyValues.Add(value);
-                        continue;
-                    }
-                    LegacyEngineFXConverter.Definition definition = LegacyEngineFXConverter.Parse(value);
-                    if (definition == null) continue;
-                    source.ConvertedLegacyValues.Add(value);
-                    var groups = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (ConfigNode module in modules)
-                    {
-                        // Retain a preexisting explicit binding and merge into its copied group.
-                        string group = module.GetValue(definition.Field);
-                        string mapped;
-                        if (!string.IsNullOrEmpty(group) && source.EffectNames.TryGetValue(group, out mapped)) group = mapped;
-                        if (string.IsNullOrEmpty(group))
-                        {
-                            string key = source.EngineIdentity + "\n" + definition.Field;
-                            if (!sharedGroups.TryGetValue(key, out group))
-                            {
-                                group = UniqueLegacyName(usedGroups, "weld_legacy_" + definition.Field.Replace("EffectName", ""));
-                                sharedGroups.Add(key, group);
-                            }
-                        }
-                        source.LegacyEngineEffectFields[module][definition.Field] = group;
-                        groups.Add(group);
-                    }
-                    string transformName = null;
-                    if (!definition.Audio)
-                    {
-                        transformName = UniqueLegacyName(usedTransforms, "engine_" + index.ToString(CultureInfo.InvariantCulture) + "_fx_" + (slot++).ToString(CultureInfo.InvariantCulture));
-                        source.LegacyTransforms.Add(CreateLegacyWeldTransform(source, modules, definition, transformName));
-                    }
-                    foreach (string group in groups.OrderBy(g => g, StringComparer.Ordinal))
-                        source.LegacyEffects.Add(new WeldLegacyEffect { Group = group, Node = LegacyEngineFXConverter.CreateEffect(definition, transformName) });
-                }
-            }
-        }
-        static string UniqueLegacyName(HashSet<string> used, string stem)
-        {
-            string name = stem;
-            int suffix = 0;
-            while (!used.Add(name)) name = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
-            return name;
-        }
-        static WeldLegacyTransform CreateLegacyWeldTransform(WeldSource source, ConfigNode[] modules,
-            LegacyEngineFXConverter.Definition definition, string name)
-        {
-            // Legacy positions are in the source part frame, not in mesh vertices.
-            // KSP's default PART rescaleFactor is 1.25; use the loaded definition for
-            // the live part even when generating from the original disk config.
-            float positionScale = (float)ConfigNumber(source.Part.partInfo.partConfig, "rescaleFactor", 1.25);
-            if (!(positionScale > 0) || float.IsInfinity(positionScale)) positionScale = 1f;
-            Vector3 position = definition.Position * positionScale;
-            Vector3 direction = definition.Direction.normalized;
-            Vector3 up = Mathf.Abs(Vector3.Dot(direction, Vector3.up)) > 0.999f ? Vector3.forward : Vector3.up;
-            Quaternion rotation = Quaternion.LookRotation(direction, up);
-            Transform root = source.Part.transform;
-            Vector3 worldPosition = root.TransformPoint(position);
-            Quaternion worldRotation = root.rotation * rotation;
-            var names = new HashSet<string>(modules.SelectMany(m => m.GetValues("thrustVectorTransformName")), StringComparer.Ordinal);
-            // Parent to the closest active thrust transform so the emitter follows gimbal
-            // motion. Fall back to the rigid source wrapper if none is exported.
-            Transform parent = source.Model.GetComponentsInChildren<Transform>(false)
-                .Where(t => t.gameObject.activeInHierarchy && t.GetComponentInParent<Part>() == source.Part && names.Contains(t.name))
-                .Where(t => Mathf.Abs(t.lossyScale.x) > 1e-6f && Mathf.Abs(t.lossyScale.y) > 1e-6f && Mathf.Abs(t.lossyScale.z) > 1e-6f)
-                .OrderBy(t => (t.position - worldPosition).sqrMagnitude).FirstOrDefault();
-            if (parent == null)
-                return new WeldLegacyTransform { Name = name, Position = position, Rotation = rotation, Scale = Vector3.one };
-            Vector3 scale = parent.lossyScale;
-            return new WeldLegacyTransform { Name = name, Parent = parent,
-                Position = parent.InverseTransformPoint(worldPosition), Rotation = Quaternion.Inverse(parent.rotation) * worldRotation,
-                Scale = new Vector3(1f / Mathf.Abs(scale.x), 1f / Mathf.Abs(scale.y), 1f / Mathf.Abs(scale.z)) };
-        }
-        static void CopyLegacyWeldEffects(ConfigNode cfg, List<WeldSource> sources)
-        {
-            var entries = sources.SelectMany(s => s.LegacyEffects).ToArray();
-            if (entries.Length == 0) return;
-            ConfigNode stanza = cfg.GetNode("EFFECTS") ?? cfg.AddNode("EFFECTS");
-            var added = new HashSet<string>(StringComparer.Ordinal);
-            foreach (WeldLegacyEffect entry in entries)
-            {
-                // One audio definition per identical clip/group; particle entries have
-                // unique transform names and must all survive engine consolidation.
-                if (!added.Add(entry.Group + "\n" + WeldSignature(entry.Node))) continue;
-                ConfigNode group = stanza.GetNode(entry.Group) ?? stanza.AddNode(entry.Group);
-                group.AddNode(Copy(entry.Node));
-            }
         }
         static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig, bool freezeSolar = false)
         {
@@ -5234,7 +5106,6 @@ namespace PartSculptor
             PlanGeneralWeldModules(result, removeFunctionality);
             PlanWeldB9Modules(result, removeFunctionality);
             PlanWeldCargoBays(result, removeFunctionality);
-            PlanLegacyWeldEffects(result, removeFunctionality);
             // General module consolidation changes the absolute engine slots.
             PlanWeldThrustProviderIndices(result, removeFunctionality);
             foreach (WeldSource source in result)
@@ -5346,12 +5217,27 @@ namespace PartSculptor
                 key == "breakingTorque" || key == "entryCost" || key == "MODEL" || key == "modVersion" ||
                 string.Equals(key, "PhysicsSignificance", StringComparison.OrdinalIgnoreCase);
         }
-        static string[] WeldUnconvertedValues(WeldSource source, string key)
+        // Keep native legacy effects as PART values, without synthesizing EFFECTS
+        // or changing the engine module type. Static snapshots omit engine effects.
+        static bool IsNativeEngineEffect(ConfigNode.Value field)
         {
-            return source.Config.values.Cast<ConfigNode.Value>().Where(v => v.name == key && !source.ConvertedLegacyValues.Contains(v))
+            if (!field.name.StartsWith("fx_", StringComparison.OrdinalIgnoreCase) &&
+                !field.name.StartsWith("sound_", StringComparison.OrdinalIgnoreCase)) return false;
+            string[] fields = field.value.Split(',');
+            switch (fields[fields.Length - 1].Trim().ToLowerInvariant())
+            {
+                case "running": case "power": case "engage": case "disengage": case "flameout": return true;
+                default: return false;
+            }
+        }
+        static string[] WeldNativeValues(WeldSource source, string key, bool removeFunctionality)
+        {
+            if (!removeFunctionality || !WeldConfigModules(source.Config).Any(m => m.GetValue("name") == "ModuleEngines"))
+                return source.Config.GetValues(key);
+            return source.Config.values.Cast<ConfigNode.Value>().Where(v => v.name == key && !IsNativeEngineEffect(v))
                 .Select(v => v.value).ToArray();
         }
-        static void CopyWeldValues(ConfigNode cfg, List<WeldSource> sources)
+        static void CopyWeldValues(ConfigNode cfg, List<WeldSource> sources, bool removeFunctionality)
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (WeldSource source in sources)
@@ -5360,14 +5246,15 @@ namespace PartSculptor
                 {
                     string key = field.name;
                     if ((HasWeldSeparator(source.Part) && (key == "stageOffset" || key == "childStageOffset" || key == "stagingIcon" || key == "stageable")) ||
-                        SkipWeldValue(key) || source.ConvertedLegacyValues.Contains(field) || !seen.Add(key)) continue;
-                    string[] first = WeldUnconvertedValues(source, key);
+                        SkipWeldValue(key)) continue;
+                    string[] first = WeldNativeValues(source, key, removeFunctionality);
+                    if (first.Length == 0 || !seen.Add(key)) continue;
                     double minimum = double.PositiveInfinity;
                     bool numeric = first.Length == 1 && !IsWeldNodeReference(key);
                     foreach (WeldSource candidate in sources)
                     {
                         if (HasWeldSeparator(candidate.Part) && (key == "stageOffset" || key == "childStageOffset" || key == "stagingIcon" || key == "stageable")) continue;
-                        string[] values = candidate.ConvertedLegacyValues.Count == 0 ? candidate.Config.GetValues(key) : WeldUnconvertedValues(candidate, key);
+                        string[] values = WeldNativeValues(candidate, key, removeFunctionality);
                         if (values.Length == 0) continue;
                         double value;
                         if (values.Length != 1 || !double.TryParse(values[0], NumberStyles.Float,
@@ -5531,7 +5418,7 @@ namespace PartSculptor
         {
             var cfg = new ConfigNode("PART");
             ConfigNode first = sources[0].Config;
-            CopyWeldValues(cfg, sources);
+            CopyWeldValues(cfg, sources, removeFunctionality);
             // A weld is one physical body, not a physicsless attachment of any one source.
             cfg.AddValue("PhysicsSignificance", "0");
             cfg.AddValue("modVersion", CurrentWeldModVersion());
@@ -5614,7 +5501,6 @@ namespace PartSculptor
                 }
             }
             if (!removeFunctionality) CopyWeldEffects(cfg, sources);
-            if (!removeFunctionality) CopyLegacyWeldEffects(cfg, sources);
             cfg.AddValue("CrewCapacity", crewCapacity.ToString(CultureInfo.InvariantCulture));
             if (retainedIVA != null) cfg.AddNode(retainedIVA);
             if (externalSurfaceCount > 1) throw new InvalidOperationException("A welded part can have only one external surface-attachment node.");

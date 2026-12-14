@@ -13,9 +13,9 @@ class WeldModVersion(unittest.TestCase):
 
     def test_generated_part_field_and_no_inheritance(self):
         build = E.split('static ConfigNode BuildWeldedConfig(', 1)[1].split('const string WeldCommentBegin', 1)[0]
-        self.assertLess(build.index('CopyWeldValues(cfg, sources);'), build.index('cfg.AddValue("modVersion", CurrentWeldModVersion());'))
+        self.assertLess(build.index('CopyWeldValues(cfg, sources, removeFunctionality);'), build.index('cfg.AddValue("modVersion", CurrentWeldModVersion());'))
         self.assertLess(build.index('cfg.AddValue("modVersion"'), build.index('cfg.AddNode("MODEL")'))
-        skip = E.split('static bool SkipWeldValue(', 1)[1].split('static string[] WeldUnconvertedValues', 1)[0]
+        skip = E.split('static bool SkipWeldValue(', 1)[1].split('static bool IsNativeEngineEffect', 1)[0]
         self.assertIn('key == "modVersion"', skip)
 
     def test_preview_and_export_normalized(self):

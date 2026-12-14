@@ -64,7 +64,6 @@
     <Compile Include="WeldEngineActivationHook.cs" />
     <Compile Include="MorphedPartExporter.cs" />
     <Compile Include="ModuleWeldedControlSurface.cs" />
-    <Compile Include="LegacyEngineFXConverter.cs" />
     <Compile Include="WeldedPartsWindow.cs" />
     <Compile Include="WeldedRuntimeLoader.cs" />
     <Compile Include="ProceduralPartGenerator.cs" />

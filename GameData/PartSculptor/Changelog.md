@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.181 (2026-12-14)
+	Remove the legacy ModuleEngines-to-ModuleEnginesFX welding conversion; preserve native engine types and raw legacy effect fields without synthesizing EFFECTS.
+
 0.0.6.180 (2026-12-14)
 	Add Fuel Switch Configs to the welding window; save fuel setups for the pending weld, using combined resource/switcher capacities and including generated B9 tank definitions in the export.
 
