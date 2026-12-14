@@ -1,4 +1,4 @@
-﻿// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
+// PartSculptor - per-axis (non-uniform) part scaling for KSP 1.12.x
 // Scales model, colliders, attach nodes, dry mass and stock resource capacity.
 // Dry mass and resource capacity scale with the non-uniform volume (X * Y * Z).
 // Other part/module stats follow TWEAKSCALEEXPONENTS rules loaded from GameData.
@@ -1087,6 +1087,23 @@ namespace PartSculptor
         private int partVolumeSnapshotVertices, partVolumeSnapshotTriangles;
         private string lastPartVolumeFailure;
         private bool partVolumeDiscardPending;
+        private bool partVolumeReady;
+        private double partVolumeCubicMetres;
+
+        // Fuel configuration consumes the same numeric result as the PAW,
+        // without requiring an open PAW or parsing its rounded display string.
+        internal bool TryGetMeasuredPartVolume(out double cubicMetres, out string description)
+        {
+            if (ignoredKerbalOrFlag || part == null || model == null || part.partInfo == null || part.partInfo.partPrefab == null)
+            {
+                cubicMetres = 0d;
+                description = "Unavailable";
+                return true;
+            }
+            cubicMetres = partVolumeCubicMetres;
+            description = displayPartVolume;
+            return partVolumeReady && !partVolumeDirty && !partVolumeDiscardPending;
+        }
 
 
         [KSPField(guiActiveEditor = true, guiName = "Dry mass",
@@ -5738,10 +5755,14 @@ namespace PartSculptor
 
         private void RefreshPartVolumeDisplay()
         {
+            bool fuelRequested = HighLogic.LoadedSceneIsEditor &&
+                FuelSwitchConfigurator.EditorWindow.NeedsPartVolume(part);
+            bool pawVisible = part != null && part.PartActionWindow != null &&
+                part.PartActionWindow.gameObject.activeInHierarchy &&
+                !(HighLogic.LoadedSceneIsEditor && Settings.HidePartSculptorPAWControls);
             if (!initialized || model == null || part == null ||
                 (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight) ||
-                (HighLogic.LoadedSceneIsEditor && Settings.HidePartSculptorPAWControls) ||
-                part.PartActionWindow == null || !part.PartActionWindow.gameObject.activeInHierarchy)
+                (!fuelRequested && !pawVisible))
             {
                 partVolumeWindowVisible = false;
                 if (partVolumeTask != null) partVolumeDiscardPending = true;
@@ -5774,6 +5795,7 @@ namespace PartSculptor
             // work for every open PAW while a complex measurement is running.
             if (System.Threading.Interlocked.CompareExchange(ref partVolumeWorkerBusy, 1, 0) != 0) return;
             partVolumeDirty = false;
+            partVolumeReady = false;
             partVolumeBudgetExceeded = false;
             bool handedOff = false;
             try
@@ -5851,7 +5873,7 @@ namespace PartSculptor
                 if (displayPartVolume != "Calculating..." && opening)
                 {
                     displayPartVolume = "Calculating...";
-                    part.PartActionWindow.displayDirty = true;
+                    if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
                 }
             }
             catch (Exception e)
@@ -5870,6 +5892,8 @@ namespace PartSculptor
             partVolumeBudgetExceeded = measurement.BudgetExceeded;
             string value = partVolumeBudgetExceeded ? "Unavailable (complex mesh)" : "Unavailable";
             double cubicMetres = measurement.Volume * determinant;
+            partVolumeCubicMetres = measurement.ClosedShells > 0 && Valid(cubicMetres) ? cubicMetres : 0d;
+            partVolumeReady = true;
             if (measurement.ClosedShells > 0 && Valid(cubicMetres))
             {
                 value = cubicMetres.ToString("G5", CultureInfo.InvariantCulture) + " m³";
@@ -5895,7 +5919,7 @@ namespace PartSculptor
             if (value != displayPartVolume)
             {
                 displayPartVolume = value;
-                part.PartActionWindow.displayDirty = true;
+                if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
             }
         }
 

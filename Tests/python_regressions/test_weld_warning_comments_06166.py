@@ -1,0 +1,21 @@
+"""Source-level contracts for recording welding warnings in the marker report."""
+import unittest
+from pathlib import Path
+S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+W = S.split('static void WriteWeldWarningComments(',1)[1].split('static string WeldReport(',1)[0]
+R = S.split('static string WeldReport(',1)[1].split('static void ValidateWeldStackNodeIds(',1)[0]
+class WeldWarningComments(unittest.TestCase):
+    def test_final_parts_and_shared_warning_builders(self):
+        for token in ('sources.Select(source => source.Part).ToArray()', 'WeldWarning(GetWeldFeatures(parts), removeFunctionality)', 'GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality)', 'if (useOriginalConfig)', 'WeldOriginalMeshWarning', 'parts.Any(HasWeldCompound)', 'parts.Any(HasWeldSeparator)'):
+            self.assertIn(token, W)
+    def test_separate_severity_comment_lines(self):
+        for token in ('new StringReader(message)', 'reader.ReadLine()', 'comment("[" + severity + "] " + line)', 'writeLines("YELLOW", message)', 'writeLines("RED", red)', 'comment("  None.")'):
+            self.assertIn(token, W)
+        self.assertIn('Append("// ").AppendLine(WeldCommentSafe(line))', R)
+        self.assertIn('WriteWeldWarningComments(comment, sources, removeFunctionality);', R)
+    def test_regenerated_inside_marker(self):
+        self.assertIn('Regex.Escape(WeldCommentBegin)', S)
+        self.assertIn('depth == 2 && topNode == "MODULE"', S)
+        self.assertIn('return AddWeldReport(text.ToString(), sources, removeFunctionality);', S)
+        self.assertIn('configText = AddWeldReport(configText, sources, removeFunctionality);', S)
+if __name__ == '__main__': unittest.main()

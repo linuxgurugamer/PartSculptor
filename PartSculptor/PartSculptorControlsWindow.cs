@@ -603,8 +603,7 @@ namespace PartSculptor
 
         private void DrawControlsActions()
         {
-            // A single size for all actions; preserve the former 250px
-            // generator button width at normal window sizes.
+            // A single size for all actions, capped at 250px at normal window sizes.
             float actionWidth = Mathf.Min(250f, Mathf.Max(60f,
                 (controlsWindowRect.width - 64f) * 0.5f));
             GUIStyle actionStyle = new GUIStyle(GUI.skin.button) { wordWrap = true };
@@ -612,7 +611,7 @@ namespace PartSculptor
             // Account for the active skin and wrapping on narrower windows.
             foreach (string caption in new[] { "Hide face morph handles", "Show face morph handles",
                 "Reset face morph", "Hide scaling gizmo", "Show scaling gizmo", "Show scaled values",
-                "Export morphed part...", "Weld parts...", "Generate procedural part...",
+                "Export morphed part...", "Fuel Switch Configs",
                 "Match face to parent now", "Revert to stock" })
                 actionHeight = Mathf.Max(actionHeight, actionStyle.CalcHeight(new GUIContent(caption), actionWidth));
             GUILayoutOption[] actionSize = { GUILayout.Width(actionWidth), GUILayout.Height(actionHeight) };
@@ -640,33 +639,23 @@ namespace PartSculptor
                 if (GUILayout.Button("Show scaled values", actionStyle, actionSize)) ShowScaledValues();
                 GUILayout.FlexibleSpace();
             }
-            string weldExclusion = MorphedPartExporter.WeldExclusionReason(part);
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Export morphed part...", actionStyle, actionSize)) ExportMorphedPart();
                 GUILayout.FlexibleSpace();
-                bool weldEnabled = GUI.enabled;
-                GUI.enabled = weldEnabled && weldExclusion == null;
-                if (GUILayout.Button("Weld parts...", actionStyle, actionSize)) WeldParts();
-                GUI.enabled = weldEnabled;
+                if (GUILayout.Button("Fuel Switch Configs", actionStyle, actionSize))
+                    FuelSwitchConfigurator.EditorWindow.OpenForSculptedPart(this);
                 GUILayout.FlexibleSpace();
             }
-            if (weldExclusion != null) GUILayout.Label("Cannot weld: " + weldExclusion);
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Generate procedural part...", actionStyle, actionSize)) GenerateProceduralPart();
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Match face to parent now", actionStyle, actionSize))
                 {
                     EditorUndoSupport.RecordBeforeChange();
                     MatchFaceToParentNow();
                 }
-                GUILayout.FlexibleSpace();
-            }
-            using (new GUILayout.HorizontalScope())
-            {
                 GUILayout.FlexibleSpace();
                 bool revertEnabled = GUI.enabled;
                 GUI.enabled = revertEnabled && CanRevertToStock;
@@ -675,6 +664,10 @@ namespace PartSculptor
                 GUILayout.FlexibleSpace();
             }
         }
+
+        // These are craft-instance data, not changes to the global part definition.
+        [KSPField(isPersistant = true)] public string sculptedFuelSnapshot = "";
+        [KSPField(isPersistant = true)] public string sculptedFuelBlocks = "";
 
         private void DrawControlsWindowContents(int id)
         {

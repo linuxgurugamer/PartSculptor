@@ -15,6 +15,12 @@ PARTSCULPTORWHITEBLACKLIST
     lockGeometryTransforms = partD
     lockWelding = partE
     lockPart = partF
+    excludePartsWithModule = ProceduralPart
+    ignoreModule = ModuleCargoPart
+    ignoreModule = ModulePartInfoInPaw
+    ignoreModule = ModuleDragModifier
+    ignoreModule = ModuleTripLogger
+    ignoreModule = ModulePartVariants
 }
 ```
 
@@ -29,6 +35,8 @@ Replace the example names with the internal part names (`name` in the part confi
 | `lockGeometryTransforms` | Disable geometry transformations, such as face morphing and procedural ring transformations. |
 | `lockWelding` | Prevent the part from being welded. |
 | `lockPart` | Disable all PartSculptor functionality for the part. |
+| `excludePartsWithModule` | Prevent welding any part containing the named module, even in static snapshot mode. |
+| `ignoreModule` | Omit a named source PartModule from welds and suppress its unsupported-module warning. |
 
 ## Combining configurations
 
@@ -38,5 +46,9 @@ Replace the example names with the internal part names (`name` in the part confi
 - Duplicate entries are ignored. Part names are matched case-insensitively, with underscores and periods treated equivalently.
 - `lockPart` takes precedence over individual restrictions.
 - Despite its name, the current configuration supports blacklist restrictions only; there is no whitelist override.
+
+`excludePartsWithModule` is global and weld-only. Starting with 0.0.6.171, use this key instead of the former `lockWeldingModule` key, which is no longer read. Repeat it for each module class name. It checks live module names, inherited class names and loaded `MODULE` config names case-insensitively, even for disabled modules. The entire part is excluded and cannot be the reference part. Branches disconnected by an excluded part are also ineligible. It takes precedence over `ignoreModule`. `ProceduralPart` is blocked by default; built-in procedural-part safeguards still apply. Other editing operations are unaffected by this key.
+
+`ignoreModule` is global and weld-only. Repeat it for each module class name (case-insensitive exact match, not a part name or wildcard). It does not change the source part, override safety exclusions, or remove required generated weld metadata. Use it for modules whose functionality you intentionally do not need; dependent modules may require review. The five example ignore entries are enabled by default.
 
 An example configuration is included at `GameData/PartSculptor/Patches/PartSculptorWhiteBlacklist.cfg`. Restart KSP after changing the configuration.

@@ -25,7 +25,9 @@ class EditExportPreview0607(unittest.TestCase):
         self.assertIn('PrepareExport(plan, out mass, out cost)', preview)
         self.assertIn('MorphedPartExporter.BuildConfigText(part, name, plan, mass, cost)', preview)
         self.assertIn('BuildConfigText(part, name, plan, mass, dryCost)', EXPORT)
-        self.assertIn('WriteConfigNode(text, BuildConfig(', SRC)
+        self.assertIn('ConfigNode cfg = BuildConfig(part, name, plan, mass, dryCost);', SRC)
+        self.assertIn('ApplySavedSculptedFuel(part, cfg, name);', SRC)
+        self.assertIn('WriteConfigNode(text, cfg, 0);', SRC)
         for method in (preview, PREVIEW):
             self.assertNotIn('File.Write', method)
             self.assertNotIn('Directory.CreateDirectory', method)

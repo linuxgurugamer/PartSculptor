@@ -8,8 +8,9 @@ MESSAGE = 'Meshes are using the loaded meshes.  If a mod (such as Restock) repla
 class WeldOriginalMeshWarning0692(unittest.TestCase):
     def test_exact_warning_only_for_original_config(self):
         warning_block = DRAW.rsplit('if (weldUseOriginalConfig)', 1)[1]
-        self.assertIn('GUILayout.Label("' + MESSAGE + '", warning);', warning_block)
+        self.assertIn('DrawWeldWarning("yellow:original", MorphedPartExporter.WeldOriginalMeshWarning, warning);', warning_block)
         self.assertEqual(SRC.count(MESSAGE), 1)
+        self.assertIn('WeldOriginalMeshWarning = "' + MESSAGE + '";', SRC)
 
     def test_bold_yellow_wrapped_warning(self):
         self.assertIn('new GUIStyle(wrap) { fontStyle = FontStyle.Bold }', DRAW)

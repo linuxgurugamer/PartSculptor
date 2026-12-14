@@ -800,6 +800,8 @@ namespace PartSculptor
             string url = MorphedPartExporter.WeldExportUrl(name, destination);
             if (FindPart(name) != null || database.ExistsModel(url + "/model"))
                 throw new InvalidOperationException("The welded part or its model is already registered.");
+            if (File.Exists(Path.Combine(destination, "FuelTankTypes.cfg")))
+                throw new InvalidOperationException("This weld defines new B9 tank types. Restart KSP to load the part and its fuel definitions.");
             string cfgPath = Path.Combine(destination, "part.cfg"), muPath = Path.Combine(destination, "model.mu");
             if (!File.Exists(cfgPath) || !File.Exists(muPath)) throw new FileNotFoundException("The completed export is missing part.cfg or model.mu.");
             var root = ConfigNode.Load(cfgPath);

@@ -31,6 +31,7 @@
 1:PartSculptor, PartSculptor.version
 
 # 2:PROJNAME, PROJFILE, VERSIONFILE, PLUGINSFOLDER
+2:EngineRatioScanner,EngineRatioScanner/EngineRatioScanner.csproj,PartSculptor.version,GameData/PartSculptor/Plugins
 2:PartSculptor,PartSculptor/PartSculptor.csproj,PartSculptor.version,GameData/PartSculptor/Plugins
 
 # 3:SOURCEFILE, DESTDIR

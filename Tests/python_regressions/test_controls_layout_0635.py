@@ -26,27 +26,29 @@ class ControlsLayout0635(unittest.TestCase):
 
     def test_action_rows_and_shared_size(self):
         rows = ACTIONS.split('new GUILayout.HorizontalScope()')[1:]
-        self.assertEqual(len(rows), 5)
-        for row in rows[:4]:
+        self.assertEqual(len(rows), 4)
+        for row in rows:
             self.assertEqual(row.count('GUILayout.Button('), 2)
             self.assertEqual(row.count('actionStyle, actionSize)'), 2)
         for row, captions in zip(rows, (('Show face morph handles', 'Reset face morph'),
-            ('Show scaling gizmo', 'Show scaled values'), ('Export morphed part...', 'Weld parts...'),
-            ('Generate procedural part...', 'Match face to parent now'))):
+            ('Show scaling gizmo', 'Show scaled values'), ('Export morphed part...', 'Fuel Switch Configs'),
+            ('Match face to parent now', 'Revert to stock'))):
             for caption in captions:
                 self.assertIn('"' + caption + '"', row)
         self.assertIn('GUILayout.Width(actionWidth), GUILayout.Height(actionHeight)', ACTIONS)
-        self.assertIn('GUI.enabled = weldEnabled && weldExclusion == null;', rows[2])
-        self.assertIn('GUI.enabled = weldEnabled;', rows[2])
-        self.assertIn('Cannot weld: ', rows[2])
-        self.assertEqual(rows[4].count('GUILayout.Button('), 1)
-        self.assertIn('GUILayout.Button("Revert to stock", actionStyle, actionSize)', rows[4])
+        self.assertNotIn('Weld parts...', ACTIONS)
+        self.assertNotIn('WeldParts()', ACTIONS)
+        self.assertNotIn('WeldExclusionReason', ACTIONS)
+        self.assertNotIn('Cannot weld: ', ACTIONS)
+        self.assertIn('OpenForSculptedPart(this)', rows[2])
+        self.assertNotIn('Generate procedural part...', ACTIONS)
+        self.assertIn('GUI.enabled = revertEnabled && CanRevertToStock;', rows[3])
+        self.assertIn('GUI.enabled = revertEnabled;', rows[3])
 
     def test_action_rows_have_equal_flexible_gaps(self):
         rows = ACTIONS.split('new GUILayout.HorizontalScope()')[1:]
-        self.assertEqual(len(rows), 5)
-        for row in rows[:4]:
+        self.assertEqual(len(rows), 4)
+        for row in rows:
             gaps = row.split('GUILayout.FlexibleSpace();')
             self.assertEqual(len(gaps), 4)
             self.assertEqual([gap.count('GUILayout.Button(') for gap in gaps], [0, 1, 1, 0])
-        self.assertEqual([gap.count('GUILayout.Button(') for gap in rows[4].split('GUILayout.FlexibleSpace();')], [0, 1, 0])

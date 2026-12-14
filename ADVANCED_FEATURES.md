@@ -852,7 +852,7 @@ Engine plates, decouplers and separators can be included as nonfunctional struct
 
 ## Welded control surfaces (experimental)
 
-Re-weld assemblies exported before 0.0.6.161. Stock `ModuleControlSurface` definitions become `ModuleWeldedControlSurface` definitions, one per original surface. Each retains its own hinge, aerodynamic reference frame, center of lift, and center of pressure. The module delegates to the stock KSP actuator and aerodynamic routines and scopes the shared part offsets to each surface during those routines. Pitch/roll/yaw enable settings and authority are copied from the live module. Leave the surfaces neutral (not deployed) when welding. Check actual flight response, not just visual deflection. Search KSP.log for `[weld-control-surface]` to verify the independent frame bindings. KSP runtime and third-party aerodynamic mods have not been verified.
+Starting with 0.0.6.162, a weld may contain at most one `ModuleControlSurface` (including `ModuleWeldedControlSurface` and live derived modules). Deselect additional winglets/control surfaces before preview or export. This selection limit also applies to static snapshots. Existing multi-surface exports are not modified. Re-weld single-surface assemblies exported before 0.0.6.161. Stock `ModuleControlSurface` definitions become `ModuleWeldedControlSurface` definitions, one per original surface. Each retains its own hinge, aerodynamic reference frame, center of lift, and center of pressure. The module delegates to the stock KSP actuator and aerodynamic routines and scopes the shared part offsets to each surface during those routines. Pitch/roll/yaw enable settings and authority are copied from the live module. Leave the surfaces neutral (not deployed) when welding. Check actual flight response, not just visual deflection. Search KSP.log for `[weld-control-surface]` to verify the independent frame bindings. KSP runtime and third-party aerodynamic mods have not been verified.
 
 ## Welding Notes
 
@@ -861,6 +861,12 @@ The original vessel is never modified.
 The exported part becomes a new standalone part.
 
 Functional modules require validation after export.
+
+The welding window lists red, part-specific warnings for module definitions or live module instances that will be omitted (including modules absent from the chosen config source). Modules without explicit welding support that are copied experimentally are identified separately; their functionality is not guaranteed. Each red module-warning reason and each yellow warning category has a checked-by-default toggle beside boxed warning text. The warnings reflect the effective selection and static snapshot/config source choices; review them again if the module warnings change. Existing module retention rules remain unchanged.
+
+The generated `part.cfg` includes the final included parts' red and yellow welding warnings as `//` comments inside the `Welded` module. Warnings are regenerated in the config preview and when exporting edited configurations; transient blocking errors and warnings for deselected parts are not recorded.
+
+Drag the lower-right grip of the welding window to resize it; drag the title bar to move it. The scrollable body expands with the window, and footer buttons remain visible. Use **Deselect toggled parts with red warnings** or **Deselect toggled parts with yellow warnings** to remove only currently selected parts associated with checked warnings of that severity. Clearing a warning toggle does not hide the warning, acknowledge it, suppress export validation, or remove its report comments. A part associated with several warnings is deselected if any applicable warning of the chosen severity remains checked. The fixed reference cannot be deselected; disconnected branches are removed automatically. Yellow warnings include parts contributing functional modules, crew, IVA, or visual-only choices. General config-source warnings cannot be removed by deselecting parts. Deselecting parts clears edited preview data and requires renewed acknowledgement when applicable.
 
 ---
 
@@ -1043,7 +1049,17 @@ PARTSCULPTORWHITEBLACKLIST
     lockGeometryTransforms = examplePartD
     lockWelding = examplePartE
     lockPart = examplePartF
+    excludePartsWithModule = ProceduralPart
+    ignoreModule = ModuleCargoPart
+    ignoreModule = ModulePartInfoInPaw
+    ignoreModule = ModuleDragModifier
+    ignoreModule = ModuleTripLogger
+    ignoreModule = ModulePartVariants
 }
 ```
 
-`lockScaling` blocks new scaling operations; `lockVertexDeformation` blocks individual procedural vertex editing; `lockGeometryTransforms` blocks face morph and procedural ring editing; `lockWelding` excludes the part from welds; `lockPart` applies all locks and blocks individual export. Restrictions are additive, not overrides; there is no unlock key. Existing saved geometry is restored normally. Restart KSP after editing lists. A commented example is provided in `GameData/PartSculptor/Patches/PartSculptorWhiteBlacklist.cfg`.
+`lockScaling` blocks new scaling operations; `lockVertexDeformation` blocks individual procedural vertex editing; `lockGeometryTransforms` blocks face morph and procedural ring editing; `lockWelding` excludes the part from welds; `lockPart` applies all locks and blocks individual export. Restrictions are additive, not overrides; there is no unlock key. Existing saved geometry is restored normally. Restart KSP after editing lists. The default file `GameData/PartSculptor/Patches/PartSculptorWhiteBlacklist.cfg` includes these five `ignoreModule` entries. This weld-only key matches exact module class names case-insensitively; ignored source definitions are omitted before planning and do not appear in module warnings. Existing safety exclusions and required generated metadata are unchanged. `excludePartsWithModule` blocks the entire source part from welding (including static snapshots) if its live modules, inherited module classes or loaded config contain the named module, case-insensitively. Repeat the key for multiple modules. The default blocks `ProceduralPart`, and this restriction takes precedence over `ignoreModule`. Unsupported module warnings group each part type and identical warning set by reason. See `Docs/PartSculptorWhiteBlacklist.md`.
+
+### Fuel configuration for a pending weld
+
+In the welding window, **Fuel Switch Configs** opens the combined fuel setup for the selected functional weld. **Save for Welded part** returns to welding and stores the setup for that pending export, not for the reference craft part. Generate and Export are hidden in this mode. The existing stock capacities or the largest supported imported switcher setup determine available volume; when no capacity is available, enter a manual limit. Preview and final export use the saved setup. If the weld changes, reopen the configurator and review/save again, or remove the saved setup. Closing the welding window discards its pending fuel setup. Multiple independent fuel switchers and replacements that would disturb index-bound cargo bays or thrust providers are not supported. New B9 tank types are written in `FuelTankTypes.cfg`; restart KSP to use those exports (subassembly-only export is not supported for new B9 tank types). Static snapshots do not support this fuel editing mode.

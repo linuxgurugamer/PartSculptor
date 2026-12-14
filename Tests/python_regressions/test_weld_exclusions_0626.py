@@ -40,7 +40,7 @@ class WeldExclusions0626(unittest.TestCase):
         self.assertIn('[Cannot weld: ', SRC)
         self.assertIn('[Not connected through eligible parts]', SRC)
         controls=(ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text()
-        self.assertIn('GUI.enabled = weldEnabled && weldExclusion == null;', controls)
+        self.assertNotIn('GUILayout.Button("Weld parts..."', controls)
     def test_export_and_preview_validate_even_static_snapshot(self):
         self.assertLess(PREP.index('WeldExclusionReason(p)'),PREP.index('ConnectedWeldParts(anchor, selected)'))
         self.assertIn('if (exclusion != null)\n                    throw new InvalidOperationException("Cannot weld "',PREP)

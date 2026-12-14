@@ -1,4 +1,4 @@
-// Fifth through seventh VAB/SPH editor tools: Stretch, Morph and Procedural
+// Fifth through eighth VAB/SPH editor tools: Stretch, Morph, Procedural and Fuel Switch
 // (independent end-face deformation). Both use ModulePartSculptor's existing
 // commit/validation pipeline rather than manipulating craft parts directly.
 // Runtime UI discovery avoids relying on private KSP editor prefab fields.
@@ -52,6 +52,10 @@ namespace PartSculptor
         private GameObject proceduralToolObject;
         private Image proceduralBackground;
         private Button proceduralToolButton;
+        private RectTransform fuelToolRect;
+        private GameObject fuelToolObject;
+        private Image fuelBackground;
+        private Texture2D ownedFuelTexture;
         private float nextFindTime;
         private bool modeActive;
         private bool faceMode;
@@ -63,6 +67,27 @@ namespace PartSculptor
         private ConstructionMode nativeModeOnActivation;
         private bool switchingToPlace;
         private bool disposing;
+        private static EditorStretchTool current;
+
+        private static bool HasCraft
+        {
+            get
+            {
+                return HighLogic.LoadedSceneIsEditor && EditorLogic.fetch != null &&
+                    EditorLogic.fetch.ship != null && EditorLogic.fetch.ship.parts != null &&
+                    EditorLogic.fetch.ship.parts.Count > 0;
+            }
+        }
+
+        internal static bool FuelWidgetVisible
+        {
+            get
+            {
+                return HasCraft && current != null && current.isActiveAndEnabled &&
+                    current.stockReference != null && current.stockReference.gameObject.activeInHierarchy &&
+                    current.fuelToolObject != null && current.fuelToolObject.activeInHierarchy;
+            }
+        }
 
         private static bool? shipyardInstalled;
         internal static bool KSPShipyardInstalled
@@ -96,6 +121,7 @@ namespace PartSculptor
 
         private void Start()
         {
+            current = this;
             Settings.Load();
             nativeClickHandler = OnNativeClick;
             nativeToggleHandler = OnNativeToggle;
@@ -109,10 +135,10 @@ namespace PartSculptor
                 return;
             }
             if (toolObject != null && (stockReference == null || morphToolObject == null ||
-                proceduralToolObject == null))
+                proceduralToolObject == null || fuelToolObject == null))
             {
                 // The stock strip was rebuilt, or either custom button was
-                // destroyed. Recreate BOTH without leaving an input lock.
+                // destroyed. Recreate all custom buttons without leaving an input lock.
                 ExitStretchMode();
                 RemoveNativeListeners();
                 DestroyToolButtons();
@@ -134,6 +160,8 @@ namespace PartSculptor
                 FaceMorphGizmo.Hide();
                 return; // Do not consume the shortcut: KSP performs the undo.
             }
+            if (modeActive && FuelSwitchConfigurator.EditorWindow.HasEditorInteraction)
+                ExitStretchMode();
             if (!modeActive) return;
             if (!hasLock)
             {
@@ -217,7 +245,7 @@ namespace PartSculptor
         {
             if (toolObject != null && stockReference != null)
             {
-                if (!stockReference.gameObject.activeInHierarchy)
+                if (!HasCraft || !stockReference.gameObject.activeInHierarchy)
                 {
                     // If KSP hides its construction tools, abandon our mode
                     // instead of leaving the editor pickup input locked.
@@ -225,6 +253,8 @@ namespace PartSculptor
                     toolObject.SetActive(false);
                     if (morphToolObject != null) morphToolObject.SetActive(false);
                     if (proceduralToolObject != null) proceduralToolObject.SetActive(false);
+                    if (fuelToolObject != null) fuelToolObject.SetActive(false);
+                    FuelSwitchConfigurator.EditorWindow.CloseForHiddenWidgets();
                     return;
                 }
                 if (!toolObject.activeSelf) toolObject.SetActive(true);
@@ -232,7 +262,12 @@ namespace PartSculptor
                     morphToolObject.SetActive(true);
                 if (proceduralToolObject != null && !proceduralToolObject.activeSelf)
                     proceduralToolObject.SetActive(true);
+                if (fuelToolObject != null && !fuelToolObject.activeSelf)
+                    fuelToolObject.SetActive(true);
                 AlignNextToStockTools();
+                if (fuelBackground != null)
+                    fuelBackground.color = FuelSwitchConfigurator.EditorWindow.IsOpen ?
+                        new Color(0.65f, 0.8f, 0.95f) : EditorToolGrey;
             }
         }
 
@@ -271,8 +306,20 @@ namespace PartSculptor
         private void ToggleMorph() { ToggleMode(true, false); }
         private void ToggleProcedural() { ToggleMode(false, true); }
 
+        private void OpenFuelSwitchConfigurator()
+        {
+            if (!FuelWidgetVisible) return;
+            ExitStretchMode();
+            ScaleGizmo.Hide();
+            FaceMorphGizmo.Hide();
+            ProceduralGeometryTool.Clear();
+            FuelSwitchConfigurator.EditorWindow.OpenFromWidget();
+        }
+
         private void ToggleMode(bool morph, bool procedural)
         {
+            if (FuelSwitchConfigurator.EditorWindow.HasEditorInteraction &&
+                !FuelSwitchConfigurator.EditorWindow.SuspendForOtherTool()) return;
             if (modeActive)
             {
                 if (faceMode == morph && proceduralMode == procedural)
@@ -348,7 +395,7 @@ namespace PartSculptor
             if (!HighLogic.LoadedSceneIsEditor) return;
             // IMGUI uses a top-left origin, while the editor's RectTransforms
             // are located in screen coordinates with a bottom-left origin.
-            // Anchor help beneath all seven native and custom tool buttons.
+            // Anchor help beneath all eight native and custom tool buttons.
             Rect helpRect = MorphHelpRect();
             FaceMorphGizmo.DrawActive(helpRect); // Sixth tool or direct PAW activation
             ScaleGizmo.DrawActive(helpRect); // Fifth tool: foreground axes + anchored help
@@ -394,6 +441,7 @@ namespace PartSculptor
             IncludeButtonBounds(toolRect, uiCamera, ref left, ref right, ref bottom);
             IncludeButtonBounds(morphToolRect, uiCamera, ref left, ref right, ref bottom);
             IncludeButtonBounds(proceduralToolRect, uiCamera, ref left, ref right, ref bottom);
+            IncludeButtonBounds(fuelToolRect, uiCamera, ref left, ref right, ref bottom);
             if (float.IsInfinity(left) || float.IsInfinity(right) || float.IsInfinity(bottom) ||
                 float.IsNaN(left) || float.IsNaN(right) || float.IsNaN(bottom))
                 return new Rect(12f, 222f, 200f, 0f);
@@ -454,12 +502,20 @@ namespace PartSculptor
 
         private void OnNativeClick()
         {
-            if (!switchingToPlace) ExitStretchMode();
+            if (!switchingToPlace)
+            {
+                FuelSwitchConfigurator.EditorWindow.SuspendForOtherTool();
+                ExitStretchMode();
+            }
         }
 
         private void OnNativeToggle(bool value)
         {
-            if (value && !switchingToPlace) ExitStretchMode();
+            if (value && !switchingToPlace)
+            {
+                FuelSwitchConfigurator.EditorWindow.SuspendForOtherTool();
+                ExitStretchMode();
+            }
         }
 
         private static bool IsModeName(string name)
@@ -695,6 +751,58 @@ namespace PartSculptor
             glyph.alignment = TextAnchor.MiddleCenter;
             glyph.raycastTarget = false;
 
+            // Eighth tool opens the integrated configurator rather than a sculpting mode.
+            fuelToolObject = new GameObject("PartSculptor Fuel Switch Configurator Tool",
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+            fuelToolObject.transform.SetParent(canvas.transform, false);
+            fuelToolRect = fuelToolObject.GetComponent<RectTransform>();
+            fuelToolRect.anchorMin = fuelToolRect.anchorMax = new Vector2(0.5f, 0.5f);
+            fuelToolRect.pivot = new Vector2(0.5f, 0.5f);
+            fuelToolRect.sizeDelta = new Vector2(ToolButtonSize, ToolButtonSize);
+            fuelBackground = fuelToolObject.GetComponent<Image>();
+            fuelBackground.sprite = background.sprite;
+            fuelBackground.type = background.type;
+            fuelBackground.color = EditorToolGrey;
+            Button fuelButton = fuelToolObject.GetComponent<Button>();
+            fuelButton.targetGraphic = fuelBackground;
+            fuelButton.onClick.AddListener(OpenFuelSwitchConfigurator);
+            GameObject fuelIconObject = new GameObject("Fuel Switch Configurator icon",
+                typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
+            fuelIconObject.transform.SetParent(fuelToolRect, false);
+            RectTransform fuelIconRect = fuelIconObject.GetComponent<RectTransform>();
+            fuelIconRect.anchorMin = Vector2.zero;
+            fuelIconRect.anchorMax = Vector2.one;
+            fuelIconRect.offsetMin = fuelIconRect.offsetMax = Vector2.zero;
+            RawImage fuelIcon = fuelIconObject.GetComponent<RawImage>();
+            fuelIcon.raycastTarget = false;
+            try
+            {
+                string path = Path.Combine(KSPUtil.ApplicationRootPath,
+                    "GameData/PartSculptor/PluginData/Icons/fuel_switch_38.png");
+                ownedFuelTexture = new Texture2D(2, 2, TextureFormat.ARGB32, false);
+                if (ownedFuelTexture.LoadImage(File.ReadAllBytes(path)))
+                    fuelIcon.texture = ownedFuelTexture;
+            }
+            catch (Exception e) { Log.Warning("Cannot load Fuel Switch Configurator icon: " + e.Message); }
+            if (fuelIcon.texture == null)
+            {
+                fuelIconObject.SetActive(false);
+                GameObject fallback = new GameObject("Fuel Switch fallback",
+                    typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+                fallback.transform.SetParent(fuelToolRect, false);
+                RectTransform fallbackRect = fallback.GetComponent<RectTransform>();
+                fallbackRect.anchorMin = Vector2.zero;
+                fallbackRect.anchorMax = Vector2.one;
+                fallbackRect.offsetMin = fallbackRect.offsetMax = Vector2.zero;
+                Text label = fallback.GetComponent<Text>();
+                label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                label.fontSize = 12;
+                label.text = "FS";
+                label.color = Color.white;
+                label.alignment = TextAnchor.MiddleCenter;
+                label.raycastTarget = false;
+            }
+
             // Switching back to any native tool exits either custom mode.
             foreach (Selectable native in best)
             {
@@ -740,7 +848,6 @@ namespace PartSculptor
             Vector3 up = corners[1] - corners[0];
             float height = up.magnitude;
             if (height < 0.0001f) return;
-            Vector3 centerRight = (corners[2] + corners[3]) * 0.5f;
             // Convert the requested 28 UI units to native world size so it
             // follows KSP UI scaling even though these buttons live on the
             // unclipped Canvas rather than the stock strip's parent.
@@ -749,11 +856,7 @@ namespace PartSculptor
             float buttonWorldWidth = width * (ToolButtonSize / referenceWidth);
             float buttonWorldHeight = height * (ToolButtonSize / referenceHeight);
             float gapWorld = width * (IconGap / referenceWidth);
-            // Position from the actual edges, not the stock button's width;
-            // otherwise shrinking 32 -> 28 leaves a gap between the tools.
-            toolRect.position = centerRight + right.normalized *
-                (buttonWorldWidth * 0.5f);
-            if (ScaleUserSettings.EditorButtonsBelow || KSPShipyardInstalled)
+            // All four PartSculptor tools always occupy the second row.
             {
                 // Align the second row with the left edge of the actual stock
                 // strip and below its lowest corner, including UI scaling.
@@ -788,6 +891,19 @@ namespace PartSculptor
                 proceduralToolRect.position = toolRect.position + right.normalized *
                     2f * (buttonWorldWidth + gapWorld);
                 proceduralToolRect.rotation = stockReference.rotation;
+            }
+            if (fuelToolRect != null)
+            {
+                fuelToolRect.position = toolRect.position + right.normalized *
+                    3f * (buttonWorldWidth + gapWorld);
+                fuelToolRect.rotation = stockReference.rotation;
+                float fx = fuelToolRect.parent.TransformVector(Vector3.right).magnitude;
+                float fy = fuelToolRect.parent.TransformVector(Vector3.up).magnitude;
+                if (fx > 0.00001f && fy > 0.00001f)
+                {
+                    fuelToolRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Horizontal, buttonWorldWidth / fx);
+                    fuelToolRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, buttonWorldHeight / fy);
+                }
             }
             // Match requested world dimensions despite different Canvas parents.
             float unitX = toolRect.parent.TransformVector(Vector3.right).magnitude;
@@ -838,7 +954,7 @@ namespace PartSculptor
                     new Color(0.55f, 0.72f, 0.3f) : EditorToolGrey;
         }
 
-        private static Part PickPart(Vector3 mouse)
+        internal static Part PickPart(Vector3 mouse)
         {
             if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null) return null;
             Camera camera = EditorLogic.fetch.editorCamera;
@@ -883,6 +999,12 @@ namespace PartSculptor
             if (toolObject != null) Destroy(toolObject);
             if (morphToolObject != null) Destroy(morphToolObject);
             if (proceduralToolObject != null) Destroy(proceduralToolObject);
+            if (fuelToolObject != null) Destroy(fuelToolObject);
+            if (ownedFuelTexture != null) Destroy(ownedFuelTexture);
+            fuelToolObject = null;
+            fuelToolRect = null;
+            fuelBackground = null;
+            ownedFuelTexture = null;
             if (ownedTexture != null) Destroy(ownedTexture);
             if (ownedMorphTexture != null) Destroy(ownedMorphTexture);
             toolObject = null;
@@ -907,6 +1029,11 @@ namespace PartSculptor
         {
             if (disposing) return;
             disposing = true;
+            if (current == this)
+            {
+                current = null;
+                FuelSwitchConfigurator.EditorWindow.CloseForHiddenWidgets();
+            }
             ExitStretchMode();
             RemoveNativeListeners();
             DestroyToolButtons();

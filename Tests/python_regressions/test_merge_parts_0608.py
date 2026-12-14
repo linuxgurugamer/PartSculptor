@@ -11,7 +11,8 @@ class WeldParts0608(unittest.TestCase):
     def test_editor_selection_and_static_confirmation(self):
         for text in ('public void WeldParts()', 'weldSelection.Add(anchor)', 'SelectBranch(weldAnchor, eligible)', 'weldSelection.Count >= 2 && (!hasFunctionality || confirmWeldWarning)', 'window = ClickThruBlocker.GUIWindow(WindowId, window, DrawWeld', '"_Welded" : "_Welded_"'):
             self.assertIn(text, SRC)
-        self.assertIn('if (GUILayout.Button("Weld parts...", actionStyle, actionSize)) WeldParts();', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
+        self.assertNotIn('GUILayout.Button("Weld parts..."', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
+        self.assertIn('guiName = "Weld parts..."', SRC)
     def test_connected_and_current_selection(self):
         for text in ('parts.Count < 2', 'selected.Count != parts.Count', 'EditorLogic.fetch.ship.parts.Contains(p)', 'ConnectedWeldParts(anchor, selected)', 'reached.Count != parts.Count'):
             self.assertIn(text, PREP)

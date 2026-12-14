@@ -10,7 +10,8 @@ class WeldConfig0610(unittest.TestCase):
         for token in ('guiName = "Weld parts..."', '"Export welded part"', '"_Welded" : "_Welded_"', '"I understand the weld warning"'):
             self.assertIn(token, SRC)
         self.assertNotIn('Merge parts', SRC)
-        self.assertIn('GUILayout.Button("Weld parts...", actionStyle, actionSize)', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
+        self.assertNotIn('GUILayout.Button("Weld parts..."', (ROOT/'PartSculptor/PartSculptorControlsWindow.cs').read_text())
+        self.assertIn('guiName = "Weld parts..."', SRC)
     def test_reference_metadata(self):
         self.assertIn('ConfigNode first = sources[0].Config;', CFG)
         self.assertIn('cfg.AddValue("title", WeldTitleConfigValue(title, name, out encodedTitle))', CFG)

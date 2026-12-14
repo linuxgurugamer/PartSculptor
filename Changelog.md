@@ -1,5 +1,62 @@
 Changelog
 
+0.0.6.180 (2026-12-14)
+	Add Fuel Switch Configs to the welding window; save fuel setups for the pending weld, using combined resource/switcher capacities and including generated B9 tank definitions in the export.
+
+0.0.6.179 (2026-12-14)
+	Remove Weld parts from All Controls; place Fuel Switch Configs beside Export morphed part. Welding remains available from the PAW.
+
+0.0.6.178 (2026-12-14)
+	Export full fuel-configured PART definitions to ExportedParts; save ModuleManager patches to Exported_Patches; add per-instance Fuel Switch Configs editing and saved fuel configurations for individual morphed-part exports.
+
+0.0.6.177 (2026-12-14)
+	Remove Generate procedural part from All Controls; pair Match face to parent now with Revert to stock. The dedicated PG widget, Vessel Inspector and PAW entry points remain available.
+
+0.0.6.176 (2026-12-14)
+	Prefer existing fuel capacities for welded parts in Fuel Switch Configurator, and supply four stock fuel presets.
+
+0.0.6.175 (2026-12-14)
+	Close the fuel switch configurator and release its editor lock whenever editor widgets are hidden; require a craft to open it and preserve unfinished edits on automatic closure.
+
+0.0.6.174 (2026-12-14)
+	Stop exporting the obsolete ModuleInventoryPart.allowedKerbalEvaDistance field; use KSP's global EVA inventory range behavior.
+
+0.0.6.173 (2026-12-14)
+	Always place all four editor tools below the stock tools; select fuel configuration parts directly, confirm unsaved changes when switching, and use shared asynchronous part volume measurement instead of manual shape/dimension inputs.
+
+0.0.6.172 (2026-12-14)
+	Merge FuelSwitchConfigurator 0.1.2.45 into PartSculptor; add its original toolbar icon as the fourth custom editor widget, preserve saved fuel configurations and presets, and build the shared EngineRatioScanner as a separate project.
+
+0.0.6.171 (2026-12-14)
+	Rename lockWeldingModule to excludePartsWithModule in the blacklist configuration; migrate existing entries to the new key.
+
+0.0.6.170 (2026-12-14)
+	Add additive lockWeldingModule blacklist entries to exclude whole parts by module name; block ProceduralPart by default.
+
+0.0.6.169 (2026-12-14)
+	Replace welding warning bullets with checked-by-default toggles and boxed text; deselect only parts associated with checked warnings of each severity.
+
+0.0.6.168 (2026-12-14)
+	Ignore ModulePartVariants by default when welding; suppress baked appearance warnings.
+
+0.0.6.167 (2026-12-14)
+	Ignore ModuleTripLogger by default when welding.
+
+0.0.6.166 (2026-12-14)
+	Record final red and yellow welding warnings as comments inside the Welded module, including grouped unsupported-module reasons.
+
+0.0.6.165 (2026-12-14)
+	Resize the welding window using its lower-right grip. Add separate red and yellow warning deselection buttons, preserving the reference and connected selection.
+
+0.0.6.164 (2026-12-14)
+	Group unsupported welding module warnings by part and reason. Add additive ignoreModule blacklist entries and omit cargo, PAW info and drag modifier source modules by default.
+
+0.0.6.163 (2026-12-14)
+	Show red, part-specific module functionality warnings before welding; separate red and yellow warning types into bulleted lines and revalidate warnings when exporting.
+
+0.0.6.162 (2026-12-13)
+	Limit each weld to one control-surface module, including previously welded modules; block preview and export of invalid selections and reject duplicate control-surface definitions in config edits.
+
 0.0.6.161 (2026-12-13)
 	Experimental welded control-surface module retains each original aerodynamic frame and lift/pressure application points while using stock control and force calculations; preserve live axis settings and validate bindings.
 

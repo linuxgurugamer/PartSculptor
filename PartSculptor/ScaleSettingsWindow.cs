@@ -798,16 +798,7 @@ namespace PartSculptor
                 new GUIContent("Use alternate skin",
                     "Use the host Unity IMGUI skin instead of the KSP skin in PartSculptor windows."));
             GUILayout.Space(8f);
-            bool shipyardInstalled = EditorStretchTool.KSPShipyardInstalled;
-            bool previousEnabled = GUI.enabled;
-            GUI.enabled = previousEnabled && !shipyardInstalled;
-            bool requestedBelow = GUILayout.Toggle(buttonsBelow || shipyardInstalled,
-                new GUIContent("Place editor tool buttons below stock buttons",
-                    "Place Stretch, Morph and Procedural Geometry in a second row."));
-            GUI.enabled = previousEnabled;
-            if (!shipyardInstalled) buttonsBelow = requestedBelow;
-            if (shipyardInstalled)
-                GUILayout.Label("KSPShipyard detected: the second row is required.");
+            GUILayout.Label("PartSculptor editor tools are always below the stock buttons.");
             GUILayout.Space(8f);
             generateCollisionFallback = GUILayout.Toggle(generateCollisionFallback,
                 new GUIContent("Generate vertex collision fallback (experimental)",

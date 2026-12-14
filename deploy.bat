@@ -1,4 +1,3 @@
-
 @echo off
 
 rem H is the destination game folder
@@ -7,7 +6,8 @@ rem GAMEDATA is the name of the local GameData
 rem VERSIONFILE is the name of the version file, usually the same as GAMEDATA,
 rem    but not always
 
-set H=R:\KSP\KSP_1.12.5-dev3
+set H=%KSPDIR%
+set H2=R:\KSP\KSP_1.12.5-dev3
 
 set GAMEDIR=PartSculptor
 set GAMEDATA="GameData"
@@ -16,6 +16,7 @@ set VERSIONFILE=%GAMEDIR%.version
 set DP0=r:\dp0\kspdev
 
 copy /Y "%1%2" "%GAMEDATA%\%GAMEDIR%\Plugins"
+copy /Y "%1EngineRatioScanner.dll" "%GAMEDATA%\%GAMEDIR%\Plugins"
 copy /Y "%1%3".pdb "%GAMEDATA%\%GAMEDIR%\Plugins"
 
 copy /Y %VERSIONFILE% %GAMEDATA%\%GAMEDIR%
@@ -23,7 +24,7 @@ copy /Y Changelog.md %GAMEDATA%\%GAMEDIR%
 copy /Y Version.md %GAMEDATA%\%GAMEDIR%
 
 xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%H%\GameData\%GAMEDIR%"
-xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%DP0%\GameData\%GAMEDIR%"
+xcopy /y /s /I %GAMEDATA%\%GAMEDIR% "%H2%\GameData\%GAMEDIR%"
 
 echo Deployed
 rem pause

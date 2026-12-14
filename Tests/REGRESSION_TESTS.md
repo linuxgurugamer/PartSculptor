@@ -1,6 +1,6 @@
 ### 0.0.6.36 - Equal Actions spacing
 
-Source checks verify three flexible gaps around each pair of equally sized action buttons. In KSP, open All Controls using each skin and verify equal left, center and right spacing in all four rows; the weld warning and button actions must be unchanged.
+Source checks verify three flexible gaps around each pair of equally sized action buttons. In KSP, open All Controls using each skin and verify equal left, center and right spacing in all four rows; Export morphed part and Fuel Switch Configs share a row; Weld parts is absent from All Controls and remains available from the PAW.
 
 ### 0.0.6.35 — Compact All Controls layout
 

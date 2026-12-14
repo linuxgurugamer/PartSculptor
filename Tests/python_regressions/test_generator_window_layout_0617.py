@@ -23,6 +23,7 @@ class GeneratorWindowLayout0617(unittest.TestCase):
         self.assertIn('GUI.DrawTexture(separator, Texture2D.whiteTexture)', block)
         self.assertIn('GUI.color = previousColor;', block)
         self.assertLess(draw.index('if (HighLogic.LoadedSceneIsEditor)'), draw.index(button))
-    def test_controls_generator_width(self):
-        self.assertIn('GUILayout.Button("Generate procedural part...", actionStyle, actionSize)', CONTROLS)
+    def test_generator_removed_from_controls_only(self):
+        self.assertNotIn('Generate procedural part...', CONTROLS)
+        self.assertIn('guiName="Generate procedural part..."', GEN)
         self.assertIn('Mathf.Min(250f,', CONTROLS)
