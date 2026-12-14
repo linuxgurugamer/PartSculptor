@@ -270,6 +270,8 @@ namespace PartSculptor
         static readonly string[] WeldTabLabels = { "Part Selection", "Weld Options", "Warnings", "Errors", "Fuel Switch Configs", "Weld" };
         static WeldTab weldTab;
         static WeldTab? requestedWeldTab;
+        static bool showAdvancedWeldWarnings;
+        static bool? requestedAdvancedWeldWarnings;
         static readonly Vector2[] weldTabScroll = new Vector2[WeldTabLabels.Length];
         static bool weldCompleted, weldCompletionPending, confirmRestart;
         static bool weldAsSubassembly;
@@ -302,6 +304,7 @@ namespace PartSculptor
         static Collider selectedWeldHatch, referenceWeldHatch;
         static MorphedPartExporter.WeldFeatures weldFeatures;
         static string weldRetainWarning, weldRemoveWarning, weldRemoveLabel, weldEngineError;
+        static readonly SortedSet<string> weldUnmappedModules = new SortedSet<string>(StringComparer.Ordinal);
         static string weldModuleWarnings, weldExperimentalModuleWarnings;
         static readonly SortedDictionary<string, List<Part>> weldExperimentalWarningGroups = new SortedDictionary<string, List<Part>>(StringComparer.Ordinal);
         static readonly HashSet<Part> weldRedWarningParts = new HashSet<Part>();
@@ -325,6 +328,8 @@ namespace PartSculptor
             weldRequiresPatchedConfig = false;
             weldTab = WeldTab.PartSelection;
             requestedWeldTab = null;
+            showAdvancedWeldWarnings = false;
+            requestedAdvancedWeldWarnings = null;
             Array.Clear(weldTabScroll, 0, weldTabScroll.Length);
             CancelWeldResize();
             requestedWarningDeselection = null;
@@ -334,6 +339,7 @@ namespace PartSculptor
             weldExperimentalWarningGroups.Clear();
             weldExperimentalModuleWarnings = null;
             weldYellowWarningGroups.Clear();
+            weldUnmappedModules.Clear();
             uncheckedWeldWarnings.Clear();
             weldConfirmationOpen = false;
             requestedWeldConfirmation = null;
@@ -564,19 +570,12 @@ namespace PartSculptor
                     if (child != null && child.parent == p && weldEligible.Contains(child)) weldFrontier.Add(child);
             }
             RefreshWeldHatches();
-            weldYellowWarningParts.Clear();
-            weldYellowWarningGroups.Clear();
-            var features = MorphedPartExporter.GetWeldFeatures(EffectiveWeldSelection(), weldYellowWarningParts, weldYellowWarningGroups);
             string engineError = MorphedPartExporter.WeldEngineSelectionError(EffectiveWeldSelection());
-            if (!previousSelection.SetEquals(weldSelection) || features != weldFeatures || engineError != weldEngineError)
+            if (!previousSelection.SetEquals(weldSelection) || engineError != weldEngineError)
             {
                 ++weldRevision; confirmWeldWarning = false;
             }
-            weldFeatures = features;
             weldEngineError = engineError;
-            weldRetainWarning = MorphedPartExporter.WeldWarning(features, false);
-            weldRemoveWarning = MorphedPartExporter.WeldWarning(features, true);
-            weldRemoveLabel = MorphedPartExporter.WeldRemoveLabel(features);
             RefreshWeldConfigRequirement();
             RefreshWeldModuleWarnings();
         }
@@ -601,6 +600,21 @@ namespace PartSculptor
         }
         static void RefreshWeldModuleWarnings()
         {
+            weldYellowWarningParts.Clear();
+            weldYellowWarningGroups.Clear();
+            weldUnmappedModules.Clear();
+            var features = MorphedPartExporter.GetWeldFeatures(EffectiveWeldSelection(), weldYellowWarningParts, weldYellowWarningGroups,
+                removeWeldFunctionality, weldUseOriginalConfig, weldUnmappedModules);
+            string retainWarning = MorphedPartExporter.WeldWarning(features, false, weldUnmappedModules);
+            string removeWarning = MorphedPartExporter.WeldWarning(features, true, weldUnmappedModules);
+            if (features != weldFeatures || retainWarning != weldRetainWarning || removeWarning != weldRemoveWarning)
+            {
+                ++weldRevision; confirmWeldWarning = false;
+            }
+            weldFeatures = features;
+            weldRetainWarning = retainWarning;
+            weldRemoveWarning = removeWarning;
+            weldRemoveLabel = MorphedPartExporter.WeldRemoveLabel(features);
             weldRedWarningParts.Clear();
             weldRedWarningGroups.Clear();
             weldExperimentalWarningGroups.Clear();
@@ -854,9 +868,29 @@ namespace PartSculptor
         // The checkbox selects a warning for bulk deselection; it is not an acknowledgment
         // and never changes whether a warning blocks export. Warnings remain visible.
         static void DrawWeldWarning(string key, string message, GUIStyle style,
-            IEnumerable<Part> affected = null, HashSet<Part> toggledParts = null)
+            IEnumerable<Part> affected = null, HashSet<Part> toggledParts = null, bool allowDeselection = true,
+            List<Action> deferredToggles = null, bool showNonToggleable = true)
         {
             if (string.IsNullOrEmpty(message)) return;
+            // Informational warnings and warnings involving the fixed reference cannot
+            // participate in bulk deselection, including grouped warnings.
+            affected = affected == null ? null : affected.ToArray();
+            if (!allowDeselection || affected == null || toggledParts == null ||
+                affected.Contains(weldAnchor) || !affected.Any(p => p != null && weldSelection.Contains(p)))
+            {
+                if (showNonToggleable)
+                    using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandWidth(true)))
+                        GUILayout.Label(message, style, GUILayout.ExpandWidth(true));
+                return;
+            }
+            // Render informational rows immediately, but defer toggleable rows until
+            // every warning for the current tab has been classified. The same
+            // eligibility check determines both the ordering and the actual toggle.
+            if (deferredToggles != null)
+            {
+                deferredToggles.Add(() => DrawWeldWarning(key, message, style, affected, toggledParts, allowDeselection));
+                return;
+            }
             bool selected = !uncheckedWeldWarnings.Contains(key);
             using (new GUILayout.HorizontalScope())
             {
@@ -901,6 +935,11 @@ namespace PartSculptor
             {
                 weldTab = requestedWeldTab.Value;
                 requestedWeldTab = null;
+            }
+            if (Event.current.type == EventType.Layout && requestedAdvancedWeldWarnings.HasValue)
+            {
+                showAdvancedWeldWarnings = requestedAdvancedWeldWarnings.Value;
+                requestedAdvancedWeldWarnings = null;
             }
             const float tabsHeight = 42f;
             GUIStyle tabStyle = new GUIStyle(GUI.skin.button) { wordWrap = true, fixedWidth = 0f, fixedHeight = 0f };
@@ -1101,24 +1140,29 @@ namespace PartSculptor
             bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None || !string.IsNullOrEmpty(weldModuleWarnings) || !string.IsNullOrEmpty(weldExperimentalModuleWarnings);
             if (weldTab == WeldTab.Warnings)
             {
-                if (weldUseOriginalConfig)
-                    DrawWeldWarning("yellow:original", MorphedPartExporter.WeldOriginalMeshWarning + " Original configs may contain different modules or conditional nodes. Review the preview carefully; a missing literal PART blocks export in this mode. ModuleManager will still process the new part on restart.", warning);
+                bool advanced = GUILayout.Toggle(showAdvancedWeldWarnings, "Advanced");
+                if (advanced != showAdvancedWeldWarnings) requestedAdvancedWeldWarnings = advanced;
+                var deferredToggles = new List<Action>();
+                if (weldUseOriginalConfig && showAdvancedWeldWarnings)
+                    using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandWidth(true)))
+                        GUILayout.Label(MorphedPartExporter.WeldOriginalMeshWarning + " Original configs may contain different modules or conditional nodes. Review the preview carefully; a missing literal PART blocks export in this mode. ModuleManager will still process the new part on restart.", warning, GUILayout.ExpandWidth(true));
                 if (hasCompounds)
                     DrawWeldWarning("yellow:compound", MorphedPartExporter.WeldCompoundChoiceWarning, warning,
-                        weldSelection.Where(MorphedPartExporter.HasWeldCompound), yellowParts);
+                        weldSelection.Where(MorphedPartExporter.HasWeldCompound), yellowParts, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);
                 if (hasSeparators)
                     DrawWeldWarning("yellow:separator", includeWeldSeparators ? MorphedPartExporter.WeldSeparatorChoiceWarning : "Engine plates, decouplers, separators and disconnected branches will be excluded. Enable inclusion in Weld Options to retain them without functionality.", warning,
-                        weldSelection.Where(MorphedPartExporter.HasWeldSeparator), yellowParts);
+                        weldSelection.Where(MorphedPartExporter.HasWeldSeparator), yellowParts, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);
                 if (!includeWeldSeparators && MorphedPartExporter.HasWeldSeparator(weldAnchor))
-                    DrawWeldWarning("yellow:separator-reference", "Reopen welding with a different reference part to remove this reference.", warning);
+                    DrawWeldWarning("yellow:separator-reference", "Reopen welding with a different reference part to remove this reference.", warning, showNonToggleable: showAdvancedWeldWarnings);
                 if (hasCompounds && includeWeldCompounds == false && !effectiveSelection.Contains(weldAnchor))
-                    DrawWeldWarning("yellow:compound-reference", "The reference is a compound part. Reopen welding with a non-compound reference to remove it.", warning);
+                    DrawWeldWarning("yellow:compound-reference", "The reference is a compound part. Reopen welding with a non-compound reference to remove it.", warning, showNonToggleable: showAdvancedWeldWarnings);
                 if (weldFeatures != MorphedPartExporter.WeldFeatures.None)
                 {
                     // Each feature has its own actual affected parts, not the union of all yellow warnings.
                     foreach (var feature in weldYellowWarningGroups.OrderBy(pair => (int)pair.Key))
-                        DrawWeldWarning("yellow:feature:" + feature.Key, WarningPanelText(MorphedPartExporter.WeldWarning(feature.Key, removeWeldFunctionality)),
-                            warning, feature.Value, yellowParts);
+                        DrawWeldWarning("yellow:feature:" + feature.Key, WarningPanelText(MorphedPartExporter.WeldWarning(feature.Key, removeWeldFunctionality, weldUnmappedModules)),
+                            warning, feature.Value, yellowParts,
+                            allowDeselection: removeWeldFunctionality || feature.Key != MorphedPartExporter.WeldFeatures.Crew, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);
                 }
                 foreach (var group in weldExperimentalWarningGroups)
                 {
@@ -1127,14 +1171,19 @@ namespace PartSculptor
                     string count = group.Value.Count > 1 ? " (" + group.Value.Count + " parts)" : "";
                     foreach (string reason in group.Key.Substring(newline + 1).Split('\n'))
                         DrawWeldWarning("yellow:module:" + group.Key + "\nreason:" + reason, heading + count + "\n" + WarningPanelText(reason),
-                            warning, group.Value, yellowParts);
+                            warning, group.Value, yellowParts, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);
                 }
-                if (weldYellowWarningGroups.Count != 0 || weldExperimentalWarningGroups.Count != 0 || hasCompounds || hasSeparators || weldUseOriginalConfig)
+                foreach (Action drawToggle in deferredToggles) drawToggle();
+                if (deferredToggles.Count != 0)
                     DrawWarningDeselection("Deselect toggled parts with yellow warnings", yellowParts, wrap);
-                else GUILayout.Label("No yellow warnings.", wrap);
+                else if (!showAdvancedWeldWarnings)
+                    GUILayout.Label("No selectable yellow warnings. Enable Advanced to show informational warnings.", wrap);
+                else if (!weldUseOriginalConfig && weldYellowWarningGroups.Count == 0 && weldExperimentalWarningGroups.Count == 0 && !hasCompounds && !hasSeparators)
+                    GUILayout.Label("No yellow warnings.", wrap);
             }
             if (weldTab == WeldTab.Errors)
             {
+                var deferredToggles = new List<Action>();
                 GUILayout.Label("Parts listed here cannot be welded due to the specified errors.", wrap);
                 DrawWeldWarning("red:name", error, InvalidNameStyle(wrap));
                 DrawWeldWarning("red:title", titleError, InvalidNameStyle(wrap));
@@ -1145,24 +1194,24 @@ namespace PartSculptor
                 if (hatchError)
                     DrawWeldWarning("red:hatch", referenceWeldHatch != null ? "Cannot retain reference hatch: " + StaticMuWriter.WeldHatchLabel(referenceWeldHatch, weldCandidates) : "Select an exportable hatch in Weld Options before previewing or exporting.", InvalidNameStyle(wrap));
                 if (weldEngineError != null) DrawWeldWarning("red:engine", weldEngineError, InvalidNameStyle(wrap),
-                    EffectiveWeldSelection().Where(p => weldIncompatibleEngines.Contains(p)), redParts);
+                    EffectiveWeldSelection().Where(p => weldIncompatibleEngines.Contains(p)), redParts, deferredToggles: deferredToggles);
                 if (controlSurfaceError != null) DrawWeldWarning("red:control-surface", controlSurfaceError, InvalidNameStyle(wrap),
-                    effectiveSelection.Where(p => MorphedPartExporter.CountWeldControlSurfaces(p) != 0), redParts);
+                    effectiveSelection.Where(p => MorphedPartExporter.CountWeldControlSurfaces(p) != 0), redParts, deferredToggles: deferredToggles);
                 if (solarPoseError != null) DrawWeldWarning("red:solar-pose", solarPoseError, InvalidNameStyle(wrap),
-                    effectiveSelection.Where(p => MorphedPartExporter.FrozenSolarError(p) != null), redParts);
+                    effectiveSelection.Where(p => MorphedPartExporter.FrozenSolarError(p) != null), redParts, deferredToggles: deferredToggles);
                 if (parachuteError)
                 {
                     var chuteErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
                     chuteErrorStyle.normal.textColor = Color.red;
                     DrawWeldWarning("red:parachute", MorphedPartExporter.WeldParachuteError, chuteErrorStyle,
-                        effectiveSelection.Where(MorphedPartExporter.HasWeldParachute), redParts);
+                        effectiveSelection.Where(MorphedPartExporter.HasWeldParachute), redParts, deferredToggles: deferredToggles);
                 }
                 if (deployableError)
                 {
                     var deployableErrorStyle = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
                     deployableErrorStyle.normal.textColor = Color.red;
                     DrawWeldWarning("red:deployable", MorphedPartExporter.WeldDeployableError, deployableErrorStyle,
-                        effectiveSelection.Where(p => MorphedPartExporter.HasWeldDeployable(p, freezeWeldSolar)), redParts);
+                        effectiveSelection.Where(p => MorphedPartExporter.HasWeldDeployable(p, freezeWeldSolar)), redParts, deferredToggles: deferredToggles);
                 }
                 foreach (var group in weldRedWarningGroups)
                 {
@@ -1172,12 +1221,13 @@ namespace PartSculptor
                     // One toggle per warning reason, with the original grouped part heading.
                     foreach (string reason in group.Key.Substring(newline + 1).Split('\n'))
                         DrawWeldWarning("red:module:" + group.Key + "\nreason:" + reason, heading + count + "\n" + WarningPanelText(reason),
-                            InvalidNameStyle(wrap), group.Value, redParts);
+                            InvalidNameStyle(wrap), group.Value, redParts, deferredToggles: deferredToggles);
                 }
+                if (failed && !string.IsNullOrEmpty(status)) DrawWeldWarning("red:status", status, InvalidNameStyle(wrap));
+                foreach (Action drawToggle in deferredToggles) drawToggle();
                 if (weldRedWarningGroups.Count != 0 || parachuteError || deployableError || solarPoseError != null || controlSurfaceError != null || weldEngineError != null || hatchError || error != null || titleError != null || compoundError || failed)
                     DrawWarningDeselection("Deselect toggled parts with red warnings", redParts, wrap);
                 else GUILayout.Label("No red warnings or errors.", wrap);
-                if (failed && !string.IsNullOrEmpty(status)) DrawWeldWarning("red:status", status, InvalidNameStyle(wrap));
             }
             if (weldTab == WeldTab.FuelSwitchConfigs)
             {
@@ -1252,7 +1302,8 @@ namespace PartSculptor
             float closeWidth = weldTab == WeldTab.Weld ? w : Mathf.Min(160f, window.width - 2f * Padding - WeldResizeGrip);
             if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), "Close"))
             { owner = null; ClearPreview(); ClearWeldCache(); }
-            GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
+            // Draw last so buttons, fields, scrollbars and the resize grip take priority.
+            GUI.DragWindow();
         }
 
         // Re-scan the physical vessel, not the filtered candidate list: hidden
@@ -1573,8 +1624,10 @@ namespace PartSculptor
             }
             string controlSurfaceError = MorphedPartExporter.WeldControlSurfaceSelectionError(selectedParts);
             if (controlSurfaceError != null) throw new InvalidOperationException(controlSurfaceError);
-            var liveFeatures = MorphedPartExporter.GetWeldFeatures(selectedParts);
-            if (liveFeatures != weldFeatures)
+            var liveUnmappedModules = new SortedSet<string>(StringComparer.Ordinal);
+            var liveFeatures = MorphedPartExporter.GetWeldFeatures(selectedParts, removeFunctionality: removeWeldFunctionality,
+                useOriginalConfig: weldUseOriginalConfig, unmappedModules: liveUnmappedModules);
+            if (liveFeatures != weldFeatures || !liveUnmappedModules.SetEquals(weldUnmappedModules))
             {
                 confirmWeldWarning = false;
                 weldCacheDirty = true;
@@ -2887,23 +2940,44 @@ namespace PartSculptor
             None = 0, ConfigModules = 1, RuntimeModules = 2, IVA = 4, Crew = 8, GlowStrip = 16
         }
         internal static WeldFeatures GetWeldFeatures(IEnumerable<Part> parts, HashSet<Part> warningParts = null,
-            Dictionary<WeldFeatures, HashSet<Part>> warningGroups = null)
+            Dictionary<WeldFeatures, HashSet<Part>> warningGroups = null, bool removeFunctionality = false,
+            bool useOriginalConfig = false, SortedSet<string> unmappedModules = null)
         {
             WeldFeatures result = WeldFeatures.None;
+            var configs = new Dictionary<Part, ConfigNode>();
+            var originals = new Dictionary<AvailablePart, ConfigNode>();
             foreach (Part p in parts)
             {
-                if (p == null || p.partInfo == null || p.partInfo.partConfig == null) continue;
-                if (HasWeldSeparator(p)) continue;
+                if (p == null || p.partInfo == null || p.partInfo.partConfig == null || HasWeldSeparator(p)) continue;
+                ConfigNode config = p.partInfo.partConfig;
+                if (useOriginalConfig && !originals.TryGetValue(p.partInfo, out config))
+                {
+                    try { config = LoadOriginalConfig(p, new ExportPlan()); }
+                    catch (Exception) { config = null; } // Export separately rejects missing originals.
+                    originals.Add(p.partInfo, config);
+                }
+                if (config != null) configs[p] = config;
+            }
+            int ivaCount = configs.Values.Sum(config => config.GetNodes("INTERNAL").Length);
+            foreach (var entry in configs)
+            {
+                Part p = entry.Key;
+                ConfigNode config = entry.Value;
                 WeldFeatures partFeatures = WeldFeatures.None;
                 if (p.CrewCapacity > 0) partFeatures |= WeldFeatures.Crew;
                 if (HasWeldGlowStrip(p)) partFeatures |= WeldFeatures.GlowStrip;
-                if (p.partInfo.partConfig.GetNodes("INTERNAL").Length > 0) partFeatures |= WeldFeatures.IVA;
-                foreach (ConfigNode m in p.partInfo.partConfig.GetNodes("MODULE"))
+                if ((removeFunctionality || ivaCount > 1) && config.GetNodes("INTERNAL").Length > 0)
+                    partFeatures |= WeldFeatures.IVA;
+                foreach (ConfigNode m in config.GetNodes("MODULE"))
                     if (!IsIgnoredWeldModule(m) && !IsBakedWeldModule(p, m)) partFeatures |= WeldFeatures.ConfigModules;
-                var retained = RetainedWeldModules(p, false);
+                // Match against the chosen source. Intentional jettison omissions have their own warning.
+                var retained = RetainedWeldModules(p, false, config);
                 foreach (PartModule m in p.Modules)
-                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldPartInfo(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName) && !IsWeldCompoundModule(m.moduleName) && !PartSculptorWhiteBlacklist.IgnoreModule(m.moduleName))
+                    if (m != null && !Baked.Contains(m.moduleName) && !IsWeldWarningMetadata(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName) && !IsWeldCompoundModule(m.moduleName) && m.moduleName != "ModuleJettison")
+                    {
                         partFeatures |= WeldFeatures.RuntimeModules;
+                        if (unmappedModules != null) unmappedModules.Add(m.moduleName);
+                    }
                 if (partFeatures != WeldFeatures.None && warningParts != null) warningParts.Add(p);
                 if (warningGroups != null)
                     foreach (WeldFeatures feature in Enum.GetValues(typeof(WeldFeatures)))
@@ -3062,11 +3136,11 @@ namespace PartSculptor
             return items.Count == 0 ? "Static snapshot (geometry and resources only)" :
                 "Remove " + string.Join(", ", items.ToArray()) + " (static snapshot)";
         }
-        internal const string WeldOriginalMeshWarning = "Meshes are using the loaded meshes.  If a mod (such as Restock) replaces the meshes, then you may run into problems using the new mesh with the old config";
+        internal const string WeldOriginalMeshWarning = "Meshes are using the loaded meshes.  If a mod replaces the meshes, then you may run into problems using the new mesh with the old config";
         internal const string WeldCompoundChoiceWarning = "There are compound parts (struts and/or fuel lines) included in the weld. Do you want to include them for show, or remove them from the weld?";
         internal const string WeldSeparatorChoiceWarning = "Engine plates, decouplers and/or separators are included without functionality. Uncheck their inclusion in Weld Options to remove them and any disconnected downstream parts from the weld.";
 
-        internal static string WeldWarning(WeldFeatures features, bool removeFunctionality)
+        internal static string WeldWarning(WeldFeatures features, bool removeFunctionality, IEnumerable<string> unmappedModules)
         {
             if (features == WeldFeatures.None) return null;
             var messages = new List<string>();
@@ -3074,7 +3148,7 @@ namespace PartSculptor
                 messages.Add(removeFunctionality ? "Functional module definitions will be removed." :
                     "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated and ModuleJettison is commented out), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips, ModuleLight clips and linked cargo bays are experimental. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
             if ((features & WeldFeatures.RuntimeModules) != 0)
-                messages.Add("Unmapped runtime modules are omitted.");
+                messages.Add("Unmapped runtime modules are omitted: " + string.Join(", ", unmappedModules.ToArray()) + ".");
             if ((features & WeldFeatures.GlowStrip) != 0)
                 messages.Add(WeldGlowStripWarning);
             if ((features & WeldFeatures.IVA) != 0)
@@ -5849,7 +5923,10 @@ namespace PartSculptor
                 yellow.Add("* " + WeldCompoundChoiceWarning + " Choice: Include them for show.");
             if (parts.Any(HasWeldSeparator))
                 yellow.Add("* " + WeldSeparatorChoiceWarning + " Choice: Include engine plates, decouplers and separators without functionality.");
-            string functional = WeldWarning(GetWeldFeatures(parts), removeFunctionality);
+            var unmappedModules = new SortedSet<string>(StringComparer.Ordinal);
+            var features = GetWeldFeatures(parts, removeFunctionality: removeFunctionality,
+                useOriginalConfig: useOriginalConfig, unmappedModules: unmappedModules);
+            string functional = WeldWarning(features, removeFunctionality, unmappedModules);
             if (!string.IsNullOrEmpty(functional)) yellow.Add(functional);
             string red = GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow);
             comment("Welding warnings (final included parts):");

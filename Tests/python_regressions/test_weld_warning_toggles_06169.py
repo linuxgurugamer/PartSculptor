@@ -18,8 +18,8 @@ class WeldWarningToggleTests(unittest.TestCase):
         self.assertIn('groupParts.Add(part);', S)
         self.assertIn('(partFeatures & feature) == 0', S)
         self.assertIn('group.Add(p);', S)
-        self.assertIn('group.Value, redParts);', D)
-        self.assertIn('feature.Value, yellowParts);', D)
+        self.assertIn('group.Value, redParts, deferredToggles: deferredToggles);', D)
+        self.assertIn('feature.Value, yellowParts,', D)
         self.assertIn('DrawWarningDeselection("Deselect toggled parts with red warnings", redParts, wrap);', D)
         self.assertIn('DrawWarningDeselection("Deselect toggled parts with yellow warnings", yellowParts, wrap);', D)
     def test_toggle_does_not_change_export_validity(self):

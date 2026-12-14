@@ -22,7 +22,7 @@ class WeldPerformance0630(unittest.TestCase):
         self.assertIn('bool changed = GUI.enabled && selected != wasSelected;', DRAW)
         self.assertIn('weldSelection.IntersectWith(weldEligible)', UPDATE)
         self.assertIn('ConnectedWeldParts(weldAnchor, weldSelection, true)', UPDATE)
-        self.assertIn('!previousSelection.SetEquals(weldSelection) || features != weldFeatures', UPDATE)
+        self.assertIn('!previousSelection.SetEquals(weldSelection) || engineError != weldEngineError', UPDATE)
     def test_refresh_filters_before_graph_traversal(self):
         self.assertEqual(CACHE.count('WeldExclusionReason(p)'), 1)
         self.assertIn('if (exclusion == null) allowed.Add(p)', CACHE)

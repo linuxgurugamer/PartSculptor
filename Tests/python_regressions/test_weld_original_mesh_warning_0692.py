@@ -3,12 +3,13 @@ import unittest
 from pathlib import Path
 SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
 DRAW = SRC.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
-MESSAGE = 'Meshes are using the loaded meshes.  If a mod (such as Restock) replaces the meshes, then you may run into problems using the new mesh with the old config'
+MESSAGE = 'Meshes are using the loaded meshes.  If a mod replaces the meshes, then you may run into problems using the new mesh with the old config'
 
 class WeldOriginalMeshWarning0692(unittest.TestCase):
     def test_exact_warning_only_for_original_config(self):
-        warning_block = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0].split('if (weldUseOriginalConfig)', 1)[1]
-        self.assertIn('DrawWeldWarning("yellow:original", MorphedPartExporter.WeldOriginalMeshWarning +', warning_block)
+        warning_block = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0].split('if (weldUseOriginalConfig && showAdvancedWeldWarnings)', 1)[1]
+        self.assertIn('GUILayout.Label(MorphedPartExporter.WeldOriginalMeshWarning +', warning_block)
+        self.assertNotIn('DrawWeldWarning("yellow:original"', warning_block)
         self.assertEqual(SRC.count(MESSAGE), 1)
         self.assertIn('WeldOriginalMeshWarning = "' + MESSAGE + '";', SRC)
 

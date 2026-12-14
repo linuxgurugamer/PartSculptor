@@ -18,7 +18,7 @@ class WeldTabDetails(unittest.TestCase):
         self.assertIn('AddWeldWarningGroup(heading, reasons, part, warnings, warningGroups)', REPORT)
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)', REPORT)
         self.assertIn('foreach (var group in weldExperimentalWarningGroups)', YELLOW)
-        self.assertIn('warning, group.Value, yellowParts);', YELLOW)
+        self.assertIn('warning, group.Value, yellowParts, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);', YELLOW)
         self.assertNotIn('weldExperimentalWarningGroups', RED)
     def test_comments_and_acknowledgment(self):
         self.assertIn('experimentalWarnings.Add(experimentalText);', REPORT)

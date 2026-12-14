@@ -8,7 +8,7 @@ LABEL = SRC.split('internal static string WeldRemoveLabel(',1)[1].split('interna
 class WeldWarning0641(unittest.TestCase):
     def test_iva_and_crew_detected_independently(self):
         self.assertIn('if (p.CrewCapacity > 0) partFeatures |= WeldFeatures.Crew;', FEATURES)
-        self.assertIn('if (p.partInfo.partConfig.GetNodes("INTERNAL").Length > 0) partFeatures |= WeldFeatures.IVA;', FEATURES)
+        self.assertIn('if ((removeFunctionality || ivaCount > 1) && config.GetNodes("INTERNAL").Length > 0)', FEATURES)
         self.assertNotIn('return true', FEATURES)
     def test_iva_text_only_inside_iva_guard(self):
         self.assertIn('if ((features & WeldFeatures.IVA) != 0)\n                messages.Add(removeFunctionality ? "IVA will be removed."', WARN)
@@ -21,8 +21,8 @@ class WeldWarning0641(unittest.TestCase):
         self.assertIn('if ((features & WeldFeatures.RuntimeModules) != 0)', WARN)
     def test_cached_warning_and_live_revalidation(self):
         self.assertIn('features != weldFeatures', SRC)
-        self.assertIn('weldRetainWarning = MorphedPartExporter.WeldWarning(features, false);', SRC)
-        self.assertIn('if (liveFeatures != weldFeatures)', SRC)
+        self.assertIn('string retainWarning = MorphedPartExporter.WeldWarning(features, false, weldUnmappedModules);', SRC)
+        self.assertIn('if (liveFeatures != weldFeatures || !liveUnmappedModules.SetEquals(weldUnmappedModules))', SRC)
         self.assertIn('weldCacheDirty = true;', SRC.split('static void ValidateWeldWarning()',1)[1].split('static void OpenPreview()',1)[0])
     def test_plain_parts_no_warning(self):
         self.assertIn('if (features == WeldFeatures.None) return null;', WARN)

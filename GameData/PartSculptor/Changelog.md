@@ -1,5 +1,17 @@
 Changelog
 
+0.0.6.196 (2026-12-14)
+	Allow moving the welding window by dragging anywhere not occupied by an interactive control; preserve the resize grip.
+
+0.0.6.195 (2026-12-14)
+	Display warnings without deselection toggles above toggleable warnings on both welding warning tabs. Add an Advanced toggle (off by default) to Warnings to show informational/non-deselectable warnings; always display all red errors.
+
+0.0.6.194 (2026-12-14)
+	Display summed crew capacity and warnings involving the fixed reference part without deselection toggles; keep informational warnings boxed.
+
+0.0.6.193 (2026-12-14)
+	Display the original mesh notice without a checkbox, list unmapped runtime modules by name, and warn about retained IVA references only when multiple are present.
+
 0.0.6.192 (2026-12-14)
 	Classify disabled jettison functionality as a yellow welding warning, not a red error.
 
