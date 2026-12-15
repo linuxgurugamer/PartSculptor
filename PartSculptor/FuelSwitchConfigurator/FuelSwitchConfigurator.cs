@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using UnityEngine;
+using static PartSculptor.RegisterToolbar;
 using UnityEngine.EventSystems;
 using RatioScanner = global::EngineRatioScanner.EngineRatioScanner;
 
@@ -878,7 +879,7 @@ namespace PartSculptor.FuelSwitchConfigurator
         {
             generatedMessage = message;
             generatedWarning = warning;
-            if (warning) Debug.LogWarning("[FuelSwitchConfigurator] " + message);
+            if (warning) Log.Warning("[FuelSwitchConfigurator] " + message);
         }
         void ResetGeneratedBrowser()
         {
@@ -1013,7 +1014,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     {
                         if (generatedBrowser) BrowserStatus("Save failed: " + e.Message, true);
                         else SetStatus("Save failed: " + e.Message, true);
-                        Debug.LogWarning("[FuelSwitchConfigurator] " + e);
+                        Log.Warning("[FuelSwitchConfigurator] " + e);
                     }
                 }
                 else if (generatedBrowser) BrowserStatus("Overwrite cancelled; file unchanged.");
@@ -1274,7 +1275,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             if (File.Exists(path))
             {
                 try { root = ConfigNode.Load(path); }
-                catch (Exception e) { Debug.LogWarning("[FuelSwitchConfigurator] Cache read failed: " + e.Message); }
+                catch (Exception e) { Log.Warning("[FuelSwitchConfigurator] Cache read failed: " + e.Message); }
             }
             var all = root == null ? new ConfigNode[0] : root.GetNodes("UrlConfig");
             var partNodes = root == null ? GameDatabase.Instance.GetConfigNodes("PART")
@@ -1324,7 +1325,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 catch (Exception e)
                 {
                     RestrictReplacement(type + ": " + e.Message);
-                    Debug.LogWarning("[FuelSwitchConfigurator] Import failed: " + type + ": " + e.Message);
+                    Log.Warning("[FuelSwitchConfigurator] Import failed: " + type + ": " + e.Message);
                 }
             }
             if (setups.Count == 0) throw new Exception(replacementProblems.Count == 0 ? "No importable configurations." : string.Join("\n", replacementProblems.ToArray()));
@@ -1758,7 +1759,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GameEvents.onEditorShipModified.Fire(EditorLogic.fetch.ship);
                 SetStatus("Saved for this sculpted part. Fuel settings will be included in its individual morphed-part export.", false);
             }
-            catch (Exception e) { SetStatus("Save failed: " + e.Message, true); Debug.LogWarning("[FuelSwitchConfigurator] " + e); }
+            catch (Exception e) { SetStatus("Save failed: " + e.Message, true); Log.Warning("[FuelSwitchConfigurator] " + e); }
         }
 
         bool HasSavedSculptedFuel
@@ -1793,7 +1794,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 MarkConfigurationClean();
                 SetStatus("Exported complete part configuration: " + path + ". Restart KSP to load the new part.", false);
             }
-            catch (Exception e) { SetStatus("Export failed: " + e.Message, true); Debug.LogWarning("[FuelSwitchConfigurator] " + e); }
+            catch (Exception e) { SetStatus("Export failed: " + e.Message, true); Log.Warning("[FuelSwitchConfigurator] " + e); }
         }
 
         // Only fuel resources and the specific imported resource switcher are
@@ -1896,7 +1897,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 if (!save) preview = "";
                 SetStatus((save ? "Save failed: " : "Preview failed: ") + e.Message, true);
-                Debug.LogWarning("[FuelSwitchConfigurator] " + error + "\n" + e);
+                Log.Warning("[FuelSwitchConfigurator] " + error + "\n" + e);
             }
         }
         // Imported list fields are indexed by original setup, not by display order/name.

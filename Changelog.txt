@@ -8,6 +8,9 @@ Changelog
 	Added support for the VABOrganizer mod
 	Updated README.md
 	Added ADVANCED_FEATURES.md
+	Added FuelSwitcher configuration
+	Added support for Restock+ to deal with that mod replacing entire meshes
+
 
 0.0.5.43
 	Use the PG label font for Stretch and Face Morph help, color local axis letters, and share the solid help background and opacity setting across all three gizmos

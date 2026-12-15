@@ -823,6 +823,8 @@ Not exported:
 
 Functional welding supports experimental `ModuleAnimateGeneric` rigid transform clips and linked `ModuleCargoBay` modules. See the **Animated welds (experimental)** section of README.md for independent animation controllers, numbered duplicate names, clip sampling, shielding and limitations. The preceding single-part export limitations remain unchanged.
 
+**Drill / animation group clips (experimental):** The weld exporter resolves `ModuleAnimationGroup` deployment and running clips from the loaded model, gives duplicate clip names unique suffixes, and writes the same names to `deployAnimationName` and `activeAnimationName`. Each retained controller stays separate. Both fields are checked against the generated configuration and the loaded MU. Native skeletal skinning is experimental for sources with retained clips: the exporter preserves original weights, bind poses, bone transforms and unique bone names. Static snapshots still bake skins. Blend shapes, missing/inactive bones, ambiguous bone names and activation-dependent clips remain unsupported. Moving drill colliders beneath transforms animated by retained deployment/running clips are exported as triggers (disabled moving colliders are omitted), so they do not obstruct terrain penetration. Stationary housing collision is unchanged. Harvesting, impact transforms, thermal controllers and independent drill operation have not been validated; animation-name support does not guarantee functional mining.
+
 **Back to:** [README.md → Compatibility](README.md#compatibility)
 
 Experimental feature.

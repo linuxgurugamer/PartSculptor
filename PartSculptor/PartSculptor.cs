@@ -530,6 +530,10 @@ namespace PartSculptor
                                     "; animationName=" + light.animationName + "; boundLights=" + (light.lights == null ? 0 : light.lights.Count));
                             }
                         }
+                        if (part.partInfo != null && part.partInfo.partConfig != null)
+                            foreach (ConfigNode group in part.partInfo.partConfig.GetNodes("MODULE"))
+                                if (group.GetValue("name") == "ModuleAnimationGroup")
+                                    names.AddRange(MorphedPartExporter.WeldConfiguredAnimationNames(group));
                         MorphedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
                             "part OnStartFinished " + part.name, part);
                     }

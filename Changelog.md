@@ -1,5 +1,20 @@
 Changelog
 
+0.0.6.213 (2026-12-15)
+	Keep moving drill colliders non-solid during functional welding; do not revive disabled moving drill colliders. Preserve stationary housing collisions and whole-weld validation. Experimental; terrain contact needs KSP testing.
+
+0.0.6.212 (2026-12-15)
+	Preserve native MU skinned meshes for sources with retained animations, including drill deployment and running clips. Export unique bone names, original bind poses and weights; retain static baking for snapshots. Experimental; KSP playback not verified.
+
+0.0.6.211 (2026-12-15)
+	Export ModuleAnimationGroup deployment and running clips with globally unique names and matching config fields; retain separate controllers and validate edited and loaded bindings. Drill harvesting and heat controllers remain experimental.
+
+0.0.6.210 (2026-12-15)
+	Allow verified prefab-authored trigger-only sources (such as the MiniDrill) in a weld without inventing a solid collider. Keep visible geometry and whole-weld solid collider validation.
+
+0.0.6.209 (2026-12-15)
+	Use the shared PartSculptor logger instead of Unity Debug logging in FuelSwitchConfigurator and ModuleWeldedControlSurface.
+
 0.0.6.208 (2026-12-15)
 	Restore mandatory proportional XYZ stretching for ordinary wheel parts, including loaded wheel MODULE definitions. Preserve the landing-leg and locked-brake exceptions, user lock preferences, and shared restrictWheels policy.
 

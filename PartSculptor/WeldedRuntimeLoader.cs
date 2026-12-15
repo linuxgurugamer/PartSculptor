@@ -831,8 +831,7 @@ namespace PartSculptor
             // Verify the actual keys registered by the native MU loader before
             // compiling the PART. Do not guess a replacement if the clip is absent.
             if (!MorphedPartExporter.CheckWeldLoadedAnimationNames(loadedModel,
-                config.GetNodes("MODULE").Where(MorphedPartExporter.HasWeldAnimationName)
-                    .Select(m => m.GetValue("animationName")), "native MU load"))
+                config.GetNodes("MODULE").SelectMany(MorphedPartExporter.WeldConfiguredAnimationNames), "native MU load"))
                 throw new InvalidOperationException("Welded animationName does not match a unique loaded animation state. See [weld-animation] in KSP.log.");
             loadedModel.name = url + "/model";
             loadedModel.SetActive(false);

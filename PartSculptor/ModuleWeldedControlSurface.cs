@@ -1,6 +1,7 @@
 using System;
 using System.Reflection;
 using UnityEngine;
+using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
 {
@@ -44,7 +45,7 @@ namespace PartSculptor
                 if (!reportedMissing)
                 {
                     reportedMissing = true;
-                    Debug.LogError("PartSculptor: [weld-control-surface] missing aerodynamic reference: " + weldFrameName);
+                    Log.Error("PartSculptor: [weld-control-surface] missing aerodynamic reference: " + weldFrameName);
                 }
                 return false;
             }
@@ -65,7 +66,7 @@ namespace PartSculptor
             if (BindFrame())
             {
                 deflectionDirection = weldDeflectionDirection;
-                Debug.Log("PartSculptor: [weld-control-surface] bound " + transformName +
+                Log.Info("PartSculptor: [weld-control-surface] bound " + transformName +
                     "; frame=" + weldFrameName + "; lift=" + weldLiftPointName + "; pressure=" + weldPressurePointName);
             }
         }

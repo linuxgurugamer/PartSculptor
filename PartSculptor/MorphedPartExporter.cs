@@ -2700,6 +2700,8 @@ namespace PartSculptor
             internal readonly Dictionary<ConfigNode, WeldAnimationGroup> CargoAnimationProviders = new Dictionary<ConfigNode, WeldAnimationGroup>();
             internal readonly HashSet<Collider> WeldCargoContainers = new HashSet<Collider>();
             internal readonly HashSet<Transform> AnimatedWeldTransforms = new HashSet<Transform>();
+            internal readonly HashSet<Transform> DrillAnimatedWeldTransforms = new HashSet<Transform>();
+            internal readonly HashSet<SkinnedMeshRenderer> PreservedWeldSkins = new HashSet<SkinnedMeshRenderer>();
             internal string EngineIdentity;
         }
         internal sealed class WeldLegacyTransform
@@ -4216,6 +4218,7 @@ namespace PartSculptor
             internal WeldSource Source;
             internal ConfigNode Module;
             internal string Name, OriginalName;
+            internal string ConfigField = "animationName";
             internal float Duration;
             internal WrapMode Wrap;
             internal readonly List<WeldAnimationBinding> Bindings = new List<WeldAnimationBinding>();
@@ -4230,6 +4233,30 @@ namespace PartSculptor
         { return module.GetValue("name") == "ModuleAnimateGeneric"; }
         internal static bool IsWeldLightModule(ConfigNode module)
         { return module.GetValue("name") == "ModuleLight"; }
+        internal static bool IsWeldAnimationGroup(ConfigNode module)
+        { return module.GetValue("name") == "ModuleAnimationGroup"; }
+        // A drill is identified by a configured impact-based mining controller,
+        // not by its localized title or model name.
+        internal static bool HasWeldDrillImpact(WeldSource source)
+        {
+            ConfigNode config = source.Part.partInfo == null ? null : source.Part.partInfo.partConfig;
+            return config != null && WeldConfigModules(config).Any(m =>
+                (m.GetValue("name") == "ModuleResourceHarvester" ||
+                 m.GetValue("name") == "ModuleAsteroidDrill" ||
+                 m.GetValue("name") == "ModuleCometDrill") &&
+                !string.IsNullOrEmpty(m.GetValue("ImpactTransform")));
+        }
+        static readonly string[] WeldGroupAnimationFields = { "deployAnimationName", "activeAnimationName" };
+        internal static IEnumerable<string> WeldConfiguredAnimationNames(ConfigNode module)
+        {
+            if (HasWeldAnimationName(module)) yield return module.GetValue("animationName");
+            if (IsWeldAnimationGroup(module))
+                foreach (string field in WeldGroupAnimationFields)
+                {
+                    string name = module.GetValue(field);
+                    if (!string.IsNullOrEmpty(name)) yield return name;
+                }
+        }
         static bool IsWeldAnimationController(ConfigNode module)
         { return IsWeldAnimationModule(module) || IsWeldLightModule(module) ||
             (IsWeldNonTrackingSolar(module) && !string.IsNullOrEmpty(module.GetValue("animationName"))); }
@@ -4576,7 +4603,7 @@ namespace PartSculptor
             {
                 WeldSource source = sources[index];
                 ConfigNode[] modules = WeldConfigModules(source.Config).ToArray();
-                if (modules.Any(IsWeldAnimationController) || modules.Any(IsWeldNonTrackingSolar))
+                if (modules.Any(IsWeldAnimationController) || modules.Any(IsWeldNonTrackingSolar) || modules.Any(IsWeldAnimationGroup))
                     foreach (string name in source.Model.GetComponentsInChildren<Transform>(false)
                         .Where(t => t.GetComponentInParent<Part>() == source.Part && t.name.Contains("/")).Select(t => t.name).Distinct())
                         if (!source.TransformNames.ContainsKey(name) || source.TransformNames[name].Contains("/"))
@@ -4711,9 +4738,9 @@ namespace PartSculptor
                     aliases.Add(state.clip);
             return aliases.Count == 1 ? aliases[0] : null;
         }
-        static List<WeldAnimationBinding> ResolveWeldAnimationBindings(WeldSource source, ConfigNode module, out string actualName)
+        static List<WeldAnimationBinding> ResolveWeldAnimationBindings(WeldSource source, ConfigNode module, out string actualName, string field = "animationName")
         {
-            string requested = module.GetValue("animationName");
+            string requested = module.GetValue(field);
             actualName = requested;
             var bindings = new List<WeldAnimationBinding>();
             ModuleAnimateGeneric live = IsWeldAnimationModule(module) ? FindWeldLiveAnimationModule(source, module) : null;
@@ -4828,6 +4855,93 @@ namespace PartSculptor
             if (value.Length != 0) marker.AddValue("lightEmissionFallback", value);
             return true;
         }
+        // ModuleAnimationGroup (e.g. stock drills) controls two independent clips.
+        // Keep one controller definition per source module, but plan each clip
+        // separately in the same global namespace as every other welded clip.
+        static void PlanWeldGroupAnimations(WeldSource source, ConfigNode module,
+            List<WeldAnimationGroup> groups, HashSet<string> localNames, HashSet<string> resolvedNames)
+        {
+            var loaded = WeldConfigModules(source.Part.partInfo.partConfig).Where(IsWeldAnimationGroup).ToArray();
+            var configured = WeldConfigModules(source.Config).Where(IsWeldAnimationGroup).ToArray();
+            var matching = loaded.Where(m => WeldGroupAnimationFields.All(field =>
+                (m.GetValue(field) ?? "") == (module.GetValue(field) ?? ""))).ToArray();
+            ConfigNode effective = matching.Length == 1 ? matching[0] :
+                loaded.Length == 1 && configured.Length == 1 ? loaded[0] : null;
+            if (effective == null)
+                throw new InvalidOperationException("Cannot match ModuleAnimationGroup on " + source.Part.partInfo.title +
+                    ". Try After ModuleManager patches.");
+            ConfigNode definition = Copy(module);
+            foreach (string field in WeldGroupAnimationFields)
+            {
+                string originalName = effective.GetValue(field) ?? "";
+                if (effective.GetValues(field).Length > 1)
+                    throw new InvalidOperationException("Duplicate " + field + " on " + source.Part.partInfo.title);
+                while (definition.HasValue(field)) definition.RemoveValue(field);
+                definition.AddValue(field, originalName);
+                if (string.IsNullOrEmpty(originalName)) continue; // optional clip
+                if (!localNames.Add(originalName))
+                    throw new InvalidOperationException("Duplicate controller animation '" + originalName + "' on " + source.Part.partInfo.title);
+                string actualName;
+                var bindings = ResolveWeldAnimationBindings(source, effective, out actualName, field);
+                if (bindings.Count == 0 || !resolvedNames.Add(actualName))
+                    throw new InvalidOperationException("Cannot weld " + field + " '" + originalName + "' on " + source.Part.partInfo.title +
+                        ": missing or ambiguous live animation. See [weld-animation] in KSP.log.");
+                float duration = bindings.Max(b => b.Clip.length);
+                WrapMode wrap = bindings[0].Clip.wrapMode;
+                if (bindings.Any(b => Mathf.Abs(b.Clip.length - duration) > 0.0001f || b.Clip.wrapMode != wrap))
+                    throw new InvalidOperationException("Incompatible animation durations or wrap modes for '" + originalName + "' on " + source.Part.partInfo.title);
+                var group = new WeldAnimationGroup { Source = source, Module = module, Name = actualName,
+                    OriginalName = originalName, ConfigField = field, Duration = duration, Wrap = wrap };
+                group.Bindings.AddRange(bindings);
+                groups.Add(group);
+                source.OwnedAnimationGroups.Add(group);
+            }
+            source.MergedDefinitions.Add(module, definition);
+            source.GeneralModuleCopies.Add(module, 1);
+        }
+        static void PlanWeldSkinnedMeshes(List<WeldSource> sources, bool removeFunctionality)
+        {
+            if (removeFunctionality) return;
+            var owned = sources.ToDictionary(source => source, source => source.Model.GetComponentsInChildren<Transform>(false)
+                .Where(t => t.GetComponentInParent<Part>() == source.Part).ToArray());
+            var used = new HashSet<string>(owned.Values.SelectMany(ts => ts).Select(t => t.name)
+                .Concat(sources.SelectMany(source => source.TransformNames.Values))
+                .Concat(sources.SelectMany(source => source.LegacyTransforms.Select(t => t.Name)))
+                .Concat(sources.Select((source, index) => WeldWrapperName(source, index))), StringComparer.Ordinal);
+            for (int index = 0; index < sources.Count; ++index)
+            {
+                WeldSource source = sources[index];
+                if (source.OwnedAnimationGroups.Count == 0) continue;
+                foreach (SkinnedMeshRenderer skin in source.Model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+                {
+                    if (!skin.enabled || skin.GetComponentInParent<Part>() != source.Part) continue;
+                    Mesh mesh = skin.sharedMesh;
+                    Transform[] bones = skin.bones;
+                    if (mesh == null || !mesh.isReadable || bones.Length == 0 || mesh.blendShapeCount != 0 ||
+                        mesh.bindposes.Length != bones.Length || mesh.boneWeights.Length != mesh.vertexCount)
+                        throw new InvalidOperationException("Cannot preserve skinned animation: invalid or unsupported skin data on " + source.Part.partInfo.title + "/" + skin.name);
+                    foreach (Transform bone in bones)
+                    {
+                        if (bone == null || !owned[source].Contains(bone))
+                            throw new InvalidOperationException("Cannot preserve skinned animation: missing, inactive or foreign bone on " + source.Part.partInfo.title);
+                        if (owned[source].Count(t => t.name == bone.name) != 1)
+                            throw new InvalidOperationException("Cannot preserve skinned animation: ambiguous bone name '" + bone.name + "' on " + source.Part.partInfo.title);
+                        string mapped;
+                        if (!source.TransformNames.TryGetValue(bone.name, out mapped))
+                        {
+                            string stem = "weld_bone_" + index.ToString(CultureInfo.InvariantCulture) + "_" + WeldAnimationToken(bone.name);
+                            mapped = stem;
+                            int suffix = 0;
+                            while (!used.Add(mapped)) mapped = stem + "_" + (++suffix).ToString(CultureInfo.InvariantCulture);
+                            source.TransformNames.Add(bone.name, mapped);
+                        }
+                        if (owned.Sum(pair => pair.Value.Count(t => WeldExportTransformName(pair.Key, t) == mapped)) != 1)
+                            throw new InvalidOperationException("Cannot preserve skinned animation: nonunique exported bone '" + mapped + "'.");
+                    }
+                    source.PreservedWeldSkins.Add(skin);
+                }
+            }
+        }
         static void PlanWeldAnimations(List<WeldSource> sources, bool removeFunctionality)
         {
             if (removeFunctionality) return;
@@ -4837,8 +4951,14 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 var localNames = new HashSet<string>(StringComparer.Ordinal);
                 var resolvedNames = new HashSet<string>(StringComparer.Ordinal);
-                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(m => IsWeldAnimationController(m) || IsWeldNonTrackingSolar(m)))
+                foreach (ConfigNode module in WeldConfigModules(source.Config).Where(m => IsWeldAnimationController(m) || IsWeldNonTrackingSolar(m) || IsWeldAnimationGroup(m)))
                 {
+                    if (IsWeldAnimationGroup(module))
+                    {
+                        if (RetainWeldConfigModule(source, module))
+                            PlanWeldGroupAnimations(source, module, groups, localNames, resolvedNames);
+                        continue;
+                    }
                     bool isLight = IsWeldLightModule(module);
                     bool isSolar = IsWeldNonTrackingSolar(module);
                     ConfigNode animationConfig = isSolar ? source.MergedDefinitions[module] : module;
@@ -4937,12 +5057,20 @@ namespace PartSculptor
                 group.Name = name;
                 ConfigNode definition = group.Source.MergedDefinitions[group.Module];
                 // Remove duplicate values, including from original config files.
-                while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
-                definition.AddValue("animationName", group.Name);
+                if (IsWeldAnimationGroup(group.Module))
+                {
+                    while (definition.HasValue(group.ConfigField)) definition.RemoveValue(group.ConfigField);
+                    definition.AddValue(group.ConfigField, group.Name);
+                }
+                else
+                {
+                    while (definition.HasValue("animationName")) definition.RemoveValue("animationName");
+                    definition.AddValue("animationName", group.Name);
+                }
                 if (duplicateNumber > 0)
                     NumberWeldAnimationActions(group, definition, duplicateNumber);
                 Log.Info("[weld-animation] final binding: configured=" + group.OriginalName +
-                    "; exported=" + group.Name + "; animationName=" + definition.GetValue("animationName"));
+                    "; exported=" + group.Name + "; " + group.ConfigField + "=" + definition.GetValue(group.ConfigField));
             }
             // Retain the first scalar ID for compatibility; disambiguate later
             // controllers sharing that ID (including the stock implicit default).
@@ -4950,7 +5078,7 @@ namespace PartSculptor
             var reserved = new HashSet<string>(groups.Select(g => g.Module.GetValue("moduleID") ?? "genericAnim"), StringComparer.Ordinal);
             foreach (WeldAnimationGroup group in groups)
             {
-                if (IsWeldLightModule(group.Module) || IsWeldNonTrackingSolar(group.Module)) continue;
+                if (IsWeldLightModule(group.Module) || IsWeldNonTrackingSolar(group.Module) || IsWeldAnimationGroup(group.Module)) continue;
                 string id = group.Module.GetValue("moduleID") ?? "genericAnim";
                 if (ids.Add(id)) continue;
                 string unique = group.Name;
@@ -5037,10 +5165,20 @@ namespace PartSculptor
             ConfigNode[] modules = WeldConfigModules(cfg).ToArray();
             var expected = new HashSet<string>(sources.SelectMany(s => s.OwnedAnimationGroups).Select(g => g.Name), StringComparer.Ordinal);
             var controllers = modules.Where(HasWeldAnimationName).ToArray();
-            var actual = controllers.Select(m => m.GetValue("animationName")).ToArray();
+            var actual = modules.SelectMany(WeldConfiguredAnimationNames).ToArray();
             if (controllers.Any(m => m.GetValues("animationName").Length != 1) ||
                 actual.Length != expected.Count || !expected.SetEquals(actual))
                 throw new InvalidOperationException("Weld animation names were changed or removed in the config preview. Reset to generated animation bindings.");
+            // Check each pair, not just the global name set: swapping the running
+            // and deploy clips or binding one drill to another must be rejected.
+            var animationGroups = modules.Where(IsWeldAnimationGroup).ToArray();
+            var expectedGroups = sources.SelectMany(source => WeldConfigModules(source.Config)
+                .Where(m => IsWeldAnimationGroup(m) && source.MergedDefinitions.ContainsKey(m))
+                .Select(m => source.MergedDefinitions[m])).ToArray();
+            if (animationGroups.Length != expectedGroups.Length || animationGroups.Where((m, i) =>
+                WeldGroupAnimationFields.Any(field => m.GetValues(field).Length > 1 ||
+                    (m.GetValue(field) ?? "") != (expectedGroups[i].GetValue(field) ?? ""))).Any())
+                throw new InvalidOperationException("Weld animation group bindings were changed in the config preview. Reset to generated deployment and running animations.");
             var solar = modules.Where(IsWeldNonTrackingSolar).ToArray();
             var expectedSolar = sources.SelectMany(source => WeldConfigModules(source.Config)
                 .Where(m => IsWeldNonTrackingSolar(m) && source.MergedDefinitions.ContainsKey(m))
@@ -5138,7 +5276,7 @@ namespace PartSculptor
                     if (IsBakedWeldModule(source.Part, module) || type == "Welded" || IsWeldJettison(module) || IsGeneralWeldMerge(type)) continue;
                     // B9 has its own additive consolidation, not engine-copy semantics.
                     if (IsWeldB9(module)) continue;
-                    if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;
+                    if (IsWeldAnimationModule(module) || IsWeldCargoBay(module) || IsWeldAnimationGroup(module)) continue;
                     if (IsWeldLightModule(module) || IsWeldNonTrackingSolar(module) || IsWeldControlSurface(module)) continue;
                     if (IsWeldKerbalSeat(module)) continue;
                     double maxThrust = 0, minThrust = 0;
@@ -5417,6 +5555,7 @@ namespace PartSculptor
             PlanWeldAnimationPathNames(result, removeFunctionality);
             PlanWeldKerbalSeats(result, removeFunctionality);
             PlanWeldAnimations(result, removeFunctionality);
+            PlanWeldSkinnedMeshes(result, removeFunctionality);
             PlanWeldEffects(result, removeFunctionality);
             PlanDuplicateEngineModules(result, removeFunctionality);
             PlanWeldThrustProviderIndices(result, removeFunctionality);
@@ -6405,6 +6544,7 @@ namespace PartSculptor
     internal sealed class StaticMuWriter
     {
         const int Child = 0, EndChild = 1, AnimationRecord = 2, Filter = 7, RendererRecord = 8, Materials = 10,
+            SkinnedRendererRecord = 9, BoneWeights = 20, BindPoses = 21,
             Textures = 12, MeshStart = 13, Vertices = 14, UV = 15, UV2 = 16, Normals = 17,
             Tangents = 18, Triangles = 19, MeshEnd = 22, LightRecord = 23, TagLayer = 24, MeshColliderRecord = 25,
             SphereRecord = 26, CapsuleRecord = 27, BoxRecord = 28, VertexColors = 32;
@@ -6416,6 +6556,7 @@ namespace PartSculptor
         int writtenWeldHatches;
         int writtenWeldLadders;
         Dictionary<string, string> weldTransformNames;
+        MorphedPartExporter.WeldSource currentWeldSource;
         List<MorphedPartExporter.WeldLegacyTransform> weldLegacyTransforms;
         // Dedicated export diagnostics stay enabled even with normal debug logging off.
         static readonly KSP_Log.Log WeldVariantLog = new KSP_Log.Log("PartSculptor", KSP_Log.Log.LEVEL.DETAIL);
@@ -6526,6 +6667,7 @@ namespace PartSculptor
                     {
                         var source = sources[i];
                         part = source.Part; morph = source.Morph; weldTransformNames = source.TransformNames;
+                        currentWeldSource = source;
                         weldLegacyTransforms = source.LegacyTransforms;
                         weldSourceIndex = i;
                         weldLightSource = !removeIVA && source.MergedDefinitions.Keys.Any(MorphedPartExporter.IsWeldLightModule);
@@ -6558,7 +6700,8 @@ namespace PartSculptor
                                 exportColliders.ContainsKey(c) || FaceMorphSupport.IsAuxiliaryCollision(c.transform) ||
                                 IsSurfaceAttachHelper(c.transform) || !SupportedCollider(c) ||
                                 (morph != null && morph.IsReplacedExportCollider(c)) ||
-                                !source.AnimatedWeldTransforms.Any(t => t == c.transform || c.transform.IsChildOf(t))) continue;
+                                !source.AnimatedWeldTransforms.Any(t => t == c.transform || c.transform.IsChildOf(t)) ||
+                                IsMovingWeldDrillCollider(c)) continue;
                             Collider original = FindPrefabCollider(part, c);
                             if (original == null || !original.enabled || original.isTrigger || WeldEvaTag(c, original) != null) continue;
                             exportColliders.Add(c, false);
@@ -6573,6 +6716,12 @@ namespace PartSculptor
                         WriteDetachedEvaColliders(w);
                         w.Write(EndChild);
                         if (source.CompoundVisualOnly) ValidateGeometry(beforeRender, beforeSolid, true);
+                        else if (solidCount == beforeSolid && HasAuthoredTriggerOnlyGeometry(source.Model))
+                        {
+                            ValidateGeometry(beforeRender, beforeSolid, true);
+                            Log.Warning("[weld-collider] " + part.name + ": source has only authored trigger colliders; no solid collider added. " +
+                                (removeIVA ? "Interaction triggers omitted in static snapshot." : "Interaction triggers remain non-solid."));
+                        }
                         else ValidateGeometry(beforeRender, beforeSolid);
                         WeldVariantLog.Info("[weld-physics] source=" + part.partInfo.name +
                             "; writtenSolidColliders=" + (solidCount - beforeSolid));
@@ -6770,7 +6919,7 @@ namespace PartSculptor
         static readonly string[] WeldCurveProperties = { "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z",
             "m_LocalRotation.x", "m_LocalRotation.y", "m_LocalRotation.z", "m_LocalRotation.w",
             "m_LocalScale.x", "m_LocalScale.y", "m_LocalScale.z" };
-        static List<WeldSampleCurve> SampleWeldAnimation(MorphedPartExporter.WeldAnimationBinding binding, int sourceIndex, float duration, bool sampleLight)
+        static List<WeldSampleCurve> SampleWeldAnimation(MorphedPartExporter.WeldAnimationBinding binding, int sourceIndex, float duration, bool sampleLight, bool sampleDrill)
         {
             var curves = new List<WeldSampleCurve>();
             var nodes = new List<WeldSampleNode>();
@@ -6780,12 +6929,13 @@ namespace PartSculptor
             {
                 BuildWeldSampleHierarchy(binding.Source, binding.Animation.transform, root.transform, nodes);
                 if (sampleLight) PrepareWeldLightSamples(nodes);
-                // The current MU geometry bakes skins, so an animated bone
-                // cannot be represented by a retained transform track alone.
+                // Bone transforms are sampled by the same isolated hierarchy as rigid transforms.
+                // Never sample a clip for a skin that will be baked into a rigid mesh.
                 if (binding.Animation.GetComponentsInChildren<SkinnedMeshRenderer>(false).Any(r => r.enabled &&
                     WeldAnimationOwns(binding.Source.Part, r.transform) &&
-                    (r.transform == binding.Source.Model || r.transform.IsChildOf(binding.Source.Model))))
-                    throw new InvalidOperationException("Cannot export skinned animation '" + binding.Clip.name + "' as a rigid welded animation.");
+                    (r.transform == binding.Source.Model || r.transform.IsChildOf(binding.Source.Model)) &&
+                    !binding.Source.PreservedWeldSkins.Contains(r)))
+                    throw new InvalidOperationException("Cannot export animation '" + binding.Clip.name + "': skin was not planned for native export.");
                 double requested = Math.Ceiling(duration * Math.Max(60.0, binding.Clip.frameRate));
                 if (double.IsNaN(requested) || double.IsInfinity(requested) || requested > 3600 || requested * (nodes.Count + nodes.Sum(n => n.Extra.Count)) > 2000000)
                     throw new InvalidOperationException("Weld animation is too large to sample safely: " + binding.Clip.name);
@@ -6831,6 +6981,8 @@ namespace PartSculptor
                     if (!changed.Any(v => v)) continue;
                     node.Path = WeldAnimationPath(binding.Source, node.Source, sourceIndex);
                     binding.Source.AnimatedWeldTransforms.Add(node.Source);
+                    if (sampleDrill && node.Source != binding.Source.Model)
+                        binding.Source.DrillAnimatedWeldTransforms.Add(node.Source);
                     for (int axis = 0; axis < 10; ++axis)
                     {
                         if (!changed[axis]) continue;
@@ -6863,7 +7015,8 @@ namespace PartSculptor
                 var curves = new List<WeldSampleCurve>();
                 var paths = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var binding in group.Bindings)
-                    foreach (WeldSampleCurve curve in SampleWeldAnimation(binding, sources.IndexOf(binding.Source), group.Duration, MorphedPartExporter.IsWeldLightModule(group.Module)))
+                    foreach (WeldSampleCurve curve in SampleWeldAnimation(binding, sources.IndexOf(binding.Source), group.Duration, MorphedPartExporter.IsWeldLightModule(group.Module),
+                        MorphedPartExporter.IsWeldAnimationGroup(group.Module) && MorphedPartExporter.HasWeldDrillImpact(group.Source)))
                     {
                         if (!paths.Add(curve.Path + "\n" + curve.Property))
                             throw new InvalidOperationException("Overlapping animation bindings for '" + group.Name + "': " + curve.Path);
@@ -6917,10 +7070,37 @@ namespace PartSculptor
             w.Write(name); V(w, p); V4(w, new Vector4(q.x, q.y, q.z, q.w)); V(w, s);
             w.Write(TagLayer); w.Write(tag); w.Write(layer);
         }
+        // A trigger-only source can contribute visuals and interaction volumes to a
+        // weld without contributing physical collision. Require positive prefab
+        // evidence rather than treating any failed collider export as acceptable.
+        // Check owned active objects outside the model too: an omitted physical
+        // collider there must not be mistaken for an intentionally trigger-only part.
+        bool HasAuthoredTriggerOnlyGeometry(Transform model)
+        {
+            bool hasAuthoredTrigger = false;
+            foreach (Collider c in part.GetComponentsInChildren<Collider>(false))
+            {
+                if (c == null || !c.gameObject.activeInHierarchy || c.GetComponentInParent<Part>() != part ||
+                    IsSurfaceAttachHelper(c.transform)) continue;
+                Collider original = FindPrefabCollider(part, c);
+                if (!c.isTrigger || original == null || !original.isTrigger) return false;
+                MeshCollider mc = c as MeshCollider;
+                if (mc != null && !FaceMorphSupport.IsAuxiliaryCollision(c.transform) &&
+                    ((morph != null && morph.IsExportBodyCollider(mc)) || FaceMorphSupport.IsConventionalExportBody(mc)))
+                    return false;
+                if (!c.enabled || !original.enabled || !SupportedCollider(c) ||
+                    (c.transform != model && !c.transform.IsChildOf(model))) continue;
+                bool exportedTrigger;
+                if (removeIVA || (exportColliders.TryGetValue(c, out exportedTrigger) && exportedTrigger))
+                    hasAuthoredTrigger = true;
+            }
+            return hasAuthoredTrigger;
+        }
+
         void ValidateGeometry(int beforeRender, int beforeSolid, bool visualOnly = false)
         {
             string label = part.partInfo != null ? part.partInfo.title + " (" + part.name + ")" : part.name;
-            if (renderCount == beforeRender || solidCount == beforeSolid)
+            if (renderCount == beforeRender || (!visualOnly && solidCount == beforeSolid))
                 DumpColliderDiagnostics();
             if (renderCount == beforeRender)
                 throw new InvalidOperationException("Selected part has no exportable visible geometry: " + label);
@@ -7199,6 +7379,17 @@ namespace PartSculptor
             }
         }
 
+        // Moving drill tips must be able to penetrate terrain. The MU collider
+        // record cannot preserve the enabled flag of an editor-disabled collider.
+        // Restrict the exception to moving branches of retained drill group clips;
+        // the stationary drill body and other parts keep their normal physics.
+        bool IsMovingWeldDrillCollider(Collider c)
+        {
+            return bakeSkinnedMeshes && !removeIVA && currentWeldSource != null &&
+                currentWeldSource.DrillAnimatedWeldTransforms.Any(t =>
+                    t == c.transform || c.transform.IsChildOf(t));
+        }
+
         void PrepareExportColliders(Transform model)
         {
             exportColliders.Clear();
@@ -7248,6 +7439,23 @@ namespace PartSculptor
                         "; tag=" + evaTag + "; layer=" + EvaTriggerLayer + "; trigger=True; liveTag=" + c.gameObject.tag +
                         "; liveLayer=" + c.gameObject.layer + "; liveEnabled=" + c.enabled +
                         "; prefabTag=" + (original == null ? "no match" : original.gameObject.tag));
+                    continue;
+                }
+                if (IsMovingWeldDrillCollider(c))
+                {
+                    if (!c.enabled)
+                    {
+                        LogExportCollider(c, original, "[weld-drill-collider] skipped disabled moving drill collider");
+                        continue;
+                    }
+                    if (!SupportedCollider(c))
+                    {
+                        DumpColliderDiagnostics();
+                        throw new InvalidOperationException("Unsupported moving drill collider: " + part.name + "/" + c.name);
+                    }
+                    exportColliders.Add(c, true);
+                    LogExportCollider(c, original, "[weld-drill-collider] moving drill collider exported as trigger");
+                    Log.Info("[weld-drill-collider] " + ColliderPath(c.transform) + "; liveTrigger=" + c.isTrigger + "; exportedTrigger=True");
                     continue;
                 }
                 bool auxiliary = FaceMorphSupport.IsAuxiliaryCollision(c.transform);
@@ -7366,7 +7574,9 @@ namespace PartSculptor
                         w.Write(Child);
                         TransformRecord(w, exportName + "_skin_" + ++skinIndex, Vector3.zero, Quaternion.identity, Vector3.one, eva ? "Untagged" : exportTag, 0);
                     }
-                    WriteBakedSkin(w, skin);
+                    if (currentWeldSource != null && currentWeldSource.PreservedWeldSkins.Contains(skin))
+                        WriteNativeWeldSkin(w, skin);
+                    else WriteBakedSkin(w, skin);
                     if (hasVisual) w.Write(EndChild);
                     hasVisual = true;
                 }
@@ -7515,7 +7725,14 @@ namespace PartSculptor
             return ((candidate.size - live.size).magnitude +
                 (candidate.center - live.center).magnitude) / size;
         }
+        void WriteNativeWeldSkin(BinaryWriter w, SkinnedMeshRenderer skin)
+        {
+            WriteVisualMesh(w, skin, skin.sharedMesh, skin);
+            WeldVariantLog.Info("[weld-skin] source=" + weldSourceIndex + "; mesh=" + skin.name + "; bones=" + skin.bones.Length);
+        }
         void WriteVisualMesh(BinaryWriter w, Renderer renderer, Mesh mesh)
+        { WriteVisualMesh(w, renderer, mesh, null); }
+        void WriteVisualMesh(BinaryWriter w, Renderer renderer, Mesh mesh, SkinnedMeshRenderer nativeSkin)
         {
             if (!renderer.gameObject.activeInHierarchy || !renderer.enabled)
                 throw new InvalidOperationException("Inactive or disabled export renderer: " + renderer.name);
@@ -7549,9 +7766,13 @@ namespace PartSculptor
             if (slots.Length < mesh.subMeshCount)
                 throw new InvalidOperationException("Material/submesh mismatch: " + renderer.name);
             if (retainedSlots.Count == 0) return;
-            w.Write(Filter); WriteMesh(w, mesh, true, retainedSlots);
-            w.Write(RendererRecord); w.Write((byte)(renderer.shadowCastingMode != ShadowCastingMode.Off ? 1 : 0));
-            w.Write((byte)(renderer.receiveShadows ? 1 : 0));
+            if (nativeSkin == null)
+            {
+                w.Write(Filter); WriteMesh(w, mesh, true, retainedSlots);
+                w.Write(RendererRecord); w.Write((byte)(renderer.shadowCastingMode != ShadowCastingMode.Off ? 1 : 0));
+                w.Write((byte)(renderer.receiveShadows ? 1 : 0));
+            }
+            else w.Write(SkinnedRendererRecord);
             w.Write(retainedSlots.Count);
             foreach (int slot in retainedSlots)
             {
@@ -7560,6 +7781,20 @@ namespace PartSculptor
                 int index = materials.IndexOf(m);
                 if (index < 0) { index = materials.Count; materials.Add(m); }
                 w.Write(index);
+            }
+            if (nativeSkin != null)
+            {
+                // MU v5 skin record: material indices, local bounds, quality,
+                // offscreen flag, ordered bone names, then the weighted mesh.
+                Bounds bounds = nativeSkin.localBounds;
+                V(w, bounds.center); V(w, bounds.size);
+                w.Write((int)nativeSkin.quality);
+                w.Write((byte)1); // Recalculate bounds as the bones animate.
+                Transform[] bones = nativeSkin.bones;
+                w.Write(bones.Length);
+                foreach (Transform bone in bones)
+                    w.Write(MorphedPartExporter.WeldExportTransformName(currentWeldSource, bone));
+                WriteMesh(w, mesh, true, retainedSlots, bones.Length);
             }
             ++renderCount;
         }
@@ -7648,7 +7883,7 @@ namespace PartSculptor
             if (capsule != null) { w.Write(CapsuleRecord); w.Write(flag); F(w, capsule.radius); F(w, capsule.height); w.Write(capsule.direction); V(w, capsule.center); return; }
             throw new InvalidOperationException("Unsupported collider: " + c.GetType().Name);
         }
-        static void WriteMesh(BinaryWriter w, Mesh m, bool visual, List<int> retainedSlots = null)
+        static void WriteMesh(BinaryWriter w, Mesh m, bool visual, List<int> retainedSlots = null, int boneCount = 0)
         {
             if (m == null || !m.isReadable || m.vertexCount == 0 || m.subMeshCount == 0) throw new InvalidOperationException("Missing or unreadable mesh.");
             int count = m.vertexCount;
@@ -7663,6 +7898,28 @@ namespace PartSculptor
                 Vector4[] tangents = m.tangents; if (tangents.Length == count) { w.Write(Tangents); foreach (Vector4 v in tangents) V4(w, v); }
                 Color32[] colors = m.colors32; if (colors.Length == count) { w.Write(VertexColors); foreach (Color32 c in colors) { w.Write(c.r); w.Write(c.g); w.Write(c.b); w.Write(c.a); } }
             }
+            if (boneCount > 0)
+            {
+                BoneWeight[] weights = m.boneWeights;
+                Matrix4x4[] poses = m.bindposes;
+                if (weights.Length != count || poses.Length != boneCount)
+                    throw new InvalidOperationException("Invalid weighted mesh data.");
+                w.Write(BoneWeights);
+                foreach (BoneWeight weight in weights)
+                {
+                    WriteBoneInfluence(w, weight.boneIndex0, weight.weight0, boneCount);
+                    WriteBoneInfluence(w, weight.boneIndex1, weight.weight1, boneCount);
+                    WriteBoneInfluence(w, weight.boneIndex2, weight.weight2, boneCount);
+                    WriteBoneInfluence(w, weight.boneIndex3, weight.weight3, boneCount);
+                    if (Mathf.Abs(weight.weight0 + weight.weight1 + weight.weight2 + weight.weight3 - 1f) > 0.01f)
+                        throw new InvalidOperationException("Unsupported non-normalized skin weights.");
+                }
+                w.Write(BindPoses); w.Write(poses.Length);
+                foreach (Matrix4x4 pose in poses)
+                    for (int row = 0; row < 4; ++row)
+                        for (int column = 0; column < 4; ++column)
+                            F(w, pose[row, column]);
+            }
             for (int exportedSlot = 0; exportedSlot < submeshCount; ++exportedSlot)
             {
                 int i = retainedSlots == null ? exportedSlot : retainedSlots[exportedSlot];
@@ -7672,6 +7929,14 @@ namespace PartSculptor
                 foreach (int index in indices) { if (index < 0 || index >= count) throw new InvalidOperationException("Invalid mesh index."); w.Write(index); }
             }
             w.Write(MeshEnd);
+        }
+        static void WriteBoneInfluence(BinaryWriter w, int index, float weight, int boneCount)
+        {
+            if (float.IsNaN(weight) || float.IsInfinity(weight) || weight < 0f || weight > 1f ||
+                (weight > 0f && (index < 0 || index >= boneCount)))
+                throw new InvalidOperationException("Invalid skin bone influence.");
+            w.Write(weight == 0f ? 0 : index);
+            F(w, weight);
         }
         void WriteMaterial(BinaryWriter w, Material m)
         {

@@ -43,7 +43,7 @@ class WeldLight(unittest.TestCase):
         self.assertIn('UnityEngine.Object.DestroyImmediate(node.SampleMaterial);',E)
     def test_loaded_bindings_and_diagnostics(self):
         self.assertIn('modules.Where(HasWeldAnimationName)',E)
-        self.assertIn('Where(MorphedPartExporter.HasWeldAnimationName)',L)
+        self.assertIn('SelectMany(MorphedPartExporter.WeldConfiguredAnimationNames)',L)
         self.assertIn('if (!string.IsNullOrEmpty(light.animationName)) names.Add(light.animationName);',S)
         self.assertIn('boundLights=',S)
 if __name__=='__main__': unittest.main()

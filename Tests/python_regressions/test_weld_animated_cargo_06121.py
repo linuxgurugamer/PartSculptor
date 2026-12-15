@@ -14,7 +14,7 @@ class AnimatedCargoWeld(unittest.TestCase):
                       'source.AnimationProviders.Add(module, group)', 'source.OwnedAnimationGroups.Add(group)']:
             self.assertIn(token, PLAN)
         self.assertNotIn('source.MergedModules.Add(module)', PLAN)
-        self.assertIn('if (IsWeldAnimationModule(module) || IsWeldCargoBay(module)) continue;', S)
+        self.assertIn('if (IsWeldAnimationModule(module) || IsWeldCargoBay(module) || IsWeldAnimationGroup(module)) continue;', S)
     def test_clip_names_layers_and_ids(self):
         for token in ['name = stem + "_" + (++suffix).ToString', 'definition.AddValue("animationName", group.Name)',
                       'definition.SetValue("layer", groups.Count', 'SetValue("moduleID", unique, true)']:
