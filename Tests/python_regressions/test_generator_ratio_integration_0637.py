@@ -8,21 +8,20 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 FUEL=(ROOT/'PartSculptor/GeneratedFuelConfig.cs').read_text()
-SCAN=(ROOT/'EngineRatioScanner/EngineRatioScanner.cs').read_text()
 
 def f32(value): return struct.unpack('f', struct.pack('f',value))[0]
 
 class GeneratorRatioIntegration(unittest.TestCase):
-    def test_scanner_independent_project_and_build(self):
+    def test_scanner_external_dependency(self):
         ns={'m':'http://schemas.microsoft.com/developer/msbuild/2003'}
         project=ET.parse(ROOT/'PartSculptor/PartSculptor.csproj')
-        self.assertTrue(any('EngineRatioScanner.csproj' in n.attrib['Include'] for n in project.findall('.//m:ProjectReference',ns)))
-        scanner=ET.parse(ROOT/'EngineRatioScanner/EngineRatioScanner.csproj')
-        self.assertEqual(scanner.find('.//m:AssemblyName',ns).text,'EngineRatioScanner')
-        self.assertIn('EngineRatioScanner/EngineRatioScanner.csproj',(ROOT/'PartSculptor.slnx').read_text())
-        self.assertIn('2:EngineRatioScanner,EngineRatioScanner/EngineRatioScanner.csproj',(ROOT/'jenkins.txt').read_text())
+        scanner=next(n for n in project.findall('.//m:Reference',ns) if n.attrib['Include']=='EngineRatioScanner')
+        self.assertEqual(scanner.find('m:HintPath',ns).text, r'$(KSPDIR)\GameData\SpaceTuxLibrary\Plugins\EngineRatioScanner.dll')
+        self.assertFalse((ROOT/'EngineRatioScanner').exists())
+        self.assertNotIn('EngineRatioScanner.csproj',(ROOT/'PartSculptor.slnx').read_text())
+        self.assertNotIn('2:EngineRatioScanner,',(ROOT/'jenkins.txt').read_text())
         for script in ('deploy.bat','buildRelease.bat'):
-            self.assertIn('copy /Y "%1EngineRatioScanner.dll"',(ROOT/script).read_text())
+            self.assertNotIn('EngineRatioScanner.dll',(ROOT/script).read_text())
         self.assertIn('KSPAssemblyDependency("EngineRatioScanner", 1, 0)',(ROOT/'PartSculptor/Properties/AssemblyInfo.cs').read_text())
     def test_no_existing_part_import(self):
         for token in ('ImportExisting','OriginalSubtype','OriginalTank','replaceExisting','EmitExistingB9','Save ModuleManager patch','importProblem','conversionProblems','replacementProblem'):
@@ -31,8 +30,7 @@ class GeneratorRatioIntegration(unittest.TestCase):
     def test_ratio_picker_and_scan_contract(self):
         for token in ('RatioScanner.Ratios','RatioScanner.IsReady','selectedRatio.Resources','RatioProposal()','ratioSetup.Resources.Clear()','ratioSetup.Resources.AddRange(proposed.Resources)','resource.FuelRatio * UnitVolume(row)','selectedRatio.Resources[i].FuelRatio / total','Queue(ApplyTankRatio)','Apply tank ratio...'):
             self.assertIn(token,FUEL)
-        for token in ('IntakeAir','ElectricCharge','uniqueMixtures','VolumeFraction','MassFraction','KSPAddon.Startup.MainMenu','FuelConfiguration','ModuleManager.ConfigCache'):
-            self.assertIn(token,SCAN)
+        # Scanner implementation is external; its internal contract is tested in its own project.
     def test_named_setups_and_outputs(self):
         for token in ('Normal resources','Setup name','setupNames.Add(name)','SetupId(Setups[i].Name.Trim())','tankGuiNames','tankSwitchNames','titles.Add(setup.Name.Trim())','if (stock) foreach (Resource r in Setups[0].Resources)'):
             self.assertIn(token,FUEL)

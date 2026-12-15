@@ -34,9 +34,9 @@ Integrated into PartSculptor 0.0.6.172 from FuelSwitchConfigurator **0.1.2.45**.
 - ToolbarController
 - ClickThroughBlocker
 - SpaceTuxLibrary
-- EngineRatioScanner (separate DLL used by the configurator)
+- EngineRatioScanner (DLL supplied by SpaceTuxLibrary)
 
-Install PartSculptor. The configurator is built into `PartSculptor.dll`; no separate `FuelSwitchConfigurator.dll` is required. Remove the old standalone DLL to avoid duplicate editor sessions, but keep its Generated and PluginData directories. Keep only one compatible EngineRatioScanner.dll in GameData. The source archive is not a compiled installation.
+Install PartSculptor. The configurator is built into `PartSculptor.dll`; no separate `FuelSwitchConfigurator.dll` is required. Remove the old standalone DLL to avoid duplicate editor sessions, but keep its Generated and PluginData directories. Use the EngineRatioScanner.dll supplied by SpaceTuxLibrary; remove obsolete copies from PartSculptor/Plugins. The source archive is not a compiled installation.
 
 B9 Part Switch, Firespitter and Interstellar Fuel Switch are optional for generating configurations; install the appropriate switcher to use its generated configuration in game.
 
@@ -288,7 +288,7 @@ New generated patches include a versioned, checksum-bound editor snapshot in com
 
 ## Engine Ratio Scanner
 
-EngineRatioScanner is a separate .NET Framework 4.8 project and DLL. It runs at the main menu after the part loader and ModuleManager, scanning loaded engine modules, derived and multimode engines, nested propellant variants and Interstellar FuelConfiguration declarations. Duplicate normalized mixtures are combined into one summary entry. IntakeAir and ElectricCharge are excluded before normalization; no craft or part is modified.
+EngineRatioScanner is an external assembly supplied by SpaceTuxLibrary. It runs at the main menu after the part loader and ModuleManager, scanning loaded engine modules, derived and multimode engines, nested propellant variants and Interstellar FuelConfiguration declarations. Duplicate normalized mixtures are combined into one summary entry. IntakeAir and ElectricCharge are excluded before normalization; no craft or part is modified.
 
 The scanner logs resource ratios, densities, liters per unit, unit/volume/mass percentages and capacity per 1,000 L to `KSP.log` with the prefix `[FuelSwitchConfigurator:EngineRatios]`. Runtime-only engine changes and unresolved variant overrides may not be represented.
 
@@ -336,7 +336,7 @@ The integrated configurator source is in `PartSculptor/FuelSwitchConfigurator/`.
 | `PresetManager.cs` | ConfigNode preset library, JSON sharing, validation, queued actions and application |
 | `VolumeMath.cs` | Shared model volume, resource volumes, tank limits, proportional scaling and resource allocation |
 
-The classes are private implementation components of `EditorWindow`; the snapshot serializer is static and works on explicit snapshot data. The separate `EngineRatioScanner` project remains unchanged. This organization does not introduce a new patch, preset or saved-snapshot format.
+The classes are private implementation components of `EditorWindow`; the snapshot serializer is static and works on explicit snapshot data. The `EngineRatioScanner` assembly is supplied by SpaceTuxLibrary. This organization does not introduce a new patch, preset or saved-snapshot format.
 
 All six source files are compiled into PartSculptor.dll. The scanner is built separately. Existing patch, preset and snapshot formats and paths are unchanged.
 

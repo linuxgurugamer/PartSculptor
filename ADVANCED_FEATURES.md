@@ -607,11 +607,13 @@ Supported systems:
 
 ## EngineRatioScanner Integration
 
-Optional support exists for:
+Engine ratio support uses the external assembly supplied by SpaceTuxLibrary:
 
 ```text
-EngineRatioScanner.dll
+GameData/SpaceTuxLibrary/Plugins/EngineRatioScanner.dll
 ```
+
+PartSculptor no longer builds or packages this assembly. Remove obsolete copies from PartSculptor/Plugins when upgrading.
 
 Capabilities:
 

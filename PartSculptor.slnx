@@ -10,5 +10,5 @@
     <File Path="PartSculptor.version" />
   </Folder>
   <Project Path="PartSculptor/PartSculptor.csproj" Id="39c7384a-b532-4277-bd28-27ff6a1be9af" />
-  <Project Path="EngineRatioScanner/EngineRatioScanner.csproj" Id="a1e2255b-3349-4dd0-8f8a-df17513cd8a1" />
+
 </Solution>

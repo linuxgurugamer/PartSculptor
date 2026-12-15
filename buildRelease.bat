@@ -35,11 +35,6 @@ set ZIP="d:\Program Files\7-zip\7z.exe"
 rem Copy files to GameData locations
 
 copy /Y "%1%2" "%GAMEDATA%\%GAMEDIR%\Plugins"
-if not exist "%1EngineRatioScanner.dll" (
-    echo Missing EngineRatioScanner.dll
-    exit /b 1
-)
-copy /Y "%1EngineRatioScanner.dll" "%GAMEDATA%\%GAMEDIR%\Plugins"
 copy /Y %VERSIONFILE% %GAMEDATA%\%GAMEDIR%
 copy /Y Changelog.md %GAMEDATA%\%GAMEDIR%
 copy /Y Version.md %GAMEDATA%\%GAMEDIR%

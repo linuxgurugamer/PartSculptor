@@ -1,5 +1,8 @@
 Changelog
 
+0.0.6.202 (2026-12-15)
+	Use the EngineRatioScanner assembly supplied by SpaceTuxLibrary; remove the bundled scanner project and build/deployment entries. Replace PartSculptor.csproj with the supplied project file.
+
 0.0.6.201 (2026-12-14)
 	Distribute DefaultFuelPresets.cfg separately from the user FuelPresets.cfg library; load defaults only if the user file is absent and always save the complete library to the user file.
 

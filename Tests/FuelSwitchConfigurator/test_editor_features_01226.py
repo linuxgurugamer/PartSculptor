@@ -11,7 +11,7 @@ class EditorFeatures(unittest.TestCase):
     def test_version(self):
         self.assertEqual(json.loads((ROOT/'PartSculptor.version').read_text())['VERSION']['BUILD'], 173)
         self.assertIn('0.0.6.174', (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
-        self.assertIn('1.1.0.0', (ROOT/'EngineRatioScanner/AssemblyVersion.cs').read_text(encoding='utf-8-sig'))
+        self.assertIn(r'GameData\SpaceTuxLibrary\Plugins\EngineRatioScanner.dll', (ROOT/'PartSculptor/PartSculptor.csproj').read_text(encoding='utf-8-sig'))
         self.assertIn('Merge FuelSwitchConfigurator 0.1.2.45', (ROOT/'Changelog.md').read_text())
     def test_mass_cost_convention(self):
         for original, base, expected in [('0.30','0.20','0.10'),('0.15','0.20','-0.05'),('600','500','100'),('450','500','-50')]:
