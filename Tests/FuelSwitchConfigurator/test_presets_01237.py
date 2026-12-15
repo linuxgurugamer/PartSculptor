@@ -8,7 +8,7 @@ class Presets(unittest.TestCase):
         self.assertIn('|| i == (int)EditorPane.Presets',S)
         self.assertIn('pendingPresetAction = null; RunPresetAction(action);',S)
         pane=section('void DrawPresetsPane()', 'void DrawSwitchersPane(')
-        for text in ('Save setup as preset','Save all setups as group','Save engine ratio as preset','Apply preset','Add preset/group as setups','Import file','Export selected','Export all','Import clipboard','Filter name/category'):
+        for text in ('Save current setup as preset','Save all setups as group','Save engine ratio as preset','Apply preset','Add preset/group as setups','Import file','Export selected','Export all','Import clipboard','Filter name/category'):
             self.assertIn(text,pane)
     def test_normalization_and_scaling(self):
         self.assertIn('f.weight /= sum',S)
@@ -30,7 +30,7 @@ class Presets(unittest.TestCase):
         self.assertIn('if (RestrictedEdit) throw',m)
         self.assertNotIn('target.MassAdjustment =',m)
     def test_persistence_and_sharing(self):
-        self.assertIn('GameData/FuelSwitchConfigurator/PluginData/FuelPresets.json',S)
+        self.assertIn('GameData/PartSculptor/PluginData/FuelPresets.cfg',S)
         self.assertIn('JsonUtility.ToJson(doc, true)',S)
         self.assertIn('JsonUtility.FromJson<PresetDocument>',S)
         self.assertIn('doc.version != 1',S)

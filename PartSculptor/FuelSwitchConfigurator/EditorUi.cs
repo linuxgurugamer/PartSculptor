@@ -178,7 +178,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.Label("Overwrite the existing file?");
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Overwrite")) editor.overwriteDecision = 1;
-                if (GUILayout.Button("Cancel")) editor.overwriteDecision = -1;
+                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.overwriteRect)) editor.overwriteDecision = -1;
                 GUILayout.EndHorizontal();
                 GUI.DragWindow();
             }
@@ -199,7 +199,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUI.enabled = enabled && !editor.GeneratedDirty;
                 if (GUILayout.Button("Refresh")) editor.refreshGeneratedRequested = true;
                 GUI.enabled = enabled;
-                if (GUILayout.Button("Close"))
+                if (GUILayout.Button("Close") | WindowCloseButton.Draw(editor.generatedRect))
                 {
                     if (editor.GeneratedDirty) editor.BrowserStatus("Save or discard unsaved CFG edits before closing.", true);
                     else editor.closeGeneratedBrowser = true;
@@ -365,7 +365,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     (editor.pendingPartSelection != null ? editor.pendingPartSelection.partInfo.title : "the new part") + "?");
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Discard and switch")) editor.partSelectionDecision = 1;
-                if (GUILayout.Button("Cancel")) editor.partSelectionDecision = 2;
+                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.discardRect)) editor.partSelectionDecision = 2;
                 GUILayout.EndHorizontal();
                 GUI.DragWindow();
             }
@@ -458,7 +458,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
                 if (!editor.sculptedMode && GUILayout.Button("Clear", GUILayout.Width(70)))
                     editor.clearRequested = true; // Apply on the next Layout to avoid changing the control tree mid-event.
-                bool closeRequested = GUILayout.Button("Close", GUILayout.Width(70));
+                bool closeRequested = GUILayout.Button("Close", GUILayout.Width(70)) | WindowCloseButton.Draw(editor.rect);
                 GUILayout.EndHorizontal();
                 if (editor.activePane == EditorPane.Part || editor.activePane == EditorPane.Switchers || editor.activePane == EditorPane.Presets)
                     DrawHistory(oldEnabled);
@@ -728,15 +728,23 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.Label("Category", GUILayout.Width(65)); 
                 library.presetCategory = GUILayout.TextField(library.presetCategory, 100);
                 GUILayout.EndHorizontal();
+                string nameProblem = library.SaveNameProblem;
+                if (nameProblem != null) DrawWarning(nameProblem);
+                bool canSaveName = nameProblem == null;
                 GUILayout.BeginHorizontal();
-                GUI.enabled = enabled && library.presetsLoaded && editor.HasConfiguration && editor.setups.Count > 0;
-                if (GUILayout.Button("Save setup as preset")) 
+                GUI.enabled = enabled && library.presetsLoaded && editor.HasConfiguration && editor.setups.Count > 0 && canSaveName;
+                if (GUILayout.Button("Save current setup as preset")) 
                     library.QueuePreset(() => library.SaveSetupPreset(false));
                 if (GUILayout.Button("Save all setups as group")) 
                     library.QueuePreset(() => library.SaveSetupPreset(true));
                 GUI.enabled = enabled;
                 if (GUILayout.Button(library.showPresetRatios ? "Hide engine ratios" : "Engine ratios...")) library.QueuePreset(() => library.showPresetRatios = !library.showPresetRatios);
                 GUILayout.EndHorizontal();
+                GUI.enabled = enabled && library.presetsLoaded && library.CanCopyCurrentTank && canSaveName;
+                if (GUILayout.Button("Save current tank as preset"))
+                    library.QueuePreset(library.SaveCurrentTankPreset);
+                GUI.enabled = enabled;
+                GUILayout.Label("Current tank copies the live part's resources and fill percentages, not unsaved setup edits.");
                 if (library.showPresetRatios)
                 {
                     if (!RatioScanner.IsReady) DrawWarning("Engine ratio scan not ready.");
@@ -745,7 +753,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     foreach (var r in RatioScanner.Ratios)
                         if (r.Label.IndexOf(library.presetRatioSearch, StringComparison.OrdinalIgnoreCase) >= 0 && GUILayout.Toggle(library.presetRatio == r, r.Label)) library.QueuePreset(() => library.presetRatio = r);
                     GUILayout.EndScrollView();
-                    GUI.enabled = enabled && library.presetsLoaded && RatioScanner.IsReady && library.presetRatio != null;
+                    GUI.enabled = enabled && library.presetsLoaded && RatioScanner.IsReady && library.presetRatio != null && canSaveName;
                     if (GUILayout.Button("Save engine ratio as preset")) library.QueuePreset(library.SaveRatioPreset);
                     GUI.enabled = enabled;
                 }
@@ -765,7 +773,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 foreach (var p in library.presets.OrderBy(x => x.category).ThenBy(x => x.name))
                     if ((p.category + " " + p.name).IndexOf(library.presetFilter, StringComparison.OrdinalIgnoreCase) >= 0 &&
                         GUILayout.Toggle(library.selectedPreset == p, p.category + " / " + p.name + (p.group ? " [Group]" : ""), GUI.skin.button) && library.selectedPreset != p)
-                        library.QueuePreset(() => library.selectedPreset = p);
+                        library.QueuePreset(() => library.SelectPreset(p));
                 GUILayout.EndScrollView();
                 GUILayout.EndVertical();
                 GUILayout.BeginVertical();
@@ -800,6 +808,22 @@ namespace PartSculptor.FuelSwitchConfigurator
                 if (GUILayout.Button("Add preset/group as setups")) library.QueuePreset(() => library.ApplySelectedPreset(true));
                 GUI.enabled = enabled;
                 GUILayout.EndHorizontal();
+                // Deletion is explicit and confirmed for the selected entry only.
+                FuelPreset deleteTarget = library.selectedPreset;
+                GUI.enabled = enabled && library.presetsLoaded && deleteTarget != null;
+                if (GUILayout.Button(deleteTarget != null && deleteTarget.group ? "Delete group" : "Delete preset"))
+                    library.QueuePreset(() => library.RequestDeletePreset(deleteTarget));
+                GUI.enabled = enabled;
+                if (library.pendingDeletePreset != null && library.pendingDeletePreset == deleteTarget)
+                {
+                    GUILayout.BeginVertical(GUI.skin.box);
+                    GUILayout.Label("Delete " + (deleteTarget.group ? "group " : "preset ") + deleteTarget.category + " / " + deleteTarget.name + "? This cannot be undone.");
+                    GUILayout.BeginHorizontal();
+                    if (GUILayout.Button("Confirm delete")) library.QueuePreset(() => library.DeletePreset(deleteTarget));
+                    if (GUILayout.Button("Cancel")) library.QueuePreset(() => library.pendingDeletePreset = null);
+                    GUILayout.EndHorizontal();
+                    GUILayout.EndVertical();
+                }
                 GUILayout.Label("Presets scale to available volume; part-specific mass/cost and switcher metadata are not copied.");
                 GUILayout.BeginHorizontal(); GUILayout.Label("Share file:"); library.presetFile = GUILayout.TextField(library.presetFile, 128); GUILayout.EndHorizontal();
                 GUILayout.Label("Files: KSP/FuelSwitchConfiguratorPresets/");
@@ -935,6 +959,8 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.RefreshEditorLock();
                 }
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
+                if (GUILayout.Button("Copy tank / setup to preset..."))
+                    editor.requestedPane = EditorPane.Presets;
                 if (!RatioScanner.IsReady) DrawWarning("Engine ratio scan unavailable or not yet complete.");
                 GUILayout.EndVertical();
                 GUILayout.EndHorizontal();
@@ -1044,7 +1070,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUI.enabled = old && editor.selectedRatio != null && editor.Volume.SetupLimit(editor.ratioSetup) > 0;
                 if (GUILayout.Button("Apply")) editor.ApplyTankRatio();
                 GUI.enabled = old;
-                if (GUILayout.Button("Cancel")) editor.pickingRatio = false;
+                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.ratioRect)) editor.pickingRatio = false;
                 GUILayout.EndHorizontal();
                 GUI.DragWindow();
             }
@@ -1081,7 +1107,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         editor.SetStatus("", false);
                     }
                 }
-                if (GUILayout.Button("Cancel")) 
+                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.pickerRect))
                     editor.pickingResources = false;
                 GUILayout.EndHorizontal();
                 GUI.DragWindow();

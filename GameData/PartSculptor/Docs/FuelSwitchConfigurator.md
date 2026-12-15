@@ -163,17 +163,22 @@ This replaces the entire resource list, preserves the setup name and uses its fu
 
 The **Presets** tab provides a reusable library of fuel mixtures, independent of individual part configurations. It is available even before selecting a part.
 
-The Stock category includes four defaults: Liquid fuel (LiquidFuel), Liquid Fuel/Oxidizer (9:11 resource-unit ratio), Oxidizer, and Monoprop (MonoPropellant). All start at 100% fill and scale to the destination capacity. Defaults are added when the library loads, without replacing matching user presets.
+The Stock category includes four defaults: Liquid fuel (LiquidFuel), Liquid Fuel/Oxidizer (9:11 resource-unit ratio), Oxidizer, and Monoprop (MonoPropellant). All start at 100% fill and scale to the destination capacity. The initial presets are distributed in `PluginData/DefaultFuelPresets.cfg`, not hardcoded in the plugin. They are loaded only when `FuelPresets.cfg` does not exist. Loading an existing user library never adds or restores deleted presets.
 
 ### Creating presets
 
 1. Enter a **Name** and **Category** (the default category is `General`).
 2. Select one of the following actions:
-   - **Save setup as preset** saves the current setup.
+   - **Save current tank as preset** copies the selected live craft part's current resources with positive maximum capacity, including their resource-unit ratios and actual fill percentages. It works even when the editable stock setup is empty. For a switched tank this captures the active tank, not every available subtype. It is unavailable for a pending welded assembly, external CFG or saved configuration not tied to the live tank.
+   - **Save current setup as preset** saves the current editable setup (including unsaved edits).
    - **Save all setups as group** saves all setups in their current order.
    - **Engine ratios...** opens a searchable scanner mixture list. Select a mixture and click **Save engine ratio as preset**. A tank is not required for this action.
 
+Use **Copy tank / setup to preset...** on Switchers to open the Presets tab directly. Enter a name and category, then click the appropriate save button. All save actions require an entered, nonblank name unique across presets and groups in all categories (case-insensitive, ignoring surrounding whitespace). Save buttons are disabled until the name is valid; no automatic name or suffix is generated when saving. Existing import conflict handling is unchanged. The live part and editable setup are unchanged.
+
 Presets store normalized resource-unit ratios and fill percentages, not absolute capacities. Part-specific mass, cost and switcher metadata are not stored. The library can be filtered by name or category; select an entry to preview its resource volume proportions and fill percentages. Groups are identified by `[Group]`.
+
+To delete an entry, select it in the library, click **Delete preset** or **Delete group**, then confirm. Deletion removes only that saved library entry (including all setups in a group), not any current tank or editable setup. Deleted stock presets stay deleted after reload.
 
 ### Applying presets
 
@@ -190,8 +195,14 @@ Missing resource definitions, invalid ratios and incompatible restricted edits a
 The library is stored automatically in:
 
 ```text
-GameData/FuelSwitchConfigurator/PluginData/FuelPresets.json
+GameData/PartSculptor/PluginData/FuelPresets.cfg
 ```
+
+The library is a standard KSP config with a `PARTSCULPTOR_FUEL_PRESETS` root (`version = 1`), repeated `PRESET` nodes (`name`, `category`, `group`), nested `SETUP` nodes (`name`), and nested `RESOURCE` nodes (`name`, `weight`, `fill`). Weights are normalized resource-unit ratios and fill is a percentage. Names and categories must be plain config values, without braces, equals signs, comment markers or control characters.
+
+If upgrading from an older version, the previous JSON library is not automatically migrated or removed. Open `GameData/FuelSwitchConfigurator/PluginData/FuelPresets.json` and copy its contents into **Import clipboard** (or copy the file to `FuelSwitchConfiguratorPresets/` and use **Import file**). Existing import duplicate-name handling applies. The old library remains intact. JSON is still supported for sharing presets.
+
+The distributed defaults are stored in `GameData/PartSculptor/PluginData/DefaultFuelPresets.cfg`. If `FuelPresets.cfg` does not exist, the defaults are loaded instead. All saves (including deletions and imports) write the complete library to `FuelPresets.cfg`; the default file is never modified. Existing user libraries, including empty ones, take precedence and are not overwritten by installing the distributed defaults.
 
 Use **Reload library** to reread the saved library. To share presets, enter a JSON filename in **Share file**, then use:
 
@@ -299,7 +310,8 @@ All paths are relative to the KSP installation root.
 | --- | --- |
 | `GameData/PartSculptor/Plugins/` | PartSculptor and shared scanner DLLs |
 | `GameData/PartSculptor/Exported_Patches/` | Saved ModuleManager patches |
-| `GameData/FuelSwitchConfigurator/PluginData/FuelPresets.json` | Persistent preset library |
+| `GameData/PartSculptor/PluginData/FuelPresets.cfg` | Persistent user preset library |
+| `GameData/PartSculptor/PluginData/DefaultFuelPresets.cfg` | Distributed defaults, loaded only if the user library is absent |
 | `FuelSwitchConfiguratorExports/` | Drop-in CFG exports, outside GameData |
 | `FuelSwitchConfiguratorPresets/` | Preset sharing JSON, outside GameData |
 | `GameData/ModuleManager.ConfigCache` | Effective part configuration used for import when available |
@@ -321,7 +333,7 @@ The integrated configurator source is in `PartSculptor/FuelSwitchConfigurator/`.
 | `EditorUi.cs` | IMGUI windows, panes, controls, display and input handling |
 | `ConfigEmitter.cs` | ModuleManager patches, drop-in CFG blocks and original-config text |
 | `SnapshotSerializer.cs` | Versioned binary editor snapshots and the hashed CFG comment envelope |
-| `PresetManager.cs` | Preset library, JSON validation, import/export, queued actions and application |
+| `PresetManager.cs` | ConfigNode preset library, JSON sharing, validation, queued actions and application |
 | `VolumeMath.cs` | Shared model volume, resource volumes, tank limits, proportional scaling and resource allocation |
 
 The classes are private implementation components of `EditorWindow`; the snapshot serializer is static and works on explicit snapshot data. The separate `EngineRatioScanner` project remains unchanged. This organization does not introduce a new patch, preset or saved-snapshot format.

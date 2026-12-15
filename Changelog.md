@@ -1,5 +1,20 @@
 Changelog
 
+0.0.6.201 (2026-12-14)
+	Distribute DefaultFuelPresets.cfg separately from the user FuelPresets.cfg library; load defaults only if the user file is absent and always save the complete library to the user file.
+
+0.0.6.200 (2026-12-14)
+	Store the Fuel Switch Configurator library in PartSculptor/PluginData/FuelPresets.cfg using KSP ConfigNode syntax; distribute stock defaults in the file instead of code. Preserve JSON sharing.
+
+0.0.6.199 (2026-12-14)
+	Require unique entered names for fuel presets and groups, rename the current setup save action, and add confirmed persistent deletion of presets and groups.
+
+0.0.6.198 (2026-12-14)
+	Add a shared upper-right X close button to all custom IMGUI windows and modal/picker views, using their existing Close or Cancel actions.
+
+0.0.6.197 (2026-12-14)
+	Add a Switchers shortcut to Presets and save the selected live tank as a reusable resource-ratio/fill preset without changing its configuration.
+
 0.0.6.196 (2026-12-14)
 	Allow moving the welding window by dragging anywhere not occupied by an interactive control; preserve the resize grip.
 

@@ -858,7 +858,7 @@ namespace PartSculptor
                 if(GUI.Button(new Rect(10,y,w,32),"Reset to generated")){draft=generatedConfig;status="";}
                 if(GUI.Button(new Rect(20+w,y,w,32),"Save"))
                 {try{MorphedPartExporter.ValidateEditedConfig(draft,exportPartName,generated: true);fuelConfig.ValidatePreview(draft,generatedConfig);draft=MorphedPartExporter.StripExcludedExportModules(draft);savedConfig=draft;savedBaseline=generatedConfig;savedGeometryKey=geometryKey;requestedConfig=false;status="Config edits saved.";failed=false;}catch(Exception ex){status=ex.Message;failed=true;}}
-                if(GUI.Button(new Rect(30+2*w,y,w,32),"Cancel")){requestedConfig=false;status="";failed=false;}
+                if(GUI.Button(new Rect(30+2*w,y,w,32),"Cancel") | WindowCloseButton.Draw(window)){requestedConfig=false;status="";failed=false;}
                 GUI.DragWindow();return;
             }
             bool formEnabled=GUI.enabled;GUI.enabled=formEnabled&&!instantiating&&pendingPrimitive==null;
@@ -969,7 +969,7 @@ namespace PartSculptor
                 scroll.y=float.MaxValue;
             }
             GUI.enabled=old&&!instantiating&&pendingPrimitive==null;
-            if(GUI.Button(new Rect(30+2*buttonWidth,bottom,buttonWidth,32),"Close"))requestedClose=true;
+            if(GUI.Button(new Rect(30+2*buttonWidth,bottom,buttonWidth,32),"Close") | WindowCloseButton.Draw(window))requestedClose=true;
             GUI.enabled=old;
             GUI.DragWindow();
         }

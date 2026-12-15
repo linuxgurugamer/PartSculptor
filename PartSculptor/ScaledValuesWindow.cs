@@ -195,6 +195,7 @@ namespace PartSculptor
             // extend across the whole window rather than being clipped to a cell.
             DrawTooltipOverlay(windowRect.width, windowRect.height);
             // Register dragging last, after clickable controls.
+            if (WindowCloseButton.Draw(windowRect)) Close();
             GUI.DragWindow();
         }
 

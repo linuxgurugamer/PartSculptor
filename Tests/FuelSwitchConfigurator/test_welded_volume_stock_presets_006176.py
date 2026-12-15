@@ -1,6 +1,6 @@
 """Source-level and capacity arithmetic checks; actual editor behavior needs KSP."""
 import unittest
-from source_layout import SOURCES
+from source_layout import SOURCES, ROOT
 
 V = SOURCES['VolumeMath']
 P = SOURCES['PresetManager']
@@ -26,14 +26,14 @@ class WeldedVolumeAndStockPresets(unittest.TestCase):
         self.assertIn('Existing fuel capacity:', U)
         self.assertIn('if (editor.manualVolume > 0) return editor.manualVolume;', V)
 
-    def test_four_presets_and_non_destructive_merge(self):
-        for title, resource, weight in [('Liquid fuel','LiquidFuel',1),('Liquid Fuel/Oxidizer','LiquidFuel',9),('Oxidizer','Oxidizer',1),('Monoprop','MonoPropellant',1)]:
-            self.assertIn(f'StockPreset("{title}", new PresetFuel {{ name = "{resource}", weight = {weight}, fill = 100 }}', P)
-        self.assertIn('name = "Oxidizer", weight = 11, fill = 100', P)
-        self.assertIn('fuel.weight /= total', P)
-        self.assertIn('category = "Stock"', P)
-        self.assertIn('foreach (var preset in StockPresets())', P)
-        self.assertIn('string.Equals(x.category, preset.category, StringComparison.OrdinalIgnoreCase)', P)
+    def test_four_presets_in_distributed_cfg(self):
+        cfg = (ROOT / 'GameData/PartSculptor/PluginData/DefaultFuelPresets.cfg').read_text()
+        self.assertEqual(cfg.count('    PRESET\n'), 4)
+        for title, resource, weight in [('Liquid fuel','LiquidFuel','1'),('Liquid Fuel/Oxidizer','LiquidFuel','0.45'),('Oxidizer','Oxidizer','1'),('Monoprop','MonoPropellant','1')]:
+            self.assertIn(f'name = {title}\n        category = Stock', cfg)
+            self.assertIn(f'name = {resource}\n                weight = {weight}\n                fill = 100', cfg)
+        self.assertIn('name = Oxidizer\n                weight = 0.55', cfg)
+        self.assertNotIn('StockPreset(', P)
 
     def test_capacity_arithmetic(self):
         # 180 LF + 220 OX, 5 L/unit, is 2,000 L even if the tank is empty.

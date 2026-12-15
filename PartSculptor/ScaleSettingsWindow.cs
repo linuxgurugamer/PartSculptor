@@ -821,7 +821,7 @@ namespace PartSculptor
             {
                 if (GUILayout.Button("Save", GUILayout.Height(28f))) savePending = true;
                 if (GUILayout.Button("Apply", GUILayout.Height(28f))) applyPending = true;
-                if (GUILayout.Button("Cancel", GUILayout.Height(28f))) cancelPending = true;
+                if (GUILayout.Button("Cancel", GUILayout.Height(28f)) | WindowCloseButton.Draw(windowRect)) cancelPending = true;
             }
             // Unclaimed mouse events anywhere in the window can move it.
             // Draw interactive controls first so they retain mouse priority.

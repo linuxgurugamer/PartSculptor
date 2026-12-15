@@ -10,7 +10,7 @@ namespace PartSculptor.FuelSwitchConfigurator
 {
     public partial class EditorWindow
     {
-        // Preset library state, portable JSON, import/export and setup application.
+        // ConfigNode preset library, portable JSON sharing and setup application.
         sealed class PresetManager
         {
             readonly EditorWindow editor;
@@ -20,12 +20,13 @@ namespace PartSculptor.FuelSwitchConfigurator
             public bool presetsLoaded, showPresetRatios;
             string presetDiskText;
             public string presetName = "", presetCategory = "General", presetFilter = "", presetFile = "FuelPresets.json", presetRatioSearch = "";
-            public FuelPreset selectedPreset;
+            public FuelPreset selectedPreset, pendingDeletePreset;
             public RatioScanner.TankMixture presetRatio;
             public Vector2 presetListScroll, presetDetailScroll, presetRatioScroll;
             Action pendingPresetAction;
             const int MaxPresetBytes = 4 * 1024 * 1024;
-            string PresetLibraryPath() { return Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FuelSwitchConfigurator/PluginData/FuelPresets.json"); }
+            string PresetLibraryPath() { return Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor/PluginData/FuelPresets.cfg"); }
+            string DefaultPresetLibraryPath() { return Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor/PluginData/DefaultFuelPresets.cfg"); }
             public string PresetSharePath()
             {
                 string name = presetFile.Trim();
@@ -93,41 +94,108 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 finally { if (File.Exists(temp)) File.Delete(temp); }
             }
-            static FuelPreset StockPreset(string name, params PresetFuel[] fuels)
+            // Use a named ConfigNode root, with repeated PRESET, SETUP and RESOURCE children.
+            const string LibraryNode = "PARTSCULPTOR_FUEL_PRESETS";
+            static bool SafeConfigValue(string value)
             {
-                double total = fuels.Sum(f => f.weight);
-                foreach (var fuel in fuels) fuel.weight /= total;
-                return new FuelPreset { name = name, category = "Stock", group = false,
-                    setups = new[] { new PresetSetup { name = name, fuels = fuels } } };
+                return !string.IsNullOrWhiteSpace(value) && value == value.Trim() &&
+                    !value.Contains("//") && !value.Contains("{") && !value.Contains("}") &&
+                    !value.Contains("=") && !value.Any(char.IsControl);
             }
-            static FuelPreset[] StockPresets()
+            static string RequiredPresetValue(ConfigNode node, string key)
             {
-                return new[]
+                string[] values = node.GetValues(key);
+                if (values.Length != 1 || string.IsNullOrWhiteSpace(values[0]))
+                    throw new Exception("Expected one " + key + " value in " + node.name + ".");
+                return values[0];
+            }
+            static string EncodeLibrary(IEnumerable<FuelPreset> entries)
+            {
+                var doc = new PresetDocument { version = 1, presets = entries.ToArray() };
+                ValidatePresetDocument(doc);
+                var root = new ConfigNode(LibraryNode);
+                root.AddValue("version", "1");
+                foreach (var preset in doc.presets)
                 {
-                    StockPreset("Liquid fuel", new PresetFuel { name = "LiquidFuel", weight = 1, fill = 100 }),
-                    StockPreset("Liquid Fuel/Oxidizer", new PresetFuel { name = "LiquidFuel", weight = 9, fill = 100 },
-                        new PresetFuel { name = "Oxidizer", weight = 11, fill = 100 }),
-                    StockPreset("Oxidizer", new PresetFuel { name = "Oxidizer", weight = 1, fill = 100 }),
-                    StockPreset("Monoprop", new PresetFuel { name = "MonoPropellant", weight = 1, fill = 100 })
-                };
+                    if (!SafeConfigValue(preset.name) || !SafeConfigValue(preset.category))
+                        throw new Exception("Preset names and categories must be plain KSP config values (no braces, equals signs, comments or control characters).");
+                    var node = root.AddNode("PRESET");
+                    node.AddValue("name", preset.name);
+                    node.AddValue("category", preset.category);
+                    node.AddValue("group", preset.group ? "true" : "false");
+                    foreach (var setup in preset.setups)
+                    {
+                        if (!SafeConfigValue(setup.name)) throw new Exception("Invalid KSP config setup name.");
+                        var setupNode = node.AddNode("SETUP");
+                        setupNode.AddValue("name", setup.name);
+                        foreach (var fuel in setup.fuels)
+                        {
+                            var resource = setupNode.AddNode("RESOURCE");
+                            resource.AddValue("name", fuel.name);
+                            resource.AddValue("weight", Fmt(fuel.weight));
+                            resource.AddValue("fill", Fmt(fuel.fill));
+                        }
+                    }
+                }
+                string text = ConfigEmitter.NodeText(root);
+                if (Encoding.UTF8.GetByteCount(text) > MaxPresetBytes) throw new Exception("Preset document exceeds 4 MB.");
+                return text;
+            }
+            static FuelPreset[] DecodeLibrary(string text)
+            {
+                if (string.IsNullOrWhiteSpace(text) || Encoding.UTF8.GetByteCount(text) > MaxPresetBytes)
+                    throw new Exception("Empty or oversized preset document.");
+                ConfigNode parsed = ConfigNode.Parse(text);
+                if (parsed == null) throw new Exception("Cannot read preset library.");
+                ConfigNode[] roots = parsed.name == LibraryNode ? new[] { parsed } : parsed.GetNodes(LibraryNode);
+                if (roots.Length != 1 || RequiredPresetValue(roots[0], "version") != "1")
+                    throw new Exception("Invalid or unsupported preset library.");
+                var entries = new List<FuelPreset>();
+                foreach (ConfigNode node in roots[0].GetNodes("PRESET"))
+                {
+                    bool group;
+                    if (!bool.TryParse(RequiredPresetValue(node, "group"), out group)) throw new Exception("Invalid preset group flag.");
+                    entries.Add(new FuelPreset
+                    {
+                        name = RequiredPresetValue(node, "name"),
+                        category = RequiredPresetValue(node, "category"),
+                        group = group,
+                        setups = node.GetNodes("SETUP").Select(setup => new PresetSetup
+                        {
+                            name = RequiredPresetValue(setup, "name"),
+                            fuels = setup.GetNodes("RESOURCE").Select(resource => new PresetFuel
+                            {
+                                name = RequiredPresetValue(resource, "name"),
+                                weight = Parse(RequiredPresetValue(resource, "weight")),
+                                fill = Parse(RequiredPresetValue(resource, "fill"))
+                            }).ToArray()
+                        }).ToArray()
+                    });
+                }
+                var doc = new PresetDocument { version = 1, presets = entries.ToArray() };
+                ValidatePresetDocument(doc);
+                return doc.presets;
             }
             public void ReloadPresets()
             {
                 string path = PresetLibraryPath();
-                string text = File.Exists(path) ? ReadPresetFile(path) : null;
-                var entries = text == null ? new FuelPreset[0] : DecodePresets(text);
+                string userText = File.Exists(path) ? ReadPresetFile(path) : null;
+                string text = userText;
+                if (userText == null)
+                {
+                    string defaultsPath = DefaultPresetLibraryPath();
+                    if (File.Exists(defaultsPath)) text = ReadPresetFile(defaultsPath);
+                }
+                var entries = text == null ? new FuelPreset[0] : DecodeLibrary(text);
+                // Track only the user file for optimistic concurrency, not the defaults.
+                // An existing empty user library takes precedence over the defaults.
                 presets.Clear(); presets.AddRange(entries);
-                // Supply defaults for both new and existing libraries, preserving user entries.
-                foreach (var preset in StockPresets())
-                    if (!presets.Any(x => string.Equals(x.name, preset.name, StringComparison.OrdinalIgnoreCase) &&
-                        string.Equals(x.category, preset.category, StringComparison.OrdinalIgnoreCase)))
-                        presets.Add(preset);
-                presetDiskText = text; presetsLoaded = true; selectedPreset = null;
+                presetDiskText = userText; presetsLoaded = true; selectedPreset = null; pendingDeletePreset = null;
             }
             void CommitPresets(List<FuelPreset> entries)
             {
                 if (!presetsLoaded) throw new Exception("Reload the preset library first.");
-                string text = EncodePresets(entries);
+                string text = EncodeLibrary(entries);
                 WritePresetFile(PresetLibraryPath(), presetDiskText, text);
                 presets.Clear(); presets.AddRange(entries); presetDiskText = text;
             }
@@ -151,7 +219,50 @@ namespace PartSculptor.FuelSwitchConfigurator
                     }).ToArray()
                 };
             }
-            public void AddPresets(IEnumerable<FuelPreset> incoming)
+            // A manually saved name must be unique across presets and groups, regardless of category.
+            public string SaveNameProblem
+            {
+                get
+                {
+                    if (!presetsLoaded) return "Load the preset library first.";
+                    string name = (presetName ?? "").Trim();
+                    if (name.Length == 0) return "Enter a unique preset or group name.";
+                    if (name.Length > 200) return "Preset or group name is too long.";
+                    if (!SafeConfigValue(name)) return "Enter a plain KSP config name (no braces, equals signs, comments or control characters).";
+                    if (!string.IsNullOrWhiteSpace(presetCategory) && !SafeConfigValue(presetCategory.Trim())) return "Enter a plain KSP config category.";
+                    if (presets.Any(p => string.Equals(p.name.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+                        return "That name is already used by a preset or group.";
+                    return null;
+                }
+            }
+            string RequireSaveName()
+            {
+                string problem = SaveNameProblem;
+                if (problem != null) throw new Exception(problem);
+                return presetName.Trim();
+            }
+            public void SelectPreset(FuelPreset preset)
+            {
+                selectedPreset = preset;
+                pendingDeletePreset = null;
+            }
+            public void RequestDeletePreset(FuelPreset preset)
+            {
+                if (!presetsLoaded || preset == null || preset != selectedPreset || !presets.Contains(preset))
+                    throw new Exception("Select a preset or group first.");
+                pendingDeletePreset = preset;
+            }
+            public void DeletePreset(FuelPreset preset)
+            {
+                if (!presetsLoaded || preset == null || preset != pendingDeletePreset || preset != selectedPreset || !presets.Contains(preset))
+                    throw new Exception("Select the preset or group and confirm deletion first.");
+                var entries = new List<FuelPreset>(presets);
+                entries.Remove(preset);
+                CommitPresets(entries);
+                selectedPreset = null; pendingDeletePreset = null;
+                editor.SetStatus((preset.group ? "Group deleted: " : "Preset deleted: ") + preset.name, false);
+            }
+            public void AddPresets(IEnumerable<FuelPreset> incoming, bool requireUniqueName = false)
             {
                 var validated = incoming.ToArray();
                 ValidatePresetDocument(new PresetDocument { version = 1, presets = validated });
@@ -160,20 +271,60 @@ namespace PartSculptor.FuelSwitchConfigurator
                 foreach (var source in validated)
                 {
                     var p = CopyPreset(source);
-                    string stem = p.name; int n = 2;
-                    while (entries.Any(x => string.Equals(x.name, p.name, StringComparison.OrdinalIgnoreCase) && string.Equals(x.category, p.category, StringComparison.OrdinalIgnoreCase)))
-                        p.name = stem.Substring(0, Math.Min(stem.Length, 180)) + " (" + n++ + ")";
+                    if (requireUniqueName)
+                    {
+                        p.name = p.name.Trim();
+                        if (entries.Any(x => string.Equals(x.name.Trim(), p.name, StringComparison.OrdinalIgnoreCase)))
+                            throw new Exception("That name is already used by a preset or group.");
+                    }
+                    else
+                    {
+                        // Preserve the existing import collision handling for shared files.
+                        string stem = p.name; int n = 2;
+                        while (entries.Any(x => string.Equals(x.name, p.name, StringComparison.OrdinalIgnoreCase) && string.Equals(x.category, p.category, StringComparison.OrdinalIgnoreCase)))
+                            p.name = stem.Substring(0, Math.Min(stem.Length, 180)) + " (" + n++ + ")";
+                    }
                     entries.Add(p); last = p;
                 }
-                CommitPresets(entries); selectedPreset = last; presetFilter = "";
+                CommitPresets(entries); selectedPreset = last; presetFilter = ""; pendingDeletePreset = null;
                 editor.SetStatus("Preset library saved.", false);
             }
             public void SaveSetupPreset(bool group)
             {
                 if (!editor.HasConfiguration || editor.setups.Count == 0) throw new Exception("Select a part and setup first.");
                 var items = group ? editor.setups.ToArray() : new[] { editor.setups[editor.tab] };
-                AddPresets(new[] { new FuelPreset { name = string.IsNullOrWhiteSpace(presetName) ? (group ? editor.configPartName + " setups" : items[0].Name) : presetName.Trim(),
-                    category = string.IsNullOrWhiteSpace(presetCategory) ? "General" : presetCategory.Trim(), group = group, setups = items.Select(MakePresetSetup).ToArray() } });
+                AddPresets(new[] { new FuelPreset { name = RequireSaveName(),
+                    category = string.IsNullOrWhiteSpace(presetCategory) ? "General" : presetCategory.Trim(), group = group, setups = items.Select(MakePresetSetup).ToArray() } }, requireUniqueName: true);
+            }
+            // A live tank is distinct from the editable setup (stock tanks initially have empty setups).
+            public bool CanCopyCurrentTank
+            {
+                get { return !editor.weldedMode && !editor.externalImport && editor.loadedGeneratedPath == null && IsCraftPart(editor.part); }
+            }
+            public void SaveCurrentTankPreset()
+            {
+                if (!CanCopyCurrentTank) throw new Exception("Select a live craft tank first.");
+                var setup = new Setup { Name = "Current tank" };
+                foreach (PartResource resource in editor.part.Resources)
+                {
+                    double capacity = resource.maxAmount;
+                    double amount = resource.amount;
+                    if (double.IsNaN(capacity) || double.IsInfinity(capacity) || capacity < 0 ||
+                        double.IsNaN(amount) || double.IsInfinity(amount))
+                        throw new Exception("Invalid current tank resource: " + resource.resourceName);
+                    if (capacity == 0) continue;
+                    double fill = 100 * Math.Max(0, Math.Min(capacity, amount)) / capacity;
+                    setup.Fuels.Add(new Fuel(resource.resourceName, Fmt(capacity), Fmt(fill)));
+                }
+                if (setup.Fuels.Count == 0) throw new Exception("The selected part has no resources with positive capacity.");
+                AddPresets(new[] { new FuelPreset
+                {
+                    name = RequireSaveName(),
+                    category = string.IsNullOrWhiteSpace(presetCategory) ? "General" : presetCategory.Trim(),
+                    group = false,
+                    setups = new[] { MakePresetSetup(setup) }
+                } }, requireUniqueName: true);
+                editor.SetStatus("Current tank saved as preset: " + selectedPreset.name, false);
             }
             public void SaveRatioPreset()
             {
@@ -182,8 +333,8 @@ namespace PartSculptor.FuelSwitchConfigurator
                 foreach (var r in presetRatio.Resources) s.Fuels.Add(new Fuel(r.Name, Fmt(r.FuelRatio), "100"));
                 // Use a valid setup name even when a scanner label contains unusual characters.
                 if (!SafeSetupName(s.Name) || s.Name.Length > 200) s.Name = "Engine mixture";
-                AddPresets(new[] { new FuelPreset { name = string.IsNullOrWhiteSpace(presetName) ? presetRatio.Label : presetName.Trim(),
-                    category = string.IsNullOrWhiteSpace(presetCategory) ? "Engine ratios" : presetCategory.Trim(), setups = new[] { MakePresetSetup(s) } } });
+                AddPresets(new[] { new FuelPreset { name = RequireSaveName(),
+                    category = string.IsNullOrWhiteSpace(presetCategory) ? "Engine ratios" : presetCategory.Trim(), setups = new[] { MakePresetSetup(s) } } }, requireUniqueName: true);
             }
             public void ApplySelectedPreset(bool add)
             {
@@ -222,7 +373,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 if (expected != null) editor.RequestOverwrite(path, write); else write();
             }
             public void QueuePreset(Action action) { pendingPresetAction = action; }
-            public void CancelPending() { pendingPresetAction = null; }
+            public void CancelPending() { pendingPresetAction = null; pendingDeletePreset = null; }
             public void ProcessPending()
             {
                 if (pendingPresetAction == null) return;

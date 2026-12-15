@@ -24,7 +24,7 @@ class IntegratedSelectionAndVolume(unittest.TestCase):
         self.assertIn('if (!sculptedMode && !pendingSculptedMode) Select(target);', HOST)
         self.assertIn('else SelectForMode(target, pendingSculptedMode);', HOST)
         self.assertIn('"Discard and switch"', UI)
-        self.assertIn('"Cancel")) editor.partSelectionDecision = 2', UI)
+        self.assertIn('"Cancel") | WindowCloseButton.Draw(editor.discardRect)) editor.partSelectionDecision = 2', UI)
         self.assertIn('editor.pendingPartSelection == null', UI)
         self.assertGreaterEqual(HOST.count('MarkConfigurationClean();'), 4)
     def test_shared_numeric_volume(self):

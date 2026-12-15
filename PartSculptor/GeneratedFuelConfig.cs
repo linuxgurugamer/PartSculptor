@@ -257,7 +257,7 @@ namespace PartSculptor
             GUI.enabled = enabled && selectedRatio != null;
             if (GUI.Button(new Rect(10, window.height - 42, width, 32), "Apply")) Queue(ApplyTankRatio);
             GUI.enabled = enabled;
-            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel")) Queue(CancelPicker);
+            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel") | WindowCloseButton.Draw(window)) Queue(CancelPicker);
         }
         internal void DrawPicker(Rect window, GUIStyle wrap)
         {
@@ -287,7 +287,7 @@ namespace PartSculptor
             GUILayout.EndArea();
             float width = (window.width - 30) / 2;
             if (GUI.Button(new Rect(10, window.height - 42, width, 32), "OK")) Queue(CommitPicker);
-            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel")) Queue(CancelPicker);
+            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel") | WindowCloseButton.Draw(window)) Queue(CancelPicker);
         }
         void AddSetup()
         {

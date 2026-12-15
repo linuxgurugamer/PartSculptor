@@ -742,7 +742,7 @@ namespace PartSculptor
                 if (GUILayout.Button(new GUIContent("Settings",
                     "Configure PartSculptor defaults"), GUILayout.Width(85f)))
                     settingsToggleQueued = true;
-                if (GUILayout.Button("Close", GUILayout.Width(70f))) CloseFromWindow();
+                if (GUILayout.Button("Close", GUILayout.Width(70f)) | WindowCloseButton.Draw(windowRect)) CloseFromWindow();
             }
 
             float leftWidth = Mathf.Min(SideWidth, Mathf.Max(115f, windowRect.width * 0.28f));

@@ -4,6 +4,8 @@
 
 PartSculptor is more than a visual resize: it also updates supported attachment geometry, mass, cost, resource capacities, and other scale-dependent properties.
 
+All PartSculptor windows have an upper-right **X** button. It uses the existing Close or Cancel action, including confirmation dialogs and configuration pickers.
+
 This started as a derivative of a mod uploaded to Spacedock called StretchScale (https://spacedock.info/mod/4718/StretchScale). Changes made via StretchScale do not affect parts' stats or aero models like TweakScale does, only changing the visible model and its collision.
 
 The mod is currently in an alpha test with a few users. I do welcome more people who would be willing to test and provide feedback.

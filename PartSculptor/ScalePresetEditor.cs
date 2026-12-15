@@ -235,7 +235,7 @@ namespace PartSculptor
             GUI.enabled = oldEnabled;
             GUILayout.FlexibleSpace();
             GUILayout.Label(status, GUILayout.MinHeight(36));
-            if (GUILayout.Button("Close")) CloseFor(owner);
+            if (GUILayout.Button("Close") | WindowCloseButton.Draw(window)) CloseFor(owner);
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
             GUI.DragWindow();

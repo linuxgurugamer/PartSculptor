@@ -196,7 +196,7 @@ namespace PartSculptor
                 if (pendingDelete == null) { status = ""; failed = false; refreshRequested = true; }
                 else Delete(pendingDelete);
             }
-            if (GUI.Button(new Rect(24 + buttonWidth, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Close" : "Cancel"))
+            if (GUI.Button(new Rect(24 + buttonWidth, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Close" : "Cancel") | WindowCloseButton.Draw(window))
             {
                 if (pendingDelete != null) pendingDelete = null;
                 else visible = false;

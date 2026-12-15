@@ -176,7 +176,7 @@ namespace PartSculptor
                     queuedApply = selectedKey;
                 GUI.enabled = enabled;
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Close", GUILayout.Width(105f))) closeQueued = true;
+                if (GUILayout.Button("Close", GUILayout.Width(105f)) | WindowCloseButton.Draw(window)) closeQueued = true;
             }
             GUI.DragWindow();
         }

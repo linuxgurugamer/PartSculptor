@@ -683,7 +683,7 @@ namespace PartSculptor
                 };
                 GUILayout.Label(part.partInfo != null ? part.partInfo.title : part.name,
                     partNameStyle, GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Close", GUILayout.Width(66f)))
+                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
                     CloseControlsWindowFor(this);
             }
             bool hidePAW = GUILayout.Toggle(Settings.HidePartSculptorPAWControls,
@@ -767,7 +767,7 @@ namespace PartSculptor
                 GUILayout.Label(controlsWindowSelectedPart == null
                     ? "Select a craft part to display its controls."
                     : "This part has no PartSculptor controls.", GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Close", GUILayout.Width(66f))) CloseControlsWindow();
+                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect)) CloseControlsWindow();
             }
             // Also allow whole-window dragging for the no-selection placeholder.
             GUI.DragWindow();

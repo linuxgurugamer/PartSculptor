@@ -236,6 +236,7 @@ namespace PartSculptor
                 }
             }
             finally { GUI.enabled = enabled; }
+            if (WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);
         }
         const float PreferredWidth = 600f, PreferredHeight = 480f;
         const float ScreenMargin = 8f, Padding = 12f, TitleHeight = 28f, FooterHeight = 44f;
@@ -850,7 +851,7 @@ namespace PartSculptor
                     catch (Exception ex) { restartError = "Could not restart KSP: " + ex.Message; }
                 }
             }
-            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? "Cancel" : "Close"))
+            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? "Cancel" : "Close") | WindowCloseButton.Draw(window))
             {
                 if (confirmRestart) confirmRestart = false;
                 else { owner = null; ClearPreview(); ClearWeldCache(); }
@@ -1300,7 +1301,7 @@ namespace PartSculptor
                 finally { GUI.enabled = enabled; }
             }
             float closeWidth = weldTab == WeldTab.Weld ? w : Mathf.Min(160f, window.width - 2f * Padding - WeldResizeGrip);
-            if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), "Close"))
+            if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), "Close") | WindowCloseButton.Draw(window))
             { owner = null; ClearPreview(); ClearWeldCache(); }
             // Draw last so buttons, fields, scrollbars and the resize grip take priority.
             GUI.DragWindow();
@@ -1382,7 +1383,7 @@ namespace PartSculptor
                 requestedWeldConfirmation = false;
                 if (failed) requestedWeldTab = WeldTab.Errors;
             }
-            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Cancel"))
+            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Cancel") | WindowCloseButton.Draw(window))
                 requestedWeldConfirmation = false;
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
@@ -1726,7 +1727,7 @@ namespace PartSculptor
                 }
                 catch (Exception ex) { previewStatus = "Cannot save config: " + ex.Message; }
             }
-            if (GUI.Button(new Rect(Padding + 2f * (w + 4f), y, w, h), "Cancel"))
+            if (GUI.Button(new Rect(Padding + 2f * (w + 4f), y, w, h), "Cancel") | WindowCloseButton.Draw(previewWindow))
                 requestedPreview = false;
             GUI.DragWindow(new Rect(0f, 0f, previewWindow.width, TitleHeight));
         }
@@ -1825,7 +1826,7 @@ namespace PartSculptor
                 }
             }
             finally { GUI.enabled = enabled; }
-            if (GUI.Button(closeRect, "Close")) { owner = null; ClearPreview(); }
+            if (GUI.Button(closeRect, "Close") | WindowCloseButton.Draw(window)) { owner = null; ClearPreview(); }
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
     }
