@@ -8,10 +8,10 @@ LABEL = SRC.split('internal static string WeldRemoveLabel(',1)[1].split('interna
 class WeldWarning0641(unittest.TestCase):
     def test_iva_and_crew_detected_independently(self):
         self.assertIn('if (p.CrewCapacity > 0) partFeatures |= WeldFeatures.Crew;', FEATURES)
-        self.assertIn('if ((removeFunctionality || ivaCount > 1) && config.GetNodes("INTERNAL").Length > 0)', FEATURES)
+        self.assertIn('if (((removeFunctionality && !keepIVAAndCrew) || ivaCount > 1) && config.GetNodes("INTERNAL").Length > 0)', FEATURES)
         self.assertNotIn('return true', FEATURES)
     def test_iva_text_only_inside_iva_guard(self):
-        self.assertIn('if ((features & WeldFeatures.IVA) != 0)\n                messages.Add(removeFunctionality ? "IVA will be removed."', WARN)
+        self.assertIn('if ((features & WeldFeatures.IVA) != 0)\n                messages.Add(removeFunctionality && !keepIVAAndCrew ? "IVA will be removed."', WARN)
         self.assertIn('if ((features & WeldFeatures.IVA) != 0) items.Add("IVA");', LABEL)
         self.assertNotIn('Functional modules and one IVA are retained', SRC)
     def test_module_warnings_distinguish_config_and_runtime(self):

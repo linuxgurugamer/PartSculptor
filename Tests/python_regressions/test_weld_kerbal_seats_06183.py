@@ -30,5 +30,5 @@ class WeldKerbalSeats(unittest.TestCase):
         self.assertIn('seatNames.Count != seats.Length', VALIDATE)
         self.assertIn('!seatNames.SetEquals(expectedSeats)', VALIDATE)
         self.assertIn('m.GetValues("seatPivotName").Length != 1', VALIDATE)
-        self.assertIn('ValidateWeldAnimationConfig(configText, sources);', S)
+        self.assertIn('ValidateWeldAnimationConfig(configText, sources, removeFunctionality);', S)
 if __name__ == '__main__': unittest.main()

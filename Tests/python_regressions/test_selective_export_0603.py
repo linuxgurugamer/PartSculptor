@@ -29,4 +29,4 @@ class SelectiveExport0603(unittest.TestCase):
         self.assertNotIn('if (plan.RemoveIVA &&', SRC)
         self.assertIn('if (!plan.RemoveIVA)\n                foreach (ConfigNode iva in source.GetNodes("INTERNAL")) cfg.AddNode(Copy(iva));', SRC)
         self.assertIn('new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, false, morph)', SRC)
-        self.assertIn('new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality, null)', SRC)
+        self.assertIn('new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality && !keepIVAAndCrew, null)', SRC)

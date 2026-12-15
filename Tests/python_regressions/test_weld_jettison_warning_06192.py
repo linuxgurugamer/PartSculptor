@@ -22,7 +22,7 @@ class WeldJettisonWarning(unittest.TestCase):
     def test_yellow_group_shared_with_ui_and_report(self):
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)', BODY)
         self.assertIn('foreach (var group in weldExperimentalWarningGroups)', S)
-        self.assertIn('experimentalWarnings: yellow);', S)
+        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules);', S)
         self.assertIn('foreach (string message in yellow) writeLines("YELLOW", message);', S)
         self.assertIn('if (IsWeldJettison(config)) continue;', S)
 

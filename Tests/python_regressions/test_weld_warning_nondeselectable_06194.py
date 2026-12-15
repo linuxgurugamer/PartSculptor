@@ -15,7 +15,7 @@ class NonDeselectableWarnings(unittest.TestCase):
         self.assertIn('GUILayout.Toggle(', after)
         self.assertIn('toggledParts.UnionWith(', after)
     def test_summed_crew_has_no_deselection_toggle(self):
-        self.assertIn('allowDeselection: removeWeldFunctionality || feature.Key != MorphedPartExporter.WeldFeatures.Crew', D)
+        self.assertIn('allowDeselection: RemoveWeldIVAAndCrew || feature.Key != MorphedPartExporter.WeldFeatures.Crew', D)
         self.assertIn('if (!allowDeselection ||', H)
         self.assertIn('Crew capacity is summed; seat counts may need manual fixes.', S)
     def test_informational_warnings_without_selected_targets(self):

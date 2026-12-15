@@ -52,7 +52,7 @@ class AnimatedCargoWeld(unittest.TestCase):
         self.assertLess(WRITER.index('PrepareWeldAnimationCurves(sources)'), WRITER.index('PrepareExportColliders(source.Model)'))
     def test_invalid_bindings_are_rejected(self):
         for token in ['no usable live legacy Animation clip', 'does not reference a retained ModuleAnimateGeneric',
-                      'ValidateWeldAnimationConfig(configText, sources)', 'modules[provider].GetValue("animationName") != providers[i]',
+                      'ValidateWeldAnimationConfig(configText, sources, removeFunctionality)', 'modules[provider].GetValue("animationName") != providers[i]',
                       'changes object activation; inactive geometry is not exported', 'Overlapping animation bindings']:
             self.assertIn(token, S)
 if __name__ == '__main__': unittest.main()

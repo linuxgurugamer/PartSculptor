@@ -22,7 +22,7 @@ class WeldReferenceHatch(unittest.TestCase):
         self.assertIn('++weldRevision;', r)
     def test_reference_choice_hides_list_and_static_omits_hatches(self):
         d = section('static bool DrawWeldHatches(', 'static GUIStyle HatchCheckboxStyle()')
-        self.assertIn('if (removeWeldFunctionality || weldHatches.Count == 0) return false;', d)
+        self.assertIn('if (RemoveWeldIVAAndCrew || weldHatches.Count == 0) return false;', d)
         self.assertLess(d.index('return unsupported;'), d.index('for (int i = 0;'))
         self.assertIn('Hatch available on another part:', d)
     def test_preview_and_export_enforce_same_priority(self):
@@ -31,7 +31,7 @@ class WeldReferenceHatch(unittest.TestCase):
         self.assertIn('Collider preferred = ReferenceWeldHatch(anchor, hatches);', r)
         self.assertIn('Collider retained = preferred != null ? preferred :', r)
         self.assertIn('preferred == null && hatches.Count > 1 && selected == null', r)
-        self.assertEqual(S.count('StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality, selectedHatch)'), 2)
+        self.assertEqual(S.count('StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality && !keepIVAAndCrew, selectedHatch)'), 2)
     def test_checkbox_and_label_are_separate(self):
         d = section('static bool DrawWeldHatches(', 'static GUIStyle HatchCheckboxStyle()')
         self.assertIn('using (new GUILayout.HorizontalScope())', d)

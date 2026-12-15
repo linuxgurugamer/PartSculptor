@@ -14,7 +14,7 @@ class WeldDecouple(unittest.TestCase):
         self.assertIn('Engine plate, decoupler or separator removed by choice', SRC)
         self.assertIn('ClearPreview();', SRC.split('if (keep != includeWeldSeparators)',1)[1].split('GUILayout.Label',1)[0])
     def test_removal_label(self):
-        self.assertIn('bool keep = GUILayout.Toggle(includeWeldSeparators, "Include engine plates, decouplers and separators without functionality");', SRC)
+        self.assertIn('bool keep = GUILayout.Toggle(includeWeldSeparators, "Include engine plates, decouplers, seperators, wheels and landing gear without functionality");', SRC)
         self.assertNotIn('GUILayout.Toggle(includeWeldSeparators == false', SRC)
         self.assertIn("When unchecked, engine plates, decouplers, separators and branches disconnected from the reference part are excluded.", SRC)
     def test_config_guards(self):

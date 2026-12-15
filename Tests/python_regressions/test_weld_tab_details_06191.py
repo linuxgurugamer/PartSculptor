@@ -23,7 +23,7 @@ class WeldTabDetails(unittest.TestCase):
     def test_comments_and_acknowledgment(self):
         self.assertIn('experimentalWarnings.Add(experimentalText);', REPORT)
         self.assertIn('return FormatWeldWarningGroups(warnings);', REPORT)
-        self.assertIn('experimentalWarnings: yellow);', S)
+        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules);', S)
         self.assertIn('!string.IsNullOrEmpty(liveExperimentalWarnings)', S)
     def test_saved_fuel_display(self):
         self.assertIn('if (weldFuelBlocks != null)', FUEL)

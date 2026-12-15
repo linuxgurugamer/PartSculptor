@@ -32,10 +32,10 @@ class WeldWarningOrder(unittest.TestCase):
     def test_yellow_warning_order(self):
         body = self.check_tab('Warnings', 'Errors', 'yellow', 4)
         self.assertIn('WeldOriginalMeshWarning', body)
-        self.assertIn('allowDeselection: removeWeldFunctionality || feature.Key != MorphedPartExporter.WeldFeatures.Crew', body)
+        self.assertIn('allowDeselection: RemoveWeldIVAAndCrew || feature.Key != MorphedPartExporter.WeldFeatures.Crew', body)
 
     def test_red_error_order(self):
-        body = self.check_tab('Errors', 'FuelSwitchConfigs', 'red', 6)
+        body = self.check_tab('Errors', 'FuelSwitchConfigs', 'red', 7)
         self.assertIn('DrawWeldWarning("red:status"', body)
 
 if __name__ == '__main__': unittest.main()

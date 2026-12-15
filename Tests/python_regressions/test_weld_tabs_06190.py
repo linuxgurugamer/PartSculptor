@@ -24,7 +24,7 @@ class WeldTabs(unittest.TestCase):
     def test_options_and_footer(self):
         self.assertIn('bool keep = GUILayout.Toggle(includeWeldSeparators,', DRAW)
         self.assertNotIn('GUILayout.Toggle(includeWeldSeparators == false',DRAW)
-        self.assertIn('bool hatchError = !removeWeldFunctionality && weldHatches.Count != 0 && !StaticMuWriter.CanExportWeldHatch(selectedWeldHatch);',DRAW)
+        self.assertIn('bool hatchError = !RemoveWeldIVAAndCrew && weldHatches.Count != 0 && !StaticMuWriter.CanExportWeldHatch(selectedWeldHatch);',DRAW)
         footer = DRAW.split('GUILayout.EndArea();',1)[1]
         self.assertIn('if (weldTab == WeldTab.Weld)',footer)
         self.assertIn('(!hasFunctionality || confirmWeldWarning)',footer)

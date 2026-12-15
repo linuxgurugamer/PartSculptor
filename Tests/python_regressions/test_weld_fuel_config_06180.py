@@ -17,7 +17,7 @@ class WeldFuel(unittest.TestCase):
     def test_pending_export(self):
         self.assertIn('weldFuelBlocks = blocks; weldFuelSnapshot = savedSnapshot; weldFuelBasis = basis;',EXPORT)
         self.assertIn('ValidateWeldFuelBasis();',EXPORT)
-        self.assertIn('freezeWeldSolar, weldFuelBlocks)',EXPORT)
+        self.assertIn('freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators)',EXPORT)
         self.assertIn('tanks = ApplyWeldFuelBlocks(cfg, fuelBlocks, name, removeFunctionality, subassemblyOnly);',EXPORT)
         self.assertIn('foreach (ConfigNode tank in fuelTanks)',EXPORT)
         self.assertIn('CloseWeldedFuelEditor();',EXPORT)

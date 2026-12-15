@@ -6,7 +6,7 @@ W = S.split('static void WriteWeldWarningComments(',1)[1].split('static string W
 R = S.split('static string WeldReport(',1)[1].split('static void ValidateWeldStackNodeIds(',1)[0]
 class WeldWarningComments(unittest.TestCase):
     def test_final_parts_and_shared_warning_builders(self):
-        for token in ('sources.Select(source => source.Part).ToArray()', 'WeldWarning(features, removeFunctionality, unmappedModules)', 'GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow)', 'if (useOriginalConfig)', 'WeldOriginalMeshWarning', 'parts.Any(HasWeldCompound)', 'parts.Any(HasWeldSeparator)'):
+        for token in ('sources.Select(source => source.Part).ToArray()', 'WeldWarning(features, removeFunctionality, unmappedModules, sources[0].KeepIVAAndCrew)', 'GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules)', 'if (useOriginalConfig)', 'WeldOriginalMeshWarning', 'parts.Any(HasWeldCompound)', 'parts.Any(HasWeldSeparator)'):
             self.assertIn(token, W)
     def test_separate_severity_comment_lines(self):
         for token in ('new StringReader(message)', 'reader.ReadLine()', 'comment("[" + severity + "] " + line)', 'writeLines("YELLOW", message)', 'writeLines("RED", red)', 'comment("  None.")'):

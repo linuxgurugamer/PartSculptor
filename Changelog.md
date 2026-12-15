@@ -1,5 +1,41 @@
 Changelog
 
+0.0.6.225 (2026-12-15)
+	Merge separator inclusion and wheel-module removal into one static inclusion option.
+
+0.0.6.224 (2026-12-15)
+	Preserve static stock landing-leg foot colliders independently of other body colliders; fall back to a solid sphere at the wheel transform when explicit geometry is available. Functional wheel welding remains blocked.
+
+0.0.6.223 (2026-12-15)
+	Add independent wheel-module removal and a static weld option retaining crew capacity, one IVA and EVA access colliders.
+
+0.0.6.222 (2026-12-15)
+	Block functional wheel and landing-leg welds until native wheel collider and controller bindings are supported; allow explicit static snapshots and validate edited configurations.
+
+0.0.6.221 (2026-12-15)
+	Report intentionally baked visual-switcher functionality as a yellow warning instead of a red error; retain the existing omission policy.
+
+0.0.6.220 (2026-12-15)
+	Suppress redundant visual-only module errors for included engine plates, decouplers and separators; retain their general weld choice notice and other validation.
+
+0.0.6.219 (2026-12-15)
+	Suppress functional module errors and warnings for visual-only compound parts; retain the compound choice notice and actual geometry validation.
+
+0.0.6.218 (2026-12-15)
+	Recognize CModuleLinkedMesh alone on live parts, prefabs or patched configs as a compound controller; label compound parts in the selection list and log visual-only export.
+
+0.0.6.217 (2026-12-15)
+	Recognize CompoundPart classes, prefab and patched declarations (including External Fuel Duct) for the shared visual-only/removal options; resolve cloned normal maps using an unambiguous qualified GameData asset URL when identity checks fail.
+
+0.0.6.216 (2026-12-15)
+	Resolve verified textures using GameDatabase TextureInfo file records and registered normal-map variants before URL reconstruction; log unresolved normal candidates and preserve encoded source assets.
+
+0.0.6.215 (2026-12-15)
+	Disable dynamic airlock crew capacity when another welded part has crew capacity; preserve PART capacity. Retain unique animation names and resolve docking deployment controller indices against final module order.
+
+0.0.6.214 (2026-12-15)
+	Preserve verified solid prefab colliders even under auxiliary-looking model names (e.g. InflatableAirlock/Top). Retain explicit EVA, moving drill, and solid-collider validation rules.
+
 0.0.6.213 (2026-12-15)
 	Keep moving drill colliders non-solid during functional welding; do not revive disabled moving drill colliders. Preserve stationary housing collisions and whole-weld validation. Experimental; terrain contact needs KSP testing.
 
