@@ -58,9 +58,12 @@ namespace PartSculptor
             try
             {
                 Log.Info("[PartSculptor] Registering Welded category.");
-                var normal = GameDatabase.Instance.GetTexture("PartSculptor/Icons/welder_button", false);
-                var selected = GameDatabase.Instance.GetTexture("PartSculptor/Icons/welder_button_selected", false);
-                if (normal == null)
+                var normal = new Texture2D(2, 2);
+                var selected = new Texture2D(2, 2);
+                bool normalLoaded = ToolbarControl.LoadImageFromFile(ref normal, "GameData/PartSculptor/PluginData/Icons/welder_button");
+                if (!ToolbarControl.LoadImageFromFile(ref selected, "GameData/PartSculptor/PluginData/Icons/welder_button_selected"))
+                    selected = normal;
+                if (!normalLoaded)
                 {
                     Log.Warning("[PartSculptor] Welded category icon not found.");
                     return;
@@ -200,13 +203,13 @@ namespace PartSculptor
         private Icon GetIcon(string iconName)
         {
             Texture2D normIcon = new Texture2D(2, 2);
-            if (!ToolbarControl.LoadImageFromFile(ref normIcon, "GameData/PartSculptor/Icons/welder_button"))
+            if (!ToolbarControl.LoadImageFromFile(ref normIcon, "GameData/PartSculptor/PluginData/Icons/welder_button"))
             {
                 Log.Info("Error loading: " + iconName + "_off.png");
             }
 
             Texture2D selIcon = new Texture2D(2, 2);
-            if (!ToolbarControl.LoadImageFromFile(ref selIcon, "GameData/PartSculptor/Icons/welder_button_selected"))
+            if (!ToolbarControl.LoadImageFromFile(ref selIcon, "GameData/PartSculptor/PluginData/Icons/welder_button_selected"))
             {
                 Log.Info("Error loading: " + iconName + "_on.png");
             }

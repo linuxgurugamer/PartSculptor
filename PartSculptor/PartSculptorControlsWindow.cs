@@ -288,7 +288,7 @@ namespace PartSculptor
                         ? counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
                     if (other == null) continue;
                     if (morph) other.lockMorphXZ = enabled;
-                    else other.lockAxes = other.WheelProportionsRequired || enabled;
+                    else other.lockAxes = enabled;
                     if (counterpart.PartActionWindow != null)
                         counterpart.PartActionWindow.displayDirty = true;
                 }

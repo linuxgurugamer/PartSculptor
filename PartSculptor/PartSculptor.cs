@@ -932,12 +932,53 @@ namespace PartSculptor
             // WaterPropulsion, Damage, DustEffects, Collider, etc.).
             return !string.IsNullOrEmpty(name) &&
                 (name.StartsWith("ModuleWheel", StringComparison.OrdinalIgnoreCase) ||
-                 name.StartsWith("KSPWheel", StringComparison.OrdinalIgnoreCase));
+                 name.StartsWith("KSPWheel", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(name, "KSPSWheelBrakes", StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Use the effective part definition (after ModuleManager patches), not
+        // the transient brake input/state. Either explicit exception permits
+        // ordinary scaling controls; the user's own axis locks still apply.
+        private static bool AllowsUnlockedWheelScaling(ConfigNode config)
+        {
+            if (config == null) return false;
+            foreach (ConfigNode module in config.GetNodes("MODULE"))
+            {
+                string name = module.GetValue("name");
+                if (string.Equals(name, "KSPWheelBrakes", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "KSPSWheelBrakes", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool locked;
+                    if (bool.TryParse(module.GetValue("brakesLocked"), out locked) && locked)
+                        return true;
+                }
+                if (string.Equals(name, "ModuleWheelBase", StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals((module.GetValue("wheelType") ?? "").Trim(), "LEG",
+                        StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
         }
 
         private void DetectWheelProportions()
         {
-            if (WheelProportionsRequired || part == null) return;
+            if (part == null) return;
+            // Re-evaluate at both startup passes. An exception is permission
+            // to unlock, not a reason to require proportional scaling.
+            // Never let an earlier detection latch the mandatory lock on.
+            WheelProportionsRequired = false;
+            ConfigNode config = part.partInfo == null ? null : part.partInfo.partConfig;
+            if (AllowsUnlockedWheelScaling(config))
+                return;
+            // Loaded MODULE definitions are available even before all live
+            // wheel modules and collider components have initialized.
+            if (config != null)
+                foreach (ConfigNode module in config.GetNodes("MODULE"))
+                    if (IsWheelModuleName(module.GetValue("name")))
+                    {
+                        WheelProportionsRequired = true;
+                        return;
+                    }
             foreach (PartModule module in part.Modules)
                 if (module != null && (IsWheelModuleName(module.moduleName) ||
                     IsWheelModuleName(module.GetType().Name)))
@@ -954,7 +995,6 @@ namespace PartSculptor
                         WheelProportionsRequired = true;
                         break;
                     }
-            if (WheelProportionsRequired) lockAxes = true;
         }
 
         [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Stretch children",
@@ -2694,7 +2734,7 @@ namespace PartSculptor
             ScaleDebug.Info(part, "ui", "axis edit " + field.name +
                 " requested=" + ScaleDebug.Format(uiValue) +
                 "; old=" + ScaleDebug.Format(oldValue) +
-                "; lock proportions=" + lockAxes + "; lock X/Z=" + lockMorphXZ);
+                "; lock proportions=" + ProportionsLocked + "; lock X/Z=" + lockMorphXZ);
             Vector3 before = new Vector3(lastX, lastY, lastZ);
             bool linkedXZ = !ProportionsLocked && lockMorphXZ &&
                 (field.name == "scaleX" || field.name == "scaleZ");
@@ -2803,7 +2843,7 @@ namespace PartSculptor
         void CommitChange(Vector3 before, string skipLocal, bool linkedXZ = false)
         {
             ScaleDebug.Change(part, "axes", "requested", before, Target,
-                "proportions locked=" + lockAxes + "; children=" + scaleChildren);
+                "proportions locked=" + ProportionsLocked + "; children=" + scaleChildren);
             if (!ValidateScaleChange(before, skipLocal, linkedXZ))
             {
                 ScaleDebug.Info(part, "axes", "edit rejected; reason=" + limitWarning);
@@ -4583,7 +4623,6 @@ namespace PartSculptor
                 (Time.frameCount - geometryInitializedFrame < 150 || nodeHistory.ChangedExternally(part)))
                 RepairStockServoNodes();
             AttachmentLoadFix.Poll();
-            if (WheelProportionsRequired) lockAxes = true;
             if (lockAxes != lastLoggedLockAxes)
             {
                 ScaleDebug.Change(part, "ui", "Lock proportions", lastLoggedLockAxes, lockAxes);
@@ -6094,7 +6133,6 @@ namespace PartSculptor
             Vector3 linkedRequested = Target;
             if (WheelProportionsRequired)
             {
-                lockAxes = true;
                 if (!ScaleMath.SameScaleFactor(Target.x / (double)before.x,
                     Target.y / (double)before.y, Target.z / (double)before.z))
                 {

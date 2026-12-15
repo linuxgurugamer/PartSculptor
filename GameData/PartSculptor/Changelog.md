@@ -1,5 +1,23 @@
 Changelog
 
+0.0.6.208 (2026-12-15)
+	Restore mandatory proportional XYZ stretching for ordinary wheel parts, including loaded wheel MODULE definitions. Preserve the landing-leg and locked-brake exceptions, user lock preferences, and shared restrictWheels policy.
+
+0.0.6.207 (2026-12-15)
+	Use the same wheel editing restriction for stretching and face morphing; remove the additional mandatory wheel-only proportional scaling lock and retain normal user locks and limits.
+
+0.0.6.206 (2026-12-15)
+	Re-evaluate wheel scaling exceptions before enforcing the mandatory proportions lock; keep that lock separate from the saved user preference.
+
+0.0.6.205 (2026-12-15)
+	Move welder category icons into PluginData/Icons and update file-based loading paths.
+
+0.0.6.204 (2026-12-15)
+	Allow unlocked XYZ scaling for configured locked-brake KSPWheel parts and stock landing legs; keep ordinary wheel safety locks and other restrictions.
+
+0.0.6.203 (2026-12-15)
+	Replace the Fuel Switch Configurator editor widget icon with the supplied 38x38 image.
+
 0.0.6.202 (2026-12-15)
 	Use the EngineRatioScanner assembly supplied by SpaceTuxLibrary; remove the bundled scanner project and build/deployment entries. Replace PartSculptor.csproj with the supplied project file.
 
