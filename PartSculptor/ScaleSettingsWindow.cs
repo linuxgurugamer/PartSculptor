@@ -27,6 +27,8 @@ namespace PartSculptor
         static float morphTipOpacity = 1f;
         static bool useAlternateSkin;
         static bool editorButtonsBelow;
+        static bool hideWeldingInstructions;
+        internal static bool HideWeldingInstructions { get { return hideWeldingInstructions; } }
         internal static bool EditorButtonsBelow { get { return editorButtonsBelow; } }
         static string exportPartNamePrefix = "", weldPartNamePrefix = "";
         internal static string ExportPartNamePrefix { get { return exportPartNamePrefix; } }
@@ -119,6 +121,8 @@ namespace PartSculptor
                                     useAlternateSkin = parsed;
                                 if (bool.TryParse(n.GetValue("editorButtonsBelow"), out parsed))
                                     editorButtonsBelow = parsed;
+                                if (bool.TryParse(n.GetValue("hideWeldingInstructions"), out parsed))
+                                    hideWeldingInstructions = parsed;
                             }
                         }
                     }
@@ -161,6 +165,7 @@ namespace PartSculptor
             internal float MorphSnapIncrement, MorphTipOpacity;
             internal bool UseAlternateSkin;
             internal bool EditorButtonsBelow;
+            internal bool HideWeldingInstructions;
             internal string ExportPartNamePrefix, WeldPartNamePrefix;
             internal bool FileExisted;
             internal byte[] FileContents;
@@ -189,6 +194,7 @@ namespace PartSculptor
                     MorphTipOpacity = morphTipOpacity,
                     UseAlternateSkin = useAlternateSkin,
                     EditorButtonsBelow = editorButtonsBelow,
+                    HideWeldingInstructions = hideWeldingInstructions,
                     ExportPartNamePrefix = exportPartNamePrefix,
                     WeldPartNamePrefix = weldPartNamePrefix,
                     FileExisted = File.Exists(path)
@@ -250,6 +256,7 @@ namespace PartSculptor
                 morphTipOpacity = snapshot.MorphTipOpacity;
                 useAlternateSkin = snapshot.UseAlternateSkin;
                 editorButtonsBelow = snapshot.EditorButtonsBelow;
+                hideWeldingInstructions = snapshot.HideWeldingInstructions;
                 exportPartNamePrefix = snapshot.ExportPartNamePrefix;
                 weldPartNamePrefix = snapshot.WeldPartNamePrefix;
                 return true;
@@ -350,6 +357,18 @@ namespace PartSculptor
             bool hidePawControls, bool generateCollisionFallback, string exportPrefix, string weldPrefix,
             bool buttonsBelowValue, out string error)
         {
+            return SaveDefaults(matchValue, childrenValue, lockValue, morphLockValue,
+                snapValue, opacityValue, alternateSkinValue, faceMatchValue, copyStepsValue,
+                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix,
+                buttonsBelowValue, hideWeldingInstructions, out error);
+        }
+
+        internal static bool SaveDefaults(bool matchValue, bool childrenValue,
+            bool lockValue, bool morphLockValue, float snapValue, float opacityValue,
+            bool alternateSkinValue, bool faceMatchValue, bool copyStepsValue,
+            bool hidePawControls, bool generateCollisionFallback, string exportPrefix, string weldPrefix,
+            bool buttonsBelowValue, bool hideWeldingInstructionsValue, out string error)
+        {
             if (!ValidPartNamePrefix(exportPrefix) || !ValidPartNamePrefix(weldPrefix))
             {
                 error = "Prefixes: up to 60 letters, numbers, underscores or dashes.";
@@ -390,6 +409,7 @@ namespace PartSculptor
                 node.AddValue("morphTipOpacity", opacityValue.ToString("0.00", CultureInfo.InvariantCulture));
                 node.AddValue("useAlternateSkin", alternateSkinValue);
                 node.AddValue("editorButtonsBelow", buttonsBelowValue);
+                node.AddValue("hideWeldingInstructions", hideWeldingInstructionsValue);
                 node.AddValue("exportPartNamePrefix", exportPrefix);
                 node.AddValue("weldPartNamePrefix", weldPrefix);
                 temporary = path + ".tmp";
@@ -411,6 +431,7 @@ namespace PartSculptor
                 morphTipOpacity = opacityValue;
                 useAlternateSkin = alternateSkinValue;
                 editorButtonsBelow = buttonsBelowValue;
+                hideWeldingInstructions = hideWeldingInstructionsValue;
                 exportPartNamePrefix = exportPrefix;
                 weldPartNamePrefix = weldPrefix;
                 Settings.MatchNodeSizesDefault = matchValue;
@@ -432,6 +453,42 @@ namespace PartSculptor
             {
                 error = "Could not save PartSculptor settings: " + e.Message;
                 Log.Error("" + error);
+                return false;
+            }
+            finally
+            {
+                if (temporary != null && File.Exists(temporary))
+                    try { File.Delete(temporary); } catch { }
+            }
+        }
+
+        // Save just this user preference without changing other editor defaults.
+        internal static bool SaveHideWeldingInstructionsOnly(bool hidden, out string error)
+        {
+            error = null;
+            string temporary = null;
+            try
+            {
+                string path = UserSettingsPath;
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                ConfigNode root = File.Exists(path) ? ConfigNode.Load(path) : new ConfigNode();
+                if (root == null)
+                    throw new IOException("Unable to read existing user settings");
+                ConfigNode node = root.name == NodeName ? root : root.GetNode(NodeName);
+                if (node == null) node = root.AddNode(NodeName);
+                node.SetValue("hideWeldingInstructions", hidden.ToString(), true);
+                temporary = path + ".welding-instructions.tmp";
+                root.Save(temporary);
+                if (File.Exists(path)) File.Replace(temporary, path, null);
+                else File.Move(temporary, path);
+                loaded = true;
+                hideWeldingInstructions = hidden;
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = "Cannot save welding instructions visibility: " + e.Message;
+                Log.Warning(error);
                 return false;
             }
             finally
@@ -539,6 +596,19 @@ namespace PartSculptor
             return true;
         }
 
+        // As with other immediate preferences, synchronize an open Settings
+        // dialog so a subsequent Apply cannot overwrite this with a stale draft.
+        internal static bool SetHideWeldingInstructionsFromWelder(bool hidden, out string error)
+        {
+            if (!ScaleUserSettings.SaveHideWeldingInstructionsOnly(hidden, out error)) return false;
+            if (activeWindow != null && activeWindow.visible)
+            {
+                activeWindow.hideWeldingInstructions = hidden;
+                activeWindow.appliedSinceOpening = true;
+            }
+            return true;
+        }
+
         Rect windowRect = new Rect(180f, 130f, 510f, 560f);
         Vector2 optionsScroll;
         bool visible;
@@ -554,6 +624,7 @@ namespace PartSculptor
         float tipOpacity;
         bool alternateSkin;
         bool buttonsBelow;
+        bool hideWeldingInstructions;
         string exportPrefix = "", weldPrefix = "";
         bool savePending;
         bool applyPending;
@@ -571,6 +642,7 @@ namespace PartSculptor
             internal float TipOpacity;
             internal bool AlternateSkin;
             internal bool ButtonsBelow;
+            internal bool HideWeldingInstructions;
             internal string ExportPrefix, WeldPrefix;
             // Session-level PAW toggles can differ from the default settings.
             internal bool ActiveMatchNodes, ActiveMatchFaces, ActiveCopySteps, ActiveStretchChildren;
@@ -593,6 +665,7 @@ namespace PartSculptor
             opened.TipOpacity = tipOpacity;
             opened.AlternateSkin = alternateSkin;
             opened.ButtonsBelow = buttonsBelow;
+            opened.HideWeldingInstructions = hideWeldingInstructions;
             opened.ExportPrefix = exportPrefix;
             opened.WeldPrefix = weldPrefix;
             opened.ActiveMatchNodes = ModulePartSculptor.MatchNodeSizesGlobal;
@@ -615,6 +688,7 @@ namespace PartSculptor
             tipOpacity = opened.TipOpacity;
             alternateSkin = opened.AlternateSkin;
             buttonsBelow = opened.ButtonsBelow;
+            hideWeldingInstructions = opened.HideWeldingInstructions;
             exportPrefix = opened.ExportPrefix;
             weldPrefix = opened.WeldPrefix;
 
@@ -654,6 +728,7 @@ namespace PartSculptor
             tipOpacity = ScaleUserSettings.MorphTipOpacity;
             alternateSkin = ScaleUserSettings.UseAlternateSkin;
             buttonsBelow = ScaleUserSettings.EditorButtonsBelow;
+            hideWeldingInstructions = ScaleUserSettings.HideWeldingInstructions;
             exportPrefix = ScaleUserSettings.ExportPartNamePrefix;
             weldPrefix = ScaleUserSettings.WeldPartNamePrefix;
             snapSelection = 1;
@@ -714,7 +789,8 @@ namespace PartSculptor
             if (ScaleUserSettings.SaveDefaults(matchNodeDefault, childrenDefault, lockDefault,
                 morphLockDefault, ScaleUserSettings.MorphSnapChoices[snapSelection],
                 tipOpacity, alternateSkin, matchFacesDefault, copyStepsDefault,
-                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, buttonsBelow, out error))
+                hidePawControls, generateCollisionFallback, exportPrefix, weldPrefix, buttonsBelow,
+                hideWeldingInstructions, out error))
             {
                 appliedSinceOpening = true;
                 if (closeAfterSaving) Close();
@@ -806,6 +882,10 @@ namespace PartSculptor
                     "Applies to subsequent geometry operations without restarting. " +
                     "Generated colliders can fill holes or overlap existing geometry."));
             GUILayout.Label("Keep this enabled for craft that rely on generated colliders.");
+            GUILayout.Space(8f);
+            hideWeldingInstructions = GUILayout.Toggle(hideWeldingInstructions,
+                new GUIContent("Hide welding Instructions tab",
+                    "Omit the Instructions tab the next time the welding window is opened."));
             GUILayout.Space(8f);
             GUILayout.Label("Part name prefixes");
             GUILayout.Label("Exported part prefix (optional)");

@@ -1,5 +1,11 @@
 Changelog
 
+0.0.6.236 (2026-12-16)
+	Make Instructions the first welding tab. Add a persistent hide option in the tab and Settings, applied on the next opening of the welding window.
+
+0.0.6.235 (2026-12-16)
+	Add a scrollable Instructions tab loading the editable PluginData/WeldingInstructions.md guide. Keep Mod Warnings first when present.
+
 0.0.6.234 (2026-12-16)
 	Add a blank line above and below the advanced Modules show/hide-all buttons.
 

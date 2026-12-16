@@ -21,7 +21,7 @@ class EditorButtonsBelow(unittest.TestCase):
         for snippet in ('n.GetValue("editorButtonsBelow")', 'node.AddValue("editorButtonsBelow", buttonsBelowValue)',
                         'editorButtonsBelow = buttonsBelowValue;', 'EditorButtonsBelow = editorButtonsBelow,',
                         'editorButtonsBelow = snapshot.EditorButtonsBelow;', 'buttonsBelow = ScaleUserSettings.EditorButtonsBelow;',
-                        'buttonsBelow = opened.ButtonsBelow;', 'weldPrefix, buttonsBelow, out error))'):
+                        'buttonsBelow = opened.ButtonsBelow;', 'weldPrefix, buttonsBelow,\n                hideWeldingInstructions, out error))'):
             self.assertIn(snippet, SETTINGS)
 
 if __name__ == '__main__':

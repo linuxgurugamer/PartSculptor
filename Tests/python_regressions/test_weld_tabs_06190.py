@@ -6,10 +6,10 @@ DRAW = SRC.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the phy
 
 class WeldTabs(unittest.TestCase):
     def test_tabs_and_layout(self):
-        self.assertIn('WeldTabLabels = { "Mod Warnings", "Part Selection", "Weld Options", "Modules", "Warnings", "Errors", "Fuel Switch Configs", "Weld" }', SRC)
+        self.assertIn('WeldTabLabels = { "Instructions", "Mod Warnings", "Part Selection", "Weld Options", "Modules", "Warnings", "Errors", "Fuel Switch Configs", "Weld" }', SRC)
         self.assertIn('Event.current.type == EventType.Layout && requestedWeldTab.HasValue', DRAW)
         self.assertIn('weldTabScroll[(int)weldTab] = GUILayout.BeginScrollView(weldTabScroll[(int)weldTab]', DRAW)
-        self.assertIn('weldTab = WeldTab.PartSelection;', SRC)
+        self.assertIn('weldTab = WeldTab.Instructions;', SRC)
         self.assertIn('Array.Clear(weldTabScroll', SRC)
         self.assertIn('DrawWeldResizeGrip();', DRAW)
     def test_warning_tabs_and_buttons(self):

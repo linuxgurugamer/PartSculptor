@@ -270,13 +270,31 @@ namespace PartSculptor
         static bool freezeWeldSolar;
         static bool? includeWeldCompounds;
         static bool includeWeldSeparators;
-        enum WeldTab { ModWarnings, PartSelection, WeldOptions, Modules, Warnings, Errors, FuelSwitchConfigs, Weld }
-        static readonly string[] WeldTabLabels = { "Mod Warnings", "Part Selection", "Weld Options", "Modules", "Warnings", "Errors", "Fuel Switch Configs", "Weld" };
-        static readonly string[] WeldTabLabelsWithoutModWarnings = WeldTabLabels.Skip(1).ToArray();
+        enum WeldTab { Instructions, ModWarnings, PartSelection, WeldOptions, Modules, Warnings, Errors, FuelSwitchConfigs, Weld }
+        static readonly string[] WeldTabLabels = { "Instructions", "Mod Warnings", "Part Selection", "Weld Options", "Modules", "Warnings", "Errors", "Fuel Switch Configs", "Weld" };
+        // Freeze the visible tabs for this welding window. Saving the setting
+        // does not change the current control tree or hide the tab until reopening.
+        static WeldTab[] weldVisibleTabs;
+        static string[] weldVisibleTabLabels;
+        static WeldTab[] VisibleWeldTabs(bool hideInstructions, bool hasModWarnings)
+        {
+            return Enumerable.Range(0, WeldTabLabels.Length).Select(i => (WeldTab)i)
+                .Where(tab => (tab != WeldTab.Instructions || !hideInstructions) &&
+                    (tab != WeldTab.ModWarnings || hasModWarnings)).ToArray();
+        }
         static bool weldReStockInstalled, weldFreeIVAInstalled;
         static bool HasWeldModWarnings { get { return weldReStockInstalled || weldFreeIVAInstalled; } }
         static WeldTab weldTab;
         static WeldTab? requestedWeldTab;
+        const string WeldingInstructionsFile = "GameData/PartSculptor/PluginData/WeldingInstructions.md";
+        sealed class WeldInstructionLine
+        {
+            internal int Heading;
+            internal string Text;
+        }
+        static List<WeldInstructionLine> weldInstructionLines;
+        static string weldInstructionsError;
+        static string weldInstructionsPreferenceError;
         static bool weldModulesDirty = true;
         // Apply changes on Layout so IMGUI row counts remain stable for Repaint.
         static string weldModuleFilterInput = "", weldModuleFilter = "";
@@ -352,8 +370,13 @@ namespace PartSculptor
             weldFuelBlocks = weldFuelSnapshot = weldFuelBasis = weldFuelDisplay = null;
             weldRequiresPatchedConfig = false;
             weldReStockInstalled = weldFreeIVAInstalled = false;
-            weldTab = WeldTab.PartSelection;
+            weldTab = WeldTab.Instructions;
             requestedWeldTab = null;
+            weldInstructionLines = null;
+            weldInstructionsError = null;
+            weldInstructionsPreferenceError = null;
+            weldVisibleTabs = null;
+            weldVisibleTabLabels = null;
             weldModules = null;
             weldModuleFilterInput = weldModuleFilter = "";
             weldShowPartModules = weldShowPartModulesInput = weldHasIgnoredModules = false;
@@ -427,7 +450,10 @@ namespace PartSculptor
             ClearWeldCache();
             weldReStockInstalled = MorphedPartExporter.ReStockInstalled;
             weldFreeIVAInstalled = MorphedPartExporter.FreeIVAInstalled;
-            if (HasWeldModWarnings) weldTab = WeldTab.ModWarnings;
+            Settings.Load();
+            weldVisibleTabs = VisibleWeldTabs(ScaleUserSettings.HideWeldingInstructions, HasWeldModWarnings);
+            weldVisibleTabLabels = weldVisibleTabs.Select(tab => WeldTabLabels[(int)tab]).ToArray();
+            weldTab = weldVisibleTabs[0];
             weldAnchor = anchor;
             plan = null;
             name = "";
@@ -1249,6 +1275,68 @@ namespace PartSculptor
             if (hasError) GUILayout.Label(moduleError, rowStyle);
             GUILayout.EndVertical();
         }
+        // Lightweight renderer for the guide's Markdown subset. Cache parsed text
+        // on opening the Instructions tab instead of doing disk I/O on every OnGUI pass.
+        static string FormatWeldInstructionInline(string text)
+        {
+            // Don't let angle-bracket markup from the file become Unity rich text.
+            text = text.Replace("<", "\uFF1C").Replace(">", "\uFF1E");
+            text = Regex.Replace(text, @"\*\*(.+?)\*\*", "<b>$1</b>");
+            text = Regex.Replace(text, @"(?<!\*)\*([^*]+)\*(?!\*)", "<i>$1</i>");
+            text = Regex.Replace(text, @"\u0060([^\u0060]+)\u0060", "$1");
+            return text;
+        }
+        static void LoadWeldInstructions()
+        {
+            weldInstructionLines = new List<WeldInstructionLine>();
+            weldInstructionsError = null;
+            try
+            {
+                string path = Path.Combine(KSPUtil.ApplicationRootPath, WeldingInstructionsFile);
+                foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
+                {
+                    string line = raw.Trim();
+                    var heading = Regex.Match(line, @"^(#{1,6})\s+(.+)$");
+                    int level = heading.Success ? heading.Groups[1].Value.Length : 0;
+                    if (heading.Success) line = heading.Groups[2].Value.Trim();
+                    else line = Regex.Replace(line, @"^[-+*]\s+", "• ");
+                    weldInstructionLines.Add(new WeldInstructionLine { Heading = level, Text = FormatWeldInstructionInline(line) });
+                }
+                if (!weldInstructionLines.Any(line => !string.IsNullOrWhiteSpace(line.Text)))
+                    weldInstructionsError = "Welding instructions file is empty: " + WeldingInstructionsFile;
+            }
+            catch (Exception ex)
+            {
+                weldInstructionLines.Clear();
+                weldInstructionsError = "Cannot load welding instructions from " + WeldingInstructionsFile + ": " + ex.Message;
+            }
+        }
+        static void DrawWeldInstructions(GUIStyle wrap)
+        {
+            bool hidden = ScaleUserSettings.HideWeldingInstructions;
+            bool chosen = GUILayout.Toggle(hidden, "Hide welding Instructions tab");
+            if (chosen != hidden)
+                ScaleSettingsWindow.SetHideWeldingInstructionsFromWelder(chosen, out weldInstructionsPreferenceError);
+            GUILayout.Label(weldInstructionsPreferenceError ?? "Takes effect after closing the welding window. Re-enable in Settings.",
+                string.IsNullOrEmpty(weldInstructionsPreferenceError) ? wrap : InvalidNameStyle(wrap));
+            GUILayout.Space(8f);
+            if (Event.current.type == EventType.Layout && weldInstructionLines == null)
+                LoadWeldInstructions();
+            if (weldInstructionLines == null) return;
+            if (!string.IsNullOrEmpty(weldInstructionsError))
+            {
+                GUILayout.Label(weldInstructionsError, InvalidNameStyle(wrap));
+                return;
+            }
+            var body = new GUIStyle(wrap) { richText = true, alignment = TextAnchor.UpperLeft };
+            var title = new GUIStyle(body) { fontStyle = FontStyle.Bold, fontSize = Mathf.Max(18, body.fontSize + 4) };
+            var heading = new GUIStyle(body) { fontStyle = FontStyle.Bold, fontSize = Mathf.Max(15, body.fontSize + 2) };
+            foreach (WeldInstructionLine line in weldInstructionLines)
+            {
+                if (string.IsNullOrEmpty(line.Text)) GUILayout.Space(8f);
+                else GUILayout.Label(line.Text, line.Heading == 1 ? title : line.Heading > 1 ? heading : body, GUILayout.ExpandWidth(true));
+            }
+        }
         static void DrawWeldModWarnings(GUIStyle wrap, GUIStyle warning)
         {
             GUILayout.Label("It is recommended to remove both ReStock and FreeIVA if they are installed before welding.", warning);
@@ -1276,21 +1364,25 @@ namespace PartSculptor
                 weldTab = requestedWeldTab.Value;
                 requestedWeldTab = null;
                 if (weldTab == WeldTab.Modules) weldModulesDirty = true;
+                if (weldTab == WeldTab.Instructions) weldInstructionLines = null;
             }
             if (Event.current.type == EventType.Layout && requestedAdvancedWeldWarnings.HasValue)
             {
                 showAdvancedWeldWarnings = requestedAdvancedWeldWarnings.Value;
                 requestedAdvancedWeldWarnings = null;
             }
-            // Keep enum-indexed scroll positions stable even when the optional first tab is hidden.
-            string[] tabLabels = HasWeldModWarnings ? WeldTabLabels : WeldTabLabelsWithoutModWarnings;
-            int tabOffset = HasWeldModWarnings ? 0 : 1;
-            int tabColumns = window.width < (HasWeldModWarnings ? 780f : 680f) ? 4 : tabLabels.Length;
-            float tabsHeight = tabColumns == 4 ? 72f : 42f;
+            // Map the visible grid back to enum values so either optional tab may
+            // be omitted independently without shifting tab scroll positions.
+            string[] tabLabels = weldVisibleTabLabels;
+            int tabIndex = Array.IndexOf(weldVisibleTabs, weldTab);
+            int tabColumns = window.width < 100f * tabLabels.Length ? 4 : tabLabels.Length;
+            int tabRows = (tabLabels.Length + tabColumns - 1) / tabColumns;
+            float tabsHeight = tabRows == 1 ? 42f : 36f * tabRows;
             GUIStyle tabStyle = new GUIStyle(GUI.skin.button) { wordWrap = true, fixedWidth = 0f, fixedHeight = 0f };
             int tab = GUI.SelectionGrid(new Rect(Padding, TitleHeight, window.width - 2f * Padding, tabsHeight),
-                (int)weldTab - tabOffset, tabLabels, tabColumns, tabStyle);
-            if (tab + tabOffset != (int)weldTab) requestedWeldTab = (WeldTab)(tab + tabOffset);
+                tabIndex, tabLabels, tabColumns, tabStyle);
+            if (tab >= 0 && tab < weldVisibleTabs.Length && weldVisibleTabs[tab] != weldTab)
+                requestedWeldTab = weldVisibleTabs[tab];
             Rect body = new Rect(Padding, TitleHeight + tabsHeight + 4f, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - tabsHeight - 4f - FooterHeight));
             GUILayout.BeginArea(body);
@@ -1303,6 +1395,7 @@ namespace PartSculptor
             string error = WeldNameError();
             string titleError = MorphedPartExporter.WeldTitleError(weldTitle);
             if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);
+            if (weldTab == WeldTab.Instructions) DrawWeldInstructions(wrap);
             if (weldTab == WeldTab.PartSelection)
             {
                 GUILayout.Label("Select connected vessel parts. The starting part is the fixed reference for the exported model.", wrap);

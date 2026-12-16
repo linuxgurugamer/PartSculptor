@@ -10,16 +10,16 @@ class WeldModWarnings(unittest.TestCase):
             self.assertIn(token, detection)
 
     def test_optional_first_tab_and_default(self):
-        self.assertIn('enum WeldTab { ModWarnings, PartSelection,', S)
-        self.assertIn('WeldTabLabelsWithoutModWarnings = WeldTabLabels.Skip(1).ToArray()', S)
+        self.assertIn('enum WeldTab { Instructions, ModWarnings, PartSelection,', S)
+        self.assertIn('(tab != WeldTab.ModWarnings || hasModWarnings)', S)
         self.assertIn('return weldReStockInstalled || weldFreeIVAInstalled;', S)
-        self.assertIn('weldTab = WeldTab.PartSelection;', S)
-        self.assertIn('if (HasWeldModWarnings) weldTab = WeldTab.ModWarnings;', S)
+        self.assertIn('weldTab = WeldTab.Instructions;', S)
+        self.assertIn('weldTab = weldVisibleTabs[0];', S)
         self.assertIn('weldReStockInstalled = MorphedPartExporter.ReStockInstalled;', S)
         self.assertIn('weldFreeIVAInstalled = MorphedPartExporter.FreeIVAInstalled;', S)
-        self.assertIn('int tabOffset = HasWeldModWarnings ? 0 : 1;', S)
-        self.assertIn('(int)weldTab - tabOffset, tabLabels', S)
-        self.assertIn('requestedWeldTab = (WeldTab)(tab + tabOffset)', S)
+        self.assertIn('int tabIndex = Array.IndexOf(weldVisibleTabs, weldTab);', S)
+        self.assertIn('tabIndex, tabLabels', S)
+        self.assertIn('requestedWeldTab = weldVisibleTabs[tab]', S)
         self.assertIn('if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);', S)
 
     def test_warnings_separate_and_specific(self):
