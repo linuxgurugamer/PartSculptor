@@ -4,7 +4,7 @@ from pathlib import Path
 SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
 
 class WeldReStockConfigSource06185(unittest.TestCase):
-    def test_model_path_not_installation_detection(self):
+    def test_model_path_fallback_detection(self):
         detection = SRC.split('static bool IsReStockModelPath(string path)', 1)[1].split('static string WeldPathExclusion', 1)[0]
         self.assertIn('normalized.StartsWith("ReStock/", StringComparison.OrdinalIgnoreCase)', detection)
         self.assertIn('normalized.StartsWith("GameData/", StringComparison.OrdinalIgnoreCase)', detection)
@@ -22,7 +22,7 @@ class WeldReStockConfigSource06185(unittest.TestCase):
         self.assertRegex(draw, r'if \(weldRequiresPatchedConfig\)\s+GUILayout.Label')
         self.assertRegex(draw, r'else\s+\{\s+int configSource = GUILayout.SelectionGrid')
         prepare = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1]
-        self.assertLess(prepare.index('if (parts.Any(UsesReStockWeldModel)) useOriginalConfig = false;'), prepare.index('source.Config = useOriginalConfig ?'))
+        self.assertLess(prepare.index('if (ReStockInstalled || parts.Any(UsesReStockWeldModel)) useOriginalConfig = false;'), prepare.index('source.Config = useOriginalConfig ?'))
         validate = SRC.split('static void ValidateWeldWarning()', 1)[1].split('static void OpenPreview()', 1)[0]
         self.assertIn('selectedParts.Any(MorphedPartExporter.UsesReStockWeldModel)', validate)
 

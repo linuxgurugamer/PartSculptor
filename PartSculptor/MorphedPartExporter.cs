@@ -249,6 +249,7 @@ namespace PartSculptor
         static string name = "";
         static string weldTitle = "";
         static string status = "";
+        const string WeldReStockInstalledStatus = "ReStock installed: Using After ModuleManager patches for all welded parts.";
         static MorphedPartExporter.ExportPlan plan;
         static bool review;
         static bool? requestedOriginalConfig;
@@ -269,10 +270,27 @@ namespace PartSculptor
         static bool freezeWeldSolar;
         static bool? includeWeldCompounds;
         static bool includeWeldSeparators;
-        enum WeldTab { PartSelection, WeldOptions, Warnings, Errors, FuelSwitchConfigs, Weld }
-        static readonly string[] WeldTabLabels = { "Part Selection", "Weld Options", "Warnings", "Errors", "Fuel Switch Configs", "Weld" };
+        enum WeldTab { ModWarnings, PartSelection, WeldOptions, Modules, Warnings, Errors, FuelSwitchConfigs, Weld }
+        static readonly string[] WeldTabLabels = { "Mod Warnings", "Part Selection", "Weld Options", "Modules", "Warnings", "Errors", "Fuel Switch Configs", "Weld" };
+        static readonly string[] WeldTabLabelsWithoutModWarnings = WeldTabLabels.Skip(1).ToArray();
+        static bool weldReStockInstalled, weldFreeIVAInstalled;
+        static bool HasWeldModWarnings { get { return weldReStockInstalled || weldFreeIVAInstalled; } }
         static WeldTab weldTab;
         static WeldTab? requestedWeldTab;
+        static bool weldModulesDirty = true;
+        // Apply changes on Layout so IMGUI row counts remain stable for Repaint.
+        static string weldModuleFilterInput = "", weldModuleFilter = "";
+        static int weldModulesRevision;
+        static MorphedPartExporter.WeldModuleAudit weldModules;
+        static string weldModulesError;
+        static bool weldShowPartModules, weldShowPartModulesInput, weldHasIgnoredModules;
+        // View-only state. Commit requested expansion changes on Layout to keep
+        // the immediate-mode control tree identical during input and Repaint.
+        static readonly HashSet<Part> weldCollapsedModuleParts = new HashSet<Part>();
+        static readonly HashSet<Part> requestedCollapsedModuleParts = new HashSet<Part>();
+        static readonly MorphedPartExporter.WeldInstanceIgnores weldIgnoredInstances = new MorphedPartExporter.WeldInstanceIgnores();
+        static readonly HashSet<string> weldIgnoredModules = new HashSet<string>(StringComparer.Ordinal);
+        static readonly Dictionary<string, string> weldModuleErrors = new Dictionary<string, string>(StringComparer.Ordinal);
         static bool showAdvancedWeldWarnings;
         static bool? requestedAdvancedWeldWarnings;
         static readonly Vector2[] weldTabScroll = new Vector2[WeldTabLabels.Length];
@@ -322,15 +340,30 @@ namespace PartSculptor
 
         internal static void MarkWeldDirty()
         {
-            if (owner != null && welding) weldCacheDirty = true;
+            if (owner != null && welding)
+            {
+                weldCacheDirty = true;
+                weldModulesDirty = true;
+            }
         }
         static void ClearWeldCache()
         {
             FuelSwitchConfigurator.EditorWindow.CloseWeldedFuelEditor();
             weldFuelBlocks = weldFuelSnapshot = weldFuelBasis = weldFuelDisplay = null;
             weldRequiresPatchedConfig = false;
+            weldReStockInstalled = weldFreeIVAInstalled = false;
             weldTab = WeldTab.PartSelection;
             requestedWeldTab = null;
+            weldModules = null;
+            weldModuleFilterInput = weldModuleFilter = "";
+            weldShowPartModules = weldShowPartModulesInput = weldHasIgnoredModules = false;
+            weldCollapsedModuleParts.Clear();
+            requestedCollapsedModuleParts.Clear();
+            weldIgnoredInstances.Clear();
+            weldIgnoredModules.Clear();
+            weldModuleErrors.Clear();
+            weldModulesError = null;
+            weldModulesDirty = true;
             showAdvancedWeldWarnings = false;
             requestedAdvancedWeldWarnings = null;
             Array.Clear(weldTabScroll, 0, weldTabScroll.Length);
@@ -392,6 +425,9 @@ namespace PartSculptor
             confirmWeldWarning = false;
             weldRevision = 0;
             ClearWeldCache();
+            weldReStockInstalled = MorphedPartExporter.ReStockInstalled;
+            weldFreeIVAInstalled = MorphedPartExporter.FreeIVAInstalled;
+            if (HasWeldModWarnings) weldTab = WeldTab.ModWarnings;
             weldAnchor = anchor;
             plan = null;
             name = "";
@@ -586,7 +622,7 @@ namespace PartSculptor
         }
         static void RefreshWeldConfigRequirement()
         {
-            bool required = EffectiveWeldSelection().Any(MorphedPartExporter.UsesReStockWeldModel);
+            bool required = weldReStockInstalled || EffectiveWeldSelection().Any(MorphedPartExporter.UsesReStockWeldModel);
             if (required != weldRequiresPatchedConfig)
             {
                 weldRequiresPatchedConfig = required;
@@ -596,11 +632,14 @@ namespace PartSculptor
             if (required && weldUseOriginalConfig)
             {
                 weldUseOriginalConfig = false;
+                weldIgnoredInstances.Clear();
                 ++weldRevision;
                 confirmWeldWarning = false;
                 ClearPreview();
                 failed = false;
-                status = "ReStock model detected: using After ModuleManager patches for all welded parts.";
+                status = weldReStockInstalled
+                    ? WeldReStockInstalledStatus
+                    : "ReStock model detected: Using After ModuleManager patches for all welded parts.";
             }
         }
         static void WeldRemovalOptionsChanged()
@@ -747,17 +786,17 @@ namespace PartSculptor
         }
         static string WeldFuelBaseText()
         {
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators, ignoredInstances: weldIgnoredInstances);
         }
         static void ValidateWeldFuelBasis()
         {
             if (weldFuelBlocks != null && (removeWeldFunctionality || !string.Equals(weldFuelBasis, WeldFuelBaseText(), StringComparison.Ordinal)))
                 throw new InvalidOperationException("Saved welded fuel config is out of date. Reopen Fuel Switch Configs or remove the saved setup.");
         }
-        static string WeldConfigText()
+        static string WeldConfigText(Dictionary<Part, Dictionary<string, string>> instanceStates = null)
         {
             ValidateWeldFuelBasis();
-            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators);
+            return MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators, weldIgnoredModules, weldIgnoredInstances, instanceStates);
         }
         static void OpenWeldFuelConfig()
         {
@@ -775,7 +814,7 @@ namespace PartSculptor
                         !string.Equals(basis, WeldFuelBaseText(), StringComparison.Ordinal))
                         throw new InvalidOperationException("Weld changed during fuel editing. Reopen Fuel Switch Configs.");
                     // Validate the same generated PART that will be exported before accepting the setup.
-                    MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, blocks, keepWeldIVAAndCrew, includeWeldSeparators);
+                    MorphedPartExporter.BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, blocks, keepWeldIVAAndCrew, includeWeldSeparators, ignoredInstances: weldIgnoredInstances);
                     string display = MorphedPartExporter.FormatSavedWeldFuelConfig(blocks, name);
                     weldFuelBlocks = blocks; weldFuelSnapshot = savedSnapshot; weldFuelBasis = basis; weldFuelDisplay = display;
                     ++weldRevision;
@@ -939,6 +978,295 @@ namespace PartSculptor
             }
             return checkedWeldNameError;
         }
+        static void RefreshWeldModules()
+        {
+            weldModulesDirty = false;
+            weldModulesRevision = weldRevision;
+            weldModulesError = null;
+            string finalText = null;
+            var instanceStates = new Dictionary<Part, Dictionary<string, string>>();
+            try
+            {
+                // Use exactly the same generated configuration as Preview config,
+                // including any pending fuel configuration. Respect saved manual edits.
+                finalText = weldShowPartModules ? WeldConfigText(instanceStates) : WeldConfigText();
+                if (savedConfig != null)
+                {
+                    if (savedWeldRevision != weldRevision || !string.Equals(finalText, savedBaseline, StringComparison.Ordinal))
+                        throw new InvalidOperationException("Saved config edits are out of date. Reopen Preview config and reset to generated.");
+                    finalText = MorphedPartExporter.FinalWeldModuleAuditText(savedConfig, SelectedWeldParts(), removeWeldFunctionality, sumWeldInventories, weldIgnoredModules, weldIgnoredInstances);
+                }
+            }
+            catch (Exception ex) { finalText = null; weldModulesError = ex.Message; }
+            // Even an incomplete or blocked weld must show its source modules.
+            weldModules = MorphedPartExporter.GetWeldModuleAudit(weldCandidates.Where(p => weldSelection.Contains(p)),
+                EffectiveWeldSelection(), weldUseOriginalConfig, finalText, instanceStates);
+            // Preserve rows for ignored generated-only definitions so they can be restored.
+            foreach (string type in weldIgnoredModules)
+                if (!weldModules.Rows.Any(r => r.Name == type))
+                    weldModules.Rows.Add(new MorphedPartExporter.WeldModuleAuditRow { Name = type });
+            weldModules.Rows.Sort((a, b) => StringComparer.Ordinal.Compare(a.Name, b.Name));
+            string sharedControlError = weldShowPartModules ? MorphedPartExporter.WeldControlSurfaceSelectionError(EffectiveWeldSelection()) : null;
+            foreach (var partRow in weldModules.Parts)
+            {
+                if (!weldShowPartModules || !partRow.Effective) continue;
+                MorphedPartExporter.CollectWeldModuleErrors(new[] { partRow.Part }, weldUseOriginalConfig,
+                    removeWeldFunctionality, includeWeldSeparators, freezeWeldSolar, weldEngineError, partRow.Errors);
+                if (sharedControlError != null)
+                    foreach (var instance in partRow.Modules.Where(m => m.Name == "ModuleControlSurface" || m.Name == "ModuleWeldedControlSurface"))
+                        partRow.Errors[instance.Name] = sharedControlError;
+                string reason = weldModulesError ?? (failed ? status : null);
+                if (!string.IsNullOrEmpty(reason))
+                    foreach (var instance in partRow.Modules)
+                        if (instance.Name != "(unnamed)" && !weldIgnoredInstances.Contains(partRow.Part, instance.Name, instance.Ordinal) &&
+                            Regex.IsMatch(reason, @"(?<![\w.])" + Regex.Escape(instance.Name) + @"(?![\w.])"))
+                            partRow.Errors[instance.Name] = reason;
+            }
+            weldModuleErrors.Clear();
+            MorphedPartExporter.CollectWeldModuleErrors(EffectiveWeldSelection(), weldUseOriginalConfig,
+                removeWeldFunctionality, includeWeldSeparators, freezeWeldSolar, weldEngineError, weldModuleErrors);
+            // Preview/export errors may explicitly identify a module in addition to the structured checks.
+            foreach (var row in weldModules.Rows)
+            {
+                string reason = weldModulesError ?? (failed ? status : null);
+                if (!string.IsNullOrEmpty(reason) && row.Name != "(unnamed)" &&
+                    !MorphedPartExporter.IsUserIgnoredWeldModule(row.Name, weldIgnoredModules) &&
+                    Regex.IsMatch(reason, @"(?<![\w.])" + Regex.Escape(row.Name) + @"(?![\w.])"))
+                    weldModuleErrors[row.Name] = reason;
+            }
+        }
+        static void WeldModuleIgnoreChanged()
+        {
+            ++weldRevision;
+            weldModulesDirty = true;
+            confirmWeldWarning = false;
+            failed = false;
+            status = "";
+        }
+        static void DrawWeldModules(GUIStyle wrap)
+        {
+            // Defer expensive source/config inspection and row changes to Layout.
+            if (Event.current.type == EventType.Layout)
+            {
+                weldModuleFilter = weldModuleFilterInput.Trim();
+                if (weldShowPartModules != weldShowPartModulesInput) weldModulesDirty = true;
+                weldShowPartModules = weldShowPartModulesInput;
+                weldHasIgnoredModules = weldIgnoredModules.Count != 0 || weldIgnoredInstances.Any;
+                weldCollapsedModuleParts.Clear();
+                weldCollapsedModuleParts.UnionWith(requestedCollapsedModuleParts);
+            }
+            if (Event.current.type == EventType.Layout && (weldModulesDirty || weldModules == null || weldModulesRevision != weldRevision))
+                RefreshWeldModules();
+            weldShowPartModulesInput = GUILayout.Toggle(weldShowPartModulesInput, "Advanced mode (show modules for each selected part)");
+            GUILayout.Label(weldShowPartModules ? "Modules grouped by individual selected part." :
+                "All modules on selected source parts and in the pending welded PART. Counts are grouped by module name.", wrap);
+            GUILayout.Label(weldUseOriginalConfig ? "Using Original config files." : "Using After ModuleManager patches.", wrap);
+            using (new GUILayout.HorizontalScope())
+            {
+                GUILayout.Label("Filter:", GUILayout.ExpandWidth(false));
+                weldModuleFilterInput = GUILayout.TextField(weldModuleFilterInput, GUILayout.ExpandWidth(true));
+                if (GUILayout.Button("Clear", GUILayout.ExpandWidth(false))) weldModuleFilterInput = "";
+            }
+            if (GUILayout.Button("Refresh modules")) weldModulesDirty = true;
+            GUILayout.Label(weldShowPartModules ?
+                "Red modules have errors. Ignore during weld excludes only that source module instance. A type ignored in the grouped view stays ignored for all parts. Individual selections reset if the config source changes." :
+                "Red modules have errors. Ignore during weld removes every definition of that module type from the exported part, without changing the source vessel. Individual exclusions also apply.", wrap);
+            if (weldHasIgnoredModules && GUILayout.Button("Clear ignored modules"))
+            {
+                weldIgnoredModules.Clear();
+                weldIgnoredInstances.Clear();
+                WeldModuleIgnoreChanged();
+            }
+            if (savedConfig != null && savedWeldRevision != weldRevision)
+                GUILayout.Label("Module settings changed. Reset the saved config preview to generated and review your edits.", wrap);
+            if (weldModules == null) return;
+            GUILayout.Label("Source = chosen config definitions; additional = loaded or live modules not represented by that count; excluded = modules on selected parts removed by Weld Options. Final = exported config definitions, not a guarantee of runtime functionality.", wrap);
+            if (savedConfig != null && weldModules.HasFinal) GUILayout.Label("Final counts use the saved config preview edits.", wrap);
+            if (!string.IsNullOrEmpty(weldModulesError))
+                GUILayout.Label("Final module list unavailable: " + weldModulesError + " Source modules are shown below; their final status is unknown.", wrap);
+            foreach (string note in weldModules.Notes) GUILayout.Label(note, wrap);
+            if (weldShowPartModules)
+            {
+                DrawWeldPartModules(wrap);
+                return;
+            }
+            var visibleRows = weldModules.Rows.Where(r => r.Name.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            GUILayout.Label("Showing " + visibleRows.Count + " of " + weldModules.Rows.Count + " module types.", wrap);
+            if (weldModules.HasFinal)
+            {
+                GUILayout.Label("Included in final weld (" + visibleRows.Count(r => r.Final > 0) + " module types, " + visibleRows.Sum(r => r.Final) + " definitions)", GUI.skin.box);
+                foreach (var row in visibleRows.Where(r => r.Final > 0)) DrawWeldModuleRow(row, true, wrap);
+                GUILayout.Space(6f);
+                GUILayout.Label("Not included in final weld (" + visibleRows.Count(r => r.Final == 0) + " module types)", GUI.skin.box);
+                foreach (var row in visibleRows.Where(r => r.Final == 0)) DrawWeldModuleRow(row, true, wrap);
+            }
+            else
+            {
+                GUILayout.Label("Source modules (final status unknown)", GUI.skin.box);
+                foreach (var row in visibleRows) DrawWeldModuleRow(row, false, wrap);
+            }
+            if (weldModules.Rows.Count == 0) GUILayout.Label("No module definitions found.", wrap);
+            else if (visibleRows.Count == 0) GUILayout.Label("No modules match the filter.", wrap);
+        }
+        static void DrawWeldPartModules(GUIStyle wrap)
+        {
+            GUILayout.Space(16f);
+            using (new GUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Show modules for all parts"))
+                    requestedCollapsedModuleParts.Clear();
+                if (GUILayout.Button("Hide modules for all parts"))
+                {
+                    requestedCollapsedModuleParts.Clear();
+                    requestedCollapsedModuleParts.UnionWith(weldModules.Parts.Select(p => p.Part));
+                }
+            }
+            GUILayout.Space(16f);
+            int shown = 0;
+            bool firstVisiblePart = true;
+            var partHeading = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.MiddleLeft, wordWrap = true, stretchWidth = true };
+            foreach (var partRow in weldModules.Parts)
+            {
+                var visible = partRow.Modules.Where(m => m.Name.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    partRow.Label.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+                if (visible.Length == 0 && weldModuleFilter.Length != 0) continue;
+                if (!firstVisiblePart) GUILayout.Space(16f);
+                firstVisiblePart = false;
+                bool expanded = !weldCollapsedModuleParts.Contains(partRow.Part);
+                using (new GUILayout.HorizontalScope())
+                {
+                    bool requestedExpanded = GUILayout.Toggle(expanded, new GUIContent("", "Show modules for this part (display only)"),
+                        HatchCheckboxStyle(), GUILayout.Width(24f), GUILayout.Height(24f));
+                    if (requestedExpanded != expanded)
+                    {
+                        if (requestedExpanded) requestedCollapsedModuleParts.Remove(partRow.Part);
+                        else requestedCollapsedModuleParts.Add(partRow.Part);
+                    }
+                    GUILayout.Label(partRow.Label + (partRow.Effective ? "" : " (excluded by weld options)"), partHeading, GUILayout.ExpandWidth(true));
+                }
+                if (!expanded) continue;
+                // Indent the entire module section without shifting the part heading
+                // or the right edge of the ignore checkboxes.
+                GUILayout.BeginHorizontal();
+                GUILayout.Space(48f);
+                GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+                    if (visible.Length == 0) GUILayout.Label("No modules on this part.", wrap);
+                    foreach (var instance in visible)
+                    {
+                        ++shown;
+                        string error;
+                        bool hasError = partRow.Errors.TryGetValue(instance.Name, out error);
+                        bool ignoredType = MorphedPartExporter.IsUserIgnoredWeldModule(instance.Name, weldIgnoredModules);
+                        bool ignored = weldIgnoredInstances.Contains(partRow.Part, instance.Name, instance.Ordinal);
+                        var style = hasError ? InvalidNameStyle(wrap) : wrap;
+                        GUILayout.BeginVertical(GUI.skin.box);
+                        GUILayout.BeginHorizontal();
+                        GUILayout.Label(instance.Name + " #" + (instance.Ordinal + 1), style, GUILayout.ExpandWidth(true));
+                        // An already ignored instance must remain restorable even if
+                        // a newly discovered dependency error refers to its type.
+                        if (!hasError || ignored)
+                        {
+                            GUILayout.FlexibleSpace();
+                            bool required = instance.Name == "Welded" || instance.Name == "(unnamed)";
+                            bool oldEnabled = GUI.enabled;
+                            GUI.enabled = oldEnabled && !required && !ignoredType;
+                            GUILayout.Label(required ? "Required metadata" : ignoredType ? "Ignored for all parts" : "Ignore during weld", GUILayout.ExpandWidth(false));
+                            bool chosen = GUILayout.Toggle(ignored || ignoredType, "", HatchCheckboxStyle(), GUILayout.Width(24f), GUILayout.Height(24f));
+                            GUI.enabled = oldEnabled;
+                            if (!required && !ignoredType && oldEnabled && chosen != ignored)
+                            {
+                                weldIgnoredInstances.Set(partRow.Part, instance.Name, instance.Ordinal, chosen);
+                                WeldModuleIgnoreChanged();
+                            }
+                        }
+                        GUILayout.EndHorizontal();
+                        string state = ignored || ignoredType ? "Ignored by user" : !partRow.Effective ? "Excluded by weld options" :
+                            weldModules.HasFinal ? instance.State : "Final status unknown";
+                        GUILayout.Label((instance.Configured ? "Source config" : "Additional loaded/live module") + " — " + state, style);
+                        if (!string.IsNullOrEmpty(instance.Detail)) GUILayout.Label(instance.Detail, style);
+                        if (hasError) GUILayout.Label(error, style);
+                        GUILayout.EndVertical();
+                    }
+                GUILayout.EndVertical();
+                GUILayout.EndHorizontal();
+            }
+            GUILayout.Label("Showing " + shown + " of " + weldModules.Parts.Sum(p => p.Modules.Count) + " source module instances.", wrap);
+            GUILayout.Label("Status reflects the generated source plan. Generated-only modules and final totals (including fuel setup and manual preview edits) are shown in the grouped view. Merged source modules may contribute to a single exported definition.", wrap);
+        }
+        static void DrawWeldModuleRow(MorphedPartExporter.WeldModuleAuditRow row, bool hasFinal, GUIStyle wrap)
+        {
+            string counts = "Source: " + row.Source + "; additional: " + row.Additional + "; excluded: " + row.Excluded;
+            int individuallyIgnored = weldModules.Parts.Sum(p => p.Modules.Count(m => m.Name == row.Name &&
+                weldIgnoredInstances.Contains(p.Part, m.Name, m.Ordinal)));
+            if (individuallyIgnored != 0) counts += "; individually ignored: " + individuallyIgnored;
+            if (hasFinal)
+            {
+                counts += "; final: " + row.Final;
+                if (row.Conditional > 0) counts += " (" + row.Conditional + " conditional)";
+                if (row.Final > 0 && row.Source + row.Additional == 0) counts += "; generated or added";
+                else if (row.Final > 0 && row.Final < row.Source + row.Additional) counts += "; some source instances merged, replaced or omitted";
+                else if (row.Final == 0)
+                {
+                    counts += "; no final definition";
+                    if (row.Source + row.Additional == 0 && row.Excluded > 0) counts += " (source parts excluded)";
+                    else if (removeWeldFunctionality) counts += " (static snapshot)";
+                    else if (row.Source == 0 && row.Additional > 0) counts += " (not in chosen config source)";
+                }
+            }
+            string moduleError;
+            bool hasError = weldModuleErrors.TryGetValue(row.Name, out moduleError);
+            bool ignored = MorphedPartExporter.IsUserIgnoredWeldModule(row.Name, weldIgnoredModules);
+            var rowStyle = hasError ? InvalidNameStyle(wrap) : wrap;
+            GUILayout.BeginVertical(GUI.skin.box);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(row.Name, new GUIStyle(rowStyle) { fontStyle = FontStyle.Bold }, GUILayout.ExpandWidth(true));
+            if (!hasError)
+            {
+                GUILayout.FlexibleSpace();
+                bool required = row.Name == "Welded" || row.Name == "(unnamed)";
+                bool oldEnabled = GUI.enabled;
+                GUI.enabled = oldEnabled && !required;
+                GUILayout.Label(required ? "Required metadata" : "Ignore during weld", GUILayout.ExpandWidth(false));
+                bool chosen = GUILayout.Toggle(ignored, "", HatchCheckboxStyle(), GUILayout.Width(24f), GUILayout.Height(24f));
+                GUI.enabled = oldEnabled;
+                if (!required && oldEnabled && chosen != ignored)
+                {
+                    if (chosen) weldIgnoredModules.Add(row.Name);
+                    else
+                    {
+                        weldIgnoredModules.Remove(row.Name);
+                        if (row.Name == "ModuleControlSurface" || row.Name == "ModuleWeldedControlSurface")
+                        {
+                            weldIgnoredModules.Remove("ModuleControlSurface");
+                            weldIgnoredModules.Remove("ModuleWeldedControlSurface");
+                        }
+                    }
+                    WeldModuleIgnoreChanged();
+                }
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.Label(counts + (ignored ? "; ignored by user" : ""), rowStyle);
+            if (hasError) GUILayout.Label(moduleError, rowStyle);
+            GUILayout.EndVertical();
+        }
+        static void DrawWeldModWarnings(GUIStyle wrap, GUIStyle warning)
+        {
+            GUILayout.Label("It is recommended to remove both ReStock and FreeIVA if they are installed before welding.", warning);
+            GUILayout.Label("Restart KSP after removing either mod so that its patches and loaded assets are no longer active.", wrap);
+            if (weldReStockInstalled)
+            {
+                GUILayout.Space(8f);
+                GUILayout.Label("ReStock is installed", warning);
+                GUILayout.Label("ReStock replaces the part model and all textures, which can cause problems since the weld will be using the configs as modified by ModuleManager.", wrap);
+                GUILayout.Label("If ReStock is installed, the configs used will be those generated AFTER ModuleManager has modified them.", wrap);
+            }
+            if (weldFreeIVAInstalled)
+            {
+                GUILayout.Space(8f);
+                GUILayout.Label("FreeIVA is installed", warning);
+                GUILayout.Label("FreeIVA includes configs for B9PartSwitch which cannot be moved into the welded part. While ModuleFreeIVA definitions will be part of a functional weld when present in the chosen configs and not ignored, their support is considered experimental and is not guaranteed to work.", wrap);
+            }
+        }
         static void DrawWeld(int id)
         {
             DrawWeldResizeGrip();
@@ -947,17 +1275,22 @@ namespace PartSculptor
             {
                 weldTab = requestedWeldTab.Value;
                 requestedWeldTab = null;
+                if (weldTab == WeldTab.Modules) weldModulesDirty = true;
             }
             if (Event.current.type == EventType.Layout && requestedAdvancedWeldWarnings.HasValue)
             {
                 showAdvancedWeldWarnings = requestedAdvancedWeldWarnings.Value;
                 requestedAdvancedWeldWarnings = null;
             }
-            const float tabsHeight = 42f;
+            // Keep enum-indexed scroll positions stable even when the optional first tab is hidden.
+            string[] tabLabels = HasWeldModWarnings ? WeldTabLabels : WeldTabLabelsWithoutModWarnings;
+            int tabOffset = HasWeldModWarnings ? 0 : 1;
+            int tabColumns = window.width < (HasWeldModWarnings ? 780f : 680f) ? 4 : tabLabels.Length;
+            float tabsHeight = tabColumns == 4 ? 72f : 42f;
             GUIStyle tabStyle = new GUIStyle(GUI.skin.button) { wordWrap = true, fixedWidth = 0f, fixedHeight = 0f };
             int tab = GUI.SelectionGrid(new Rect(Padding, TitleHeight, window.width - 2f * Padding, tabsHeight),
-                (int)weldTab, WeldTabLabels, WeldTabLabels.Length, tabStyle);
-            if (tab != (int)weldTab) requestedWeldTab = (WeldTab)tab;
+                (int)weldTab - tabOffset, tabLabels, tabColumns, tabStyle);
+            if (tab + tabOffset != (int)weldTab) requestedWeldTab = (WeldTab)(tab + tabOffset);
             Rect body = new Rect(Padding, TitleHeight + tabsHeight + 4f, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - tabsHeight - 4f - FooterHeight));
             GUILayout.BeginArea(body);
@@ -969,6 +1302,7 @@ namespace PartSculptor
             var yellowParts = new HashSet<Part>();
             string error = WeldNameError();
             string titleError = MorphedPartExporter.WeldTitleError(weldTitle);
+            if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);
             if (weldTab == WeldTab.PartSelection)
             {
                 GUILayout.Label("Select connected vessel parts. The starting part is the fixed reference for the exported model.", wrap);
@@ -1021,7 +1355,7 @@ namespace PartSculptor
             {
                 GUILayout.Label("Config source for all selected parts:", wrap);
                 if (weldRequiresPatchedConfig)
-                    GUILayout.Label("After ModuleManager patches (required: ReStock model in the weld)", wrap);
+                    GUILayout.Label(weldReStockInstalled ? "After ModuleManager patches (required: ReStock installed)" : "After ModuleManager patches (required: ReStock model in the weld)", wrap);
                 else
                 {
                     int configSource = GUILayout.SelectionGrid(weldUseOriginalConfig ? 0 : 1,
@@ -1029,6 +1363,7 @@ namespace PartSculptor
                     if ((configSource == 0 || configSource == 1) && (configSource == 0) != weldUseOriginalConfig)
                     {
                         weldUseOriginalConfig = configSource == 0;
+                        weldIgnoredInstances.Clear();
                         ++weldRevision; confirmWeldWarning = false;
                         // A preview saved under the other source must never be displayed or exported.
                         ClearPreview();
@@ -1122,7 +1457,7 @@ namespace PartSculptor
             if (weldTab == WeldTab.WeldOptions)
             {
                 GUILayout.Label("Parts to weld after exclusions: " + effectiveSelection.Count + " (minimum 2).", wrap);
-                if (!removeWeldFunctionality && MorphedPartExporter.WeldInventories(effectiveSelection).Any())
+                if (!removeWeldFunctionality && MorphedPartExporter.WeldInventories(effectiveSelection, weldIgnoredInstances).Any())
                 {
                     GUILayout.Label("Inventory capacity (ModuleInventoryPart)", wrap);
                     bool sum = sumWeldInventories;
@@ -1166,6 +1501,7 @@ namespace PartSculptor
             bool wheelError = !removeWeldFunctionality && !includeWeldSeparators && effectiveSelection.Any(MorphedPartExporter.HasWeldWheel);
             bool deployableError = !removeWeldFunctionality && effectiveSelection.Any(p => MorphedPartExporter.HasWeldDeployable(p, freezeWeldSolar));
             bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None || !string.IsNullOrEmpty(weldModuleWarnings) || !string.IsNullOrEmpty(weldExperimentalModuleWarnings);
+            if (weldTab == WeldTab.Modules) DrawWeldModules(wrap);
             if (weldTab == WeldTab.Warnings)
             {
                 bool advanced = GUILayout.Toggle(showAdvancedWeldWarnings, "Advanced");
@@ -1293,7 +1629,10 @@ namespace PartSculptor
                 GUI.enabled = warningEnabled;
                 if (savedConfig != null) GUILayout.Label("Saved config edits will be used. If selection or values change, review the preview again.", wrap);
             }
-            if (!string.IsNullOrEmpty(status) && !failed) GUILayout.Label(status, wrap);
+            // The Mod Warnings tab already explains the installed ReStock config requirement.
+            if (!string.IsNullOrEmpty(status) && !failed &&
+                (weldTab != WeldTab.ModWarnings || status != WeldReStockInstalledStatus))
+                GUILayout.Label(status, wrap);
             if (failed && weldTab != WeldTab.Errors) GUILayout.Label("See Errors for the last operation error.", wrap);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
@@ -1375,7 +1714,7 @@ namespace PartSculptor
         static void FinishWeldExport()
         {
             ValidateWeldFuelBasis();
-            completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators);
+            completedWeldDestination = MorphedPartExporter.ExportWelded(weldAnchor, SelectedWeldParts(), name, weldTitle, savedConfig, savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch, sumWeldInventories, freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators, weldIgnoredModules, weldIgnoredInstances);
             status = "Exported to " + completedWeldDestination;
             failed = false;
             weldCompletionPending = true;
@@ -1647,11 +1986,11 @@ namespace PartSculptor
                     throw new InvalidOperationException("Available hatches changed. Review the hatch selection before continuing.");
             }
             var selectedParts = SelectedWeldParts();
-            if (weldUseOriginalConfig && selectedParts.Any(MorphedPartExporter.UsesReStockWeldModel))
+            if (weldUseOriginalConfig && (MorphedPartExporter.ReStockInstalled || selectedParts.Any(MorphedPartExporter.UsesReStockWeldModel)))
             {
                 RefreshWeldConfigRequirement();
                 RefreshWeldModuleWarnings();
-                throw new InvalidOperationException("ReStock model detected. After ModuleManager patches is now required; review the updated weld before continuing.");
+                throw new InvalidOperationException("ReStock installation or model detected. After ModuleManager patches is now required; review the updated weld before continuing.");
             }
             if (!removeWeldFunctionality && !includeWeldSeparators && selectedParts.Any(MorphedPartExporter.HasWeldWheel))
                 throw new InvalidOperationException(MorphedPartExporter.WeldWheelError);
@@ -1738,6 +2077,7 @@ namespace PartSculptor
                     if (welding)
                     {
                         MorphedPartExporter.ValidateIgnoredWeldModules(previewText);
+                        MorphedPartExporter.ValidateUserIgnoredWeldModules(previewText, weldIgnoredModules);
                         MorphedPartExporter.ValidateWeldWheelDefinitions(previewText, SelectedWeldParts());
                         MorphedPartExporter.ValidateWeldTitleConfig(previewText, name, weldTitle);
                         MorphedPartExporter.ValidateWeldDestination(previewText, weldAsSubassembly);
@@ -1749,8 +2089,9 @@ namespace PartSculptor
                     }
                     if (welding) previewText = MorphedPartExporter.StripWeldPartInfoModules(previewText);
                     previewText = MorphedPartExporter.StripExcludedExportModules(previewText);
-                    if (welding && !removeWeldFunctionality)
-                        previewText = MorphedPartExporter.RestoreWeldInventory(previewText, SelectedWeldParts(), sumWeldInventories);
+                    if (welding && !removeWeldFunctionality && !MorphedPartExporter.IsUserIgnoredWeldModule("ModuleInventoryPart", weldIgnoredModules))
+                        previewText = MorphedPartExporter.RestoreWeldInventory(previewText, SelectedWeldParts(), sumWeldInventories, weldIgnoredInstances);
+                    if (welding) MorphedPartExporter.ValidateInstanceIgnoredWeldModules(previewText, generated, SelectedWeldParts(), weldIgnoredInstances);
                     savedConfig = previewText;
                     savedBaseline = previewBaseline;
                     savedWeldRevision = previewWeldRevision;
@@ -2709,6 +3050,8 @@ namespace PartSculptor
             internal ConfigNode Config;
             // Keep the chosen source's original slots before ignored modules are removed.
             internal ConfigNode[] OriginalModuleSlots;
+            internal WeldInstanceIgnores InstanceIgnores;
+            internal readonly Dictionary<string, ConfigNode> InstanceModules = new Dictionary<string, ConfigNode>(StringComparer.Ordinal);
             internal readonly Dictionary<ConfigNode, string> DockingAnimationProviders = new Dictionary<ConfigNode, string>();
             internal readonly HashSet<ConfigNode> FixedAirlockCrewModules = new HashSet<ConfigNode>();
             internal string OriginalPath, OriginalText, OriginalReadError;
@@ -2849,6 +3192,43 @@ namespace PartSculptor
                 name.Equals("ModulePartSculptorDoor", StringComparison.OrdinalIgnoreCase))
                 return "Procedural part";
             return null;
+        }
+        // ReStock can be installed without an assembly. Check both the standard
+        // GameData folder and loaded plugin identities, case-insensitively.
+        // The loaded mod set is fixed until KSP restarts.
+        static bool? reStockInstalled, freeIVAInstalled;
+        internal static bool ReStockInstalled
+        {
+            get
+            {
+                if (!reStockInstalled.HasValue) reStockInstalled = WeldModInstalled("ReStock");
+                return reStockInstalled.Value;
+            }
+        }
+        internal static bool FreeIVAInstalled
+        {
+            get
+            {
+                if (!freeIVAInstalled.HasValue) freeIVAInstalled = WeldModInstalled("FreeIVA");
+                return freeIVAInstalled.Value;
+            }
+        }
+        static bool WeldModInstalled(string modName)
+        {
+            foreach (var loaded in AssemblyLoader.loadedAssemblies)
+            {
+                if (loaded.assembly != null && string.Equals(loaded.assembly.GetName().Name, modName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (!string.IsNullOrEmpty(loaded.url) && loaded.url.Split('/', '\\').Any(segment => string.Equals(segment, modName, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+            string gameData = Path.Combine(KSPUtil.ApplicationRootPath, "GameData");
+            try
+            {
+                return Directory.GetDirectories(gameData).Any(folder => string.Equals(Path.GetFileName(folder), modName, StringComparison.OrdinalIgnoreCase));
+            }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
         static bool IsReStockModelPath(string path)
         {
@@ -3041,7 +3421,13 @@ namespace PartSculptor
                     if (m != null && !(removeWheelModules && IsWeldWheelModule(m)) && !Baked.Contains(m.moduleName) && !IsWeldWarningMetadata(m.moduleName) && !retained.Contains(m) && !IsWeldGlowStrip(m.moduleName) && !IsWeldCompoundModule(m.moduleName) && m.moduleName != "ModuleJettison")
                     {
                         partFeatures |= WeldFeatures.RuntimeModules;
-                        if (unmappedModules != null) unmappedModules.Add(m.moduleName);
+                        if (unmappedModules != null)
+                        {
+                            // Retain the source identity in the warning and live validation set.
+                            // Identical module/part-type pairs are grouped by the sorted set.
+                            string title = string.IsNullOrEmpty(p.partInfo.title) ? p.name : p.partInfo.title;
+                            unmappedModules.Add(m.moduleName + " — " + title + " (" + p.partInfo.name + ")");
+                        }
                     }
                 if (partFeatures != WeldFeatures.None && warningParts != null) warningParts.Add(p);
                 if (warningGroups != null)
@@ -3075,7 +3461,7 @@ namespace PartSculptor
         }
         internal static string GetWeldModuleWarnings(IEnumerable<Part> parts, bool useOriginalConfig, bool removeFunctionality, HashSet<Part> warningParts = null,
             SortedDictionary<string, List<Part>> warningGroups = null, List<string> experimentalWarnings = null,
-            SortedDictionary<string, List<Part>> experimentalGroups = null, bool removeWheelModules = false)
+            SortedDictionary<string, List<Part>> experimentalGroups = null, bool removeWheelModules = false, Dictionary<string, string> moduleErrors = null)
         {
             var warnings = new SortedDictionary<string, int>(StringComparer.Ordinal);
             var experimental = new SortedDictionary<string, int>(StringComparer.Ordinal);
@@ -3176,6 +3562,10 @@ namespace PartSculptor
                 {
                     if (warningParts != null) warningParts.Add(part);
                     AddWeldWarningGroup(heading, reasons, part, warnings, warningGroups);
+                    if (moduleErrors != null)
+                        foreach (var reason in reasons)
+                            foreach (string type in reason.Value)
+                                if (!string.IsNullOrEmpty(type)) moduleErrors[type] = reason.Key;
                 }
                 if (experimentalReasons.Count != 0)
                     AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups);
@@ -3238,7 +3628,7 @@ namespace PartSculptor
                 messages.Add(removeFunctionality ? "Functional module definitions will be removed." :
                     "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated and ModuleJettison is commented out), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips, ModuleLight clips and linked cargo bays are experimental. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
             if ((features & WeldFeatures.RuntimeModules) != 0)
-                messages.Add("Unmapped runtime modules are omitted: " + string.Join(", ", unmappedModules.ToArray()) + ".");
+                messages.Add("Unmapped runtime modules are omitted:\n  " + string.Join("\n  ", unmappedModules.ToArray()));
             if ((features & WeldFeatures.GlowStrip) != 0)
                 messages.Add(WeldGlowStripWarning);
             if ((features & WeldFeatures.IVA) != 0)
@@ -3251,7 +3641,7 @@ namespace PartSculptor
         }
         // Match configured instances by name and ordinal, like the single-part exporter.
         // Only removed/unmapped modifiers are baked; retained modules can calculate their own modifiers.
-        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality, ConfigNode sourceConfig = null, HashSet<ConfigNode> duplicateEngineModules = null)
+        static HashSet<PartModule> RetainedWeldModules(Part p, bool removeFunctionality, ConfigNode sourceConfig = null, HashSet<ConfigNode> duplicateEngineModules = null, WeldInstanceIgnores ignoredInstances = null)
         {
             var retained = new HashSet<PartModule>();
             if (removeFunctionality) return retained;
@@ -3267,7 +3657,7 @@ namespace PartSculptor
                     if (live != null && (duplicateEngineModules == null || !duplicateEngineModules.Contains(config))) retained.Add(live);
                     continue;
                 }
-                foreach (PartModule m in p.Modules)
+                foreach (PartModule m in WeldInstanceLiveModules(p, ignoredInstances))
                     if (m != null && m.moduleName == type && matched.Add(m))
                     {
                         // Advance the ordinal even for a duplicate that will not be exported.
@@ -3526,6 +3916,220 @@ namespace PartSculptor
             var exact = patched.Where(m => (m.GetValue("moduleID") ?? "") == (id ?? "")).ToArray();
             return exact.Length != 0 ? exact.Any(IsWeldVisualSwitcher) :
                 string.IsNullOrEmpty(id) && patched.Any(IsWeldVisualSwitcher);
+        }
+        // Attribute errors by actual module type, not by matching a part title.
+        internal static void CollectWeldModuleErrors(IEnumerable<Part> parts, bool useOriginalConfig,
+            bool removeFunctionality, bool removeWheelModules, bool freezeSolar, string engineError,
+            Dictionary<string, string> errors)
+        {
+            var selected = parts.ToArray();
+            if (ReStockInstalled || selected.Any(UsesReStockWeldModel)) useOriginalConfig = false;
+            GetWeldModuleWarnings(selected, useOriginalConfig, removeFunctionality,
+                removeWheelModules: removeWheelModules, moduleErrors: errors);
+            string controlError = WeldControlSurfaceSelectionError(selected);
+            foreach (Part part in selected)
+            {
+                if (part == null || HasWeldCompound(part)) continue;
+                var cfg = part.partInfo == null ? null : part.partInfo.partConfig;
+                var definitions = cfg == null ? new ConfigNode[0] : WeldConfigModules(cfg).ToArray();
+                var live = part.Modules.Cast<PartModule>().Where(m => m != null).ToArray();
+                if (controlError != null && CountWeldControlSurfaces(part) != 0)
+                {
+                    errors["ModuleControlSurface"] = controlError;
+                    errors["ModuleWeldedControlSurface"] = controlError;
+                    foreach (var m in live.Where(m => m is ModuleControlSurface)) errors[m.moduleName] = controlError;
+                }
+                if (engineError != null && (live.Any(m => m is ModuleEngines) || definitions.Any(IsWeldEngine)))
+                {
+                    foreach (var m in live.Where(m => m is ModuleEngines || m.moduleName == "ModuleGimbal")) errors[m.moduleName] = engineError;
+                    foreach (var m in definitions.Where(m => IsWeldEngine(m) || m.GetValue("name") == "ModuleGimbal")) errors[m.GetValue("name")] = engineError;
+                }
+                if (!removeFunctionality && HasWeldParachute(part))
+                {
+                    foreach (var m in live.Where(m => m is ModuleParachute || IsWeldParachuteModule(m.moduleName))) errors[m.moduleName] = WeldParachuteError;
+                    foreach (var m in definitions.Where(m => IsWeldParachuteModule(m.GetValue("name")))) errors[m.GetValue("name")] = WeldParachuteError;
+                }
+                if (!removeFunctionality && !removeWheelModules && HasWeldWheel(part))
+                {
+                    foreach (var m in live.Where(IsWeldWheelModule)) errors[m.moduleName] = WeldWheelError;
+                    foreach (var m in definitions.Where(m => IsWeldWheelDefinition(part, m))) errors[m.GetValue("name")] = WeldWheelError;
+                }
+                if (!removeFunctionality && HasWeldDeployable(part, freezeSolar))
+                {
+                    foreach (var m in definitions.Where(m => IsUnsupportedWeldDeployable(m) && !FrozenSolarConfig(part, m, freezeSolar))) errors[m.GetValue("name")] = WeldDeployableError;
+                    foreach (var m in live.Where(m => m is ModuleDeployablePart || IsWeldDeployableModule(m.moduleName)))
+                    {
+                        var solar = m as ModuleDeployableSolarPanel;
+                        if (solar == null || solar.GetType() != typeof(ModuleDeployableSolarPanel) ||
+                            (solar.isTracking && !(freezeSolar && CanFreezeWeldSolar(solar)))) errors[m.moduleName] = WeldDeployableError;
+                    }
+                }
+                string solarError = freezeSolar ? FrozenSolarError(part) : null;
+                if (solarError != null) errors["ModuleDeployableSolarPanel"] = solarError;
+            }
+        }
+        // The key is local to a source part and to the chosen config basis. Repeated
+        // module names remain separately addressable, even on two identical parts.
+        internal sealed class WeldInstanceIgnores
+        {
+            readonly Dictionary<Part, HashSet<string>> byPart = new Dictionary<Part, HashSet<string>>();
+            internal static string Key(string name, int occurrence) { return name + "\u001f" + occurrence.ToString(CultureInfo.InvariantCulture); }
+            internal static string Name(string key) { return key.Substring(0, key.LastIndexOf('\u001f')); }
+            internal bool Any { get { return byPart.Count != 0; } }
+            internal void Clear() { byPart.Clear(); }
+            internal IEnumerable<string> ForPart(Part part)
+            {
+                HashSet<string> keys;
+                return byPart.TryGetValue(part, out keys) ? keys : Enumerable.Empty<string>();
+            }
+            internal bool Contains(Part part, string name, int occurrence) { return ForPart(part).Contains(Key(name, occurrence)); }
+            internal void Set(Part part, string name, int occurrence, bool value)
+            {
+                HashSet<string> keys;
+                if (!byPart.TryGetValue(part, out keys))
+                {
+                    if (!value) return;
+                    byPart.Add(part, keys = new HashSet<string>(StringComparer.Ordinal));
+                }
+                if (value) keys.Add(Key(name, occurrence));
+                else { keys.Remove(Key(name, occurrence)); if (keys.Count == 0) byPart.Remove(part); }
+            }
+        }
+        internal sealed class WeldModuleInstanceRow
+        {
+            internal string Name, State, Detail;
+            internal int Ordinal;
+            internal bool Configured;
+        }
+        internal sealed class WeldModulePartAudit
+        {
+            internal Part Part;
+            internal string Label;
+            internal bool Effective;
+            internal readonly List<WeldModuleInstanceRow> Modules = new List<WeldModuleInstanceRow>();
+            internal readonly Dictionary<string, string> Errors = new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        internal sealed class WeldModuleAuditRow
+        {
+            internal string Name;
+            internal int Source, Additional, Excluded, Final, Conditional;
+        }
+        internal sealed class WeldModuleAudit
+        {
+            internal readonly List<WeldModulePartAudit> Parts = new List<WeldModulePartAudit>();
+            internal readonly List<WeldModuleAuditRow> Rows = new List<WeldModuleAuditRow>();
+            internal readonly List<string> Notes = new List<string>();
+            internal bool HasFinal;
+        }
+        static Dictionary<string, int> WeldModuleCounts(IEnumerable<string> names)
+        {
+            return names.Select(n => string.IsNullOrEmpty(n) ? "(unnamed)" : n)
+                .GroupBy(n => n, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        }
+        static Dictionary<string, int> WeldModuleCounts(ConfigNode cfg)
+        {
+            return WeldModuleCounts(cfg == null ? Enumerable.Empty<string>() : WeldConfigModules(cfg).Select(m => m.GetValue("name")));
+        }
+        static int WeldModuleCount(Dictionary<string, int> counts, string name)
+        {
+            int count;
+            return counts.TryGetValue(name, out count) ? count : 0;
+        }
+        internal static WeldModuleAudit GetWeldModuleAudit(IEnumerable<Part> selected, HashSet<Part> effective, bool useOriginalConfig, string finalText, Dictionary<Part, Dictionary<string, string>> instanceStates = null)
+        {
+            var report = new WeldModuleAudit();
+            var rows = new SortedDictionary<string, WeldModuleAuditRow>(StringComparer.Ordinal);
+            Func<string, WeldModuleAuditRow> getRow = name =>
+            {
+                name = string.IsNullOrEmpty(name) ? "(unnamed)" : name;
+                WeldModuleAuditRow row;
+                if (!rows.TryGetValue(name, out row)) rows.Add(name, row = new WeldModuleAuditRow { Name = name });
+                return row;
+            };
+            var originals = new Dictionary<AvailablePart, ConfigNode>();
+            if (ReStockInstalled || effective.Any(UsesReStockWeldModel)) useOriginalConfig = false;
+            foreach (Part part in selected)
+            {
+                if (part == null) continue;
+                ConfigNode loaded = part.partInfo == null ? null : part.partInfo.partConfig;
+                ConfigNode basis = loaded;
+                if (useOriginalConfig && part.partInfo != null)
+                {
+                    if (!originals.TryGetValue(part.partInfo, out basis))
+                    {
+                        try { basis = LoadOriginalConfig(part, new ExportPlan()); }
+                        catch (Exception ex)
+                        {
+                            basis = null;
+                            report.Notes.Add("Original config unavailable for " + part.partInfo.title + ": " + ex.Message + ". Loaded/live modules are still listed as additional.");
+                        }
+                        originals.Add(part.partInfo, basis);
+                    }
+                }
+                var partRow = new WeldModulePartAudit { Part = part, Effective = effective.Contains(part),
+                    Label = "Part #" + (report.Parts.Count + 1) + " — " + (part.partInfo == null ? part.name : part.partInfo.title + " (" + part.partInfo.name + ")") };
+                report.Parts.Add(partRow);
+                Dictionary<string, string> states = null;
+                if (instanceStates != null) instanceStates.TryGetValue(part, out states);
+                var basisSlots = basis == null ? new Dictionary<string, ConfigNode>() :
+                    WeldInstanceSlots(WeldConfigModules(basis), m => m.GetValue("name")).ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
+                var configured = WeldModuleCounts(basis);
+                var patched = WeldModuleCounts(loaded);
+                var live = WeldModuleCounts(part.Modules.Cast<PartModule>().Where(m => m != null).Select(m => m.moduleName));
+                // The same module commonly occurs in all three representations.
+                // Count maximum multiplicity per part rather than summing duplicates.
+                foreach (string name in configured.Keys.Union(patched.Keys).Union(live.Keys).OrderBy(n => n, StringComparer.Ordinal))
+                {
+                    int chosen = WeldModuleCount(configured, name);
+                    int total = Math.Max(chosen, Math.Max(WeldModuleCount(patched, name), WeldModuleCount(live, name)));
+                    for (int i = 0; i < total; ++i)
+                    {
+                        string state;
+                        if (states == null || !states.TryGetValue(WeldInstanceIgnores.Key(name, i), out state))
+                            state = "Not included in generated weld";
+                        ConfigNode definition;
+                        string detail = null;
+                        if (basisSlots.TryGetValue(WeldInstanceIgnores.Key(name, i), out definition))
+                            detail = string.Join("; ", new[] { "moduleID", "engineID", "animationName", "experimentID", "transformName", "seatPivotName" }
+                                .Where(field => !string.IsNullOrEmpty(definition.GetValue(field))).Select(field => field + ": " + definition.GetValue(field)).ToArray());
+                        partRow.Modules.Add(new WeldModuleInstanceRow { Name = name, Ordinal = i, Configured = i < chosen, State = state, Detail = detail });
+                    }
+                    var row = getRow(name);
+                    if (effective.Contains(part))
+                    {
+                        row.Source += chosen;
+                        row.Additional += total - chosen;
+                    }
+                    else row.Excluded += total;
+                }
+            }
+            if (finalText != null)
+            {
+                try
+                {
+                    ConfigNode root = ConfigNode.Parse(finalText);
+                    ConfigNode cfg = root == null ? null : root.name == "PART" ? root : root.GetNode("PART");
+                    if (cfg == null) throw new InvalidOperationException("Missing final PART config.");
+                    foreach (ConfigNode module in WeldConfigModules(cfg))
+                    {
+                        var row = getRow(module.GetValue("name"));
+                        ++row.Final;
+                        if (module.name != "MODULE") ++row.Conditional;
+                    }
+                    report.HasFinal = true;
+                }
+                catch (Exception ex) { report.Notes.Add("Cannot read final module definitions: " + ex.Message); }
+            }
+            report.Rows.AddRange(rows.Values);
+            return report;
+        }
+        internal static string FinalWeldModuleAuditText(string edited, IEnumerable<Part> parts, bool removeFunctionality, bool sumInventories, HashSet<string> ignoredModules = null, WeldInstanceIgnores ignoredInstances = null)
+        {
+            // Mirror the final export's normalization of saved preview edits.
+            string text = EnsureExportOrganizer(edited);
+            if (!removeFunctionality && !IsUserIgnoredWeldModule("ModuleInventoryPart", ignoredModules)) text = RestoreWeldInventory(text, parts, sumInventories, ignoredInstances);
+            ValidateUserIgnoredWeldModules(text, ignoredModules);
+            return text;
         }
         static IEnumerable<ConfigNode> WeldConfigModules(ConfigNode config)
         {
@@ -3892,7 +4496,7 @@ namespace PartSculptor
             ConfigNode[] configured = WeldConfigModules(source.Config).Where(IsWeldEngine).ToArray();
             var live = new List<ModuleEngines>();
             if (source.Part.Modules != null)
-                foreach (PartModule item in source.Part.Modules)
+                foreach (PartModule item in WeldInstanceLiveModules(source.Part, source.InstanceIgnores))
                     if (item is ModuleEngines engine) live.Add(engine);
             if (configured.Length != live.Count) return false;
             for (int i = 0; i < configured.Length; ++i)
@@ -4496,7 +5100,7 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 if (source.CompoundVisualOnly) continue;
                 var modules = WeldConfigModules(source.Config).Where(IsWeldNonTrackingSolar).ToArray();
-                var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleDeployableSolarPanel>().ToArray();
+                var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleDeployableSolarPanel>().ToArray();
                 if (modules.Length == 0 && live.Length == 0) continue;
                 if (modules.Length != live.Length || live.Any(m => m.GetType() != typeof(ModuleDeployableSolarPanel) || (m.isTracking && !(freezeSolar && CanFreezeWeldSolar(m)))))
                     throw new InvalidOperationException("Cannot match non-tracking solar panel configuration on " + source.Part.partInfo.title);
@@ -4615,7 +5219,7 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 if (HasWeldSeparator(source.Part) || PartSculptorWhiteBlacklist.IgnoreModule("KerbalSeat")) continue;
                 var modules = WeldConfigModules(source.Config).Where(m => IsWeldKerbalSeat(m) && RetainWeldConfigModule(source, m)).ToArray();
-                var live = source.Part.Modules.Cast<PartModule>().Where(m => m != null && m.moduleName == "KerbalSeat").ToArray();
+                var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).Where(m => m.moduleName == "KerbalSeat").ToArray();
                 if (modules.Length == 0 && live.Length == 0) continue;
                 if (modules.Length != live.Length)
                     throw new InvalidOperationException("Cannot match KerbalSeat configuration on " + source.Part.partInfo.title + ". Use the loaded config.");
@@ -4671,7 +5275,7 @@ namespace PartSculptor
                 WeldSource source = sources[index];
                 var modules = WeldConfigModules(source.Config).Where(IsWeldControlSurface).ToArray();
                 if (modules.Length == 0) continue;
-                var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleControlSurface>().ToArray();
+                var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleControlSurface>().ToArray();
                 if (modules.Length != live.Length)
                     throw new InvalidOperationException("Cannot match control surface configuration on " + source.Part.partInfo.title);
                 var bound = new HashSet<string>(StringComparer.Ordinal);
@@ -4837,7 +5441,7 @@ namespace PartSculptor
         // Never guess between multiple controllers or choose an arbitrary clip.
         static ModuleAnimateGeneric FindWeldLiveAnimationModule(WeldSource source, ConfigNode module)
         {
-            var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleAnimateGeneric>().ToArray();
+            var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleAnimateGeneric>().ToArray();
             var configs = WeldConfigModules(source.Config).Where(IsWeldAnimationModule).ToArray();
             string name = module.GetValue("animationName");
             string id = module.GetValue("moduleID") ?? "genericAnim";
@@ -4852,7 +5456,7 @@ namespace PartSculptor
         }
         static ModuleLight FindWeldLiveLightModule(WeldSource source, ConfigNode module)
         {
-            var live = source.Part.Modules.Cast<PartModule>().OfType<ModuleLight>().ToArray();
+            var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleLight>().ToArray();
             var configs = WeldConfigModules(source.Config).Where(IsWeldLightModule).ToArray();
             string name = module.GetValue("lightName") ?? "toggleableLight";
             string id = module.GetValue("moduleID") ?? "lightModule";
@@ -5668,7 +6272,76 @@ namespace PartSculptor
             }
             return copy;
         }
-        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig, bool freezeSolar = false, bool keepIVAAndCrew = false, bool removeWheelModules = false)
+        static IEnumerable<KeyValuePair<string, T>> WeldInstanceSlots<T>(IEnumerable<T> modules, Func<T, string> nameOf)
+        {
+            var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (T module in modules)
+            {
+                string name = nameOf(module);
+                if (string.IsNullOrEmpty(name)) name = "(unnamed)";
+                int occurrence;
+                counts.TryGetValue(name, out occurrence);
+                counts[name] = occurrence + 1;
+                yield return new KeyValuePair<string, T>(WeldInstanceIgnores.Key(name, occurrence), module);
+            }
+        }
+        static IEnumerable<PartModule> WeldInstanceLiveModules(Part part, WeldInstanceIgnores ignores)
+        {
+            var live = part.Modules.Cast<PartModule>().Where(m => m != null);
+            if (ignores == null || !ignores.Any) return live;
+            var omitted = new HashSet<string>(ignores.ForPart(part), StringComparer.Ordinal);
+            return WeldInstanceSlots(live, m => m.moduleName).Where(pair => !omitted.Contains(pair.Key)).Select(pair => pair.Value);
+        }
+        static void ApplySourceInstanceIgnores(WeldSource source, bool removeFunctionality)
+        {
+            // Propellant preservation and cfg-source selection are complete. Clone only
+            // when necessary; never mutate the source part or its shared prefab config.
+            var ignored = source.InstanceIgnores == null ? new HashSet<string>() :
+                new HashSet<string>(source.InstanceIgnores.ForPart(source.Part), StringComparer.Ordinal);
+            var slots = WeldInstanceSlots(WeldConfigModules(source.Config), m => m.GetValue("name")).ToArray();
+            bool changed = slots.Any(pair => ignored.Contains(pair.Key) && pair.Value.GetValue("name") != "Welded");
+            if (changed)
+            {
+                source.Config = Copy(source.Config);
+                slots = WeldInstanceSlots(WeldConfigModules(source.Config), m => m.GetValue("name")).ToArray();
+                var original = WeldInstanceSlots(source.OriginalModuleSlots, m => m.GetValue("name")).ToArray();
+                var retained = slots.Where(pair => !ignored.Contains(pair.Key) || pair.Value.GetValue("name") == "Welded").ToArray();
+                // Source-local numeric references are absolute module slots. Rebase
+                // before the existing planners translate them into final weld indices.
+                foreach (var pair in retained)
+                    foreach (string field in WeldModuleIndexFields)
+                    {
+                        var node = pair.Value;
+                        if (removeFunctionality || IsBakedWeldModule(source.Part, node) || IsExcludedExportModule(node) ||
+                            IsWeldJettison(node) || (source.RemoveWheelModules && IsWeldWheelDefinition(source.Part, node))) continue;
+                        string[] values = node.GetValues(field);
+                        if (values.Length == 0 && ((field == "DeployModuleIndex" && IsWeldCargoBay(node)) ||
+                            (field == "thrustProviderModuleIndex" && node.GetValue("name") == "ModuleSurfaceFX")))
+                            values = new[] { "0" };
+                        if (values.Length == 0) continue;
+                        int index;
+                        if (values.Length != 1 || !int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out index) || index >= original.Length)
+                            throw new InvalidOperationException(node.GetValue("name") + ": cannot remap " + field + " on " + source.Part.partInfo.title);
+                        if (index < 0) continue;
+                        int next = Array.FindIndex(retained, entry => entry.Key == original[index].Key);
+                        if (next < 0)
+                            throw new InvalidOperationException(node.GetValue("name") + ": required module " + original[index].Value.GetValue("name") +
+                                " was omitted (" + field + ") on " + source.Part.partInfo.title + ". Restore the provider or ignore its dependent module.");
+                        node.SetValue(field, next.ToString(CultureInfo.InvariantCulture), true);
+                    }
+                foreach (var pair in slots.Where(pair => ignored.Contains(pair.Key) && pair.Value.GetValue("name") != "Welded"))
+                    source.Config.RemoveNode(pair.Value);
+                source.OriginalModuleSlots = retained.Select(pair => pair.Value).ToArray();
+                // Wheel removals are stored by node identity; the copy above changes it.
+                source.RemovedWheelModules.Clear();
+                if (source.RemoveWheelModules)
+                    foreach (var pair in retained)
+                        if (IsWeldWheelDefinition(source.Part, pair.Value)) source.RemovedWheelModules.Add(pair.Value);
+                foreach (var pair in retained) source.InstanceModules.Add(pair.Key, pair.Value);
+            }
+            else foreach (var pair in slots) source.InstanceModules.Add(pair.Key, pair.Value);
+        }
+        static List<WeldSource> PrepareWeld(Part anchor, List<Part> parts, bool syncColliders, bool removeFunctionality, bool useOriginalConfig, bool freezeSolar = false, bool keepIVAAndCrew = false, bool removeWheelModules = false, WeldInstanceIgnores ignoredInstances = null)
         {
             if (!HighLogic.LoadedSceneIsEditor || EditorLogic.fetch == null || EditorLogic.fetch.ship == null ||
                 anchor == null || parts == null || parts.Count < 2 || parts[0] != anchor)
@@ -5695,7 +6368,7 @@ namespace PartSculptor
             var reached = ConnectedWeldParts(anchor, selected, true);
             if (reached.Count != parts.Count) throw new InvalidOperationException("Selected parts must form one connected assembly.");
             // Enforce the same rule for all callers, including config preview and direct export.
-            if (parts.Any(UsesReStockWeldModel)) useOriginalConfig = false;
+            if (ReStockInstalled || parts.Any(UsesReStockWeldModel)) useOriginalConfig = false;
             var result = new List<WeldSource>();
             // Read each distinct source once per preview/export operation.
             var originalPlans = new Dictionary<AvailablePart, ExportPlan>();
@@ -5718,6 +6391,7 @@ namespace PartSculptor
                 source.UseOriginalConfig = useOriginalConfig;
                 source.KeepIVAAndCrew = keepIVAAndCrew;
                 source.RemoveWheelModules = removeWheelModules;
+                source.InstanceIgnores = ignoredInstances;
                 ExportPlan originalPlan;
                 string originalError;
                 if (!originalPlans.TryGetValue(p.partInfo, out originalPlan) && !originalErrors.TryGetValue(p.partInfo, out originalError))
@@ -5816,6 +6490,7 @@ namespace PartSculptor
                 throw new InvalidOperationException(WeldControlSurfaceError);
             foreach (WeldSource source in result) PreserveWeldEnginePropellants(source, removeFunctionality, syncColliders);
             ValidateWeldEngineConfigs(result);
+            foreach (WeldSource source in result) ApplySourceInstanceIgnores(source, removeFunctionality);
             ValidateWeldThrustTransforms(result, removeFunctionality);
             PlanWeldAttachmentNodes(result);
             PlanWeldEngineTransforms(result, removeFunctionality);
@@ -5852,7 +6527,7 @@ namespace PartSculptor
                 // Do not bake the removed B9 switcher's live mass/cost: its share is
                 // already represented by the summed volume and subtype modifiers.
                 omitted.ExceptWith(source.MergedB9Modules);
-                var retained = RetainedWeldModules(p, removeFunctionality, source.Config, omitted);
+                var retained = RetainedWeldModules(p, removeFunctionality, source.Config, omitted, source.InstanceIgnores);
                 foreach (PartModule m in p.Modules)
                 {
                     if (m == null || !m.isEnabled || retained.Contains(m)) continue;
@@ -6101,14 +6776,14 @@ namespace PartSculptor
         {
             return typeof(MorphedPartExporter).Assembly.GetName().Version.ToString(4);
         }
-        internal static IEnumerable<ModuleInventoryPart> WeldInventories(IEnumerable<Part> parts)
+        internal static IEnumerable<ModuleInventoryPart> WeldInventories(IEnumerable<Part> parts, WeldInstanceIgnores ignoredInstances = null)
         {
-            return parts.Where(p => p != null && !HasWeldSeparator(p) && !HasWeldCompound(p)).SelectMany(p => p.Modules.Cast<PartModule>())
+            return parts.Where(p => p != null && !HasWeldSeparator(p) && !HasWeldCompound(p)).SelectMany(p => WeldInstanceLiveModules(p, ignoredInstances))
                 .OfType<ModuleInventoryPart>().Where(m => m.moduleName == "ModuleInventoryPart" && !PartSculptorWhiteBlacklist.IgnoreModule(m.moduleName));
         }
-        static ConfigNode CreateWeldInventory(IEnumerable<Part> parts, bool sum)
+        static ConfigNode CreateWeldInventory(IEnumerable<Part> parts, bool sum, WeldInstanceIgnores ignoredInstances = null)
         {
-            var inventories = WeldInventories(parts).ToArray();
+            var inventories = WeldInventories(parts, ignoredInstances).ToArray();
             if (inventories.Length == 0) return null;
             // Use live capacities (including scaling and MM changes), never saved cargo state.
             // KSP's stock CFG and field use the capitalized InventorySlots name.
@@ -6129,9 +6804,9 @@ namespace PartSculptor
             // EVA inventory interaction distance is governed by GameSettings.EVA_INVENTORY_RANGE.
             return inventory;
         }
-        internal static string RestoreWeldInventory(string text, IEnumerable<Part> parts, bool sum)
+        internal static string RestoreWeldInventory(string text, IEnumerable<Part> parts, bool sum, WeldInstanceIgnores ignoredInstances = null)
         {
-            ConfigNode inventory = CreateWeldInventory(parts, sum);
+            ConfigNode inventory = CreateWeldInventory(parts, sum, ignoredInstances);
             if (inventory == null) return text;
             ConfigNode root = ConfigNode.Parse(text);
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
@@ -6260,7 +6935,7 @@ namespace PartSculptor
             RemoveExcludedExportModules(cfg);
             if (!removeFunctionality)
             {
-                ConfigNode inventory = CreateWeldInventory(sources.Select(source => source.Part), sumInventories);
+                ConfigNode inventory = CreateWeldInventory(sources.Select(source => source.Part), sumInventories, sources[0].InstanceIgnores);
                 if (inventory != null) cfg.AddNode(inventory);
             }
             RemoveWeldPartInfoModules(cfg);
@@ -6365,7 +7040,7 @@ namespace PartSculptor
             foreach (string message in yellow) writeLines("YELLOW", message);
             if (!string.IsNullOrEmpty(red)) writeLines("RED", red);
         }
-        static string WeldReport(List<WeldSource> sources, ConfigNode finalConfig, bool removeFunctionality, int previewJettisonCount)
+        static string WeldReport(List<WeldSource> sources, ConfigNode finalConfig, bool removeFunctionality, int previewJettisonCount, HashSet<string> ignoredModules = null)
         {
             var report = new StringBuilder();
             const string indent = "\t\t";
@@ -6378,6 +7053,13 @@ namespace PartSculptor
                 comment(group.Count() + " x " + group.Key.Name + " - " + group.Key.Title);
             comment("Config basis: " + (sources[0].UseOriginalConfig ? "Original files before ModuleManager" : "Loaded configs after ModuleManager"));
             WriteWeldWarningComments(comment, sources, removeFunctionality);
+            if (ignoredModules != null && ignoredModules.Count != 0)
+                comment("User-ignored module types: " + string.Join(", ", ignoredModules.OrderBy(n => n, StringComparer.Ordinal).ToArray()));
+            foreach (var item in sources.Select((source, index) => new { source, index }))
+                if (item.source.InstanceIgnores != null)
+                    foreach (string key in item.source.InstanceIgnores.ForPart(item.source.Part).OrderBy(k => k, StringComparer.Ordinal))
+                        comment("User-ignored source #" + (item.index + 1) + " " + item.source.Part.partInfo.name + ": " +
+                            WeldInstanceIgnores.Name(key) + " (occurrence " + (int.Parse(key.Substring(key.LastIndexOf('\u001f') + 1), CultureInfo.InvariantCulture) + 1) + ")");
             comment("Original source file comments (including inline comments; grouped by file):");
             foreach (var group in sources.GroupBy(source => source.OriginalPath ?? source.Part.partInfo.name))
             {
@@ -6578,7 +7260,7 @@ namespace PartSculptor
             cfg.AddValue("PhysicsSignificance", "0");
             return true;
         }
-        static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality, List<ConfigNode> previewJettison = null)
+        static string AddWeldReport(string text, List<WeldSource> sources, bool removeFunctionality, List<ConfigNode> previewJettison = null, HashSet<string> ignoredModules = null)
         {
             ConfigNode root = ConfigNode.Parse(text);
             ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
@@ -6662,7 +7344,7 @@ namespace PartSculptor
                 @"[ \t]*\r?\n[\s\S]*?^[ \t]*" + Regex.Escape(WeldCommentEnd) + @"[ \t]*(?:\r?\n|$)", "");
             text = Regex.Replace(text, @"(?m)^[ \t]*" + Regex.Escape(WeldJettisonBegin) +
                 @"[ \t]*\r?\n[\s\S]*?^[ \t]*" + Regex.Escape(WeldJettisonEnd) + @"[ \t]*(?:\r?\n|$)", "");
-            string report = WeldReport(sources, cfg, removeFunctionality, previewJettison.Count);
+            string report = WeldReport(sources, cfg, removeFunctionality, previewJettison.Count, ignoredModules);
             bool hasJettison = previewJettison.Count > 0 || sources.Any(source => WeldConfigModules(source.Config).Any(IsWeldJettison));
             string jettisonComments = hasJettison ? WeldJettisonComments(sources, previewJettison) : "";
             // Identify a direct PART/MODULE name value, not a nested module or a comment.
@@ -6709,7 +7391,7 @@ namespace PartSculptor
             var canonical = new StringBuilder(); WriteConfigNode(canonical, cfg, 0);
             string formatted = canonical.ToString();
             if (formatted == text) throw new InvalidOperationException("Cannot locate the Welded module for its report.");
-            return AddWeldReport(formatted, sources, removeFunctionality, previewJettison);
+            return AddWeldReport(formatted, sources, removeFunctionality, previewJettison, ignoredModules);
         }
         // Format the accepted saved blocks once, rather than rebuilding a weld every IMGUI frame.
         internal static string FormatSavedWeldFuelConfig(string fuelBlocks, string name)
@@ -6737,40 +7419,150 @@ namespace PartSculptor
                 throw new InvalidOperationException("New B9 tank definitions require a restart. Export as a regular catalog part instead of a subassembly-only weld.");
             return tanks;
         }
+        internal static bool IsUserIgnoredWeldModule(string type, HashSet<string> ignoredModules)
+        {
+            if (ignoredModules == null || string.IsNullOrEmpty(type) || type == "Welded") return false;
+            return ignoredModules.Contains(type) || (IsWeldControlSurfaceName(type) &&
+                (ignoredModules.Contains("ModuleControlSurface") || ignoredModules.Contains("ModuleWeldedControlSurface")));
+        }
+        internal static void ValidateUserIgnoredWeldModules(string text, HashSet<string> ignoredModules)
+        {
+            if (ignoredModules == null || ignoredModules.Count == 0) return;
+            ConfigNode root = ConfigNode.Parse(text);
+            ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+            foreach (ConfigNode module in WeldConfigModules(cfg))
+                if (module.GetValues("name").Any(n => IsUserIgnoredWeldModule(n, ignoredModules)))
+                    throw new InvalidOperationException("Remove ignored module from preview: " + module.GetValue("name") + ". To retain it, clear Ignore during weld in Modules.");
+        }
+        internal static void ValidateInstanceIgnoredWeldModules(string text, string baseline, IEnumerable<Part> parts, WeldInstanceIgnores ignoredInstances)
+        {
+            if (ignoredInstances == null || !ignoredInstances.Any) return;
+            var names = new HashSet<string>(parts.SelectMany(p => ignoredInstances.ForPart(p)).Select(WeldInstanceIgnores.Name), StringComparer.Ordinal);
+            if (names.Any(IsWeldControlSurfaceName)) { names.Add("ModuleControlSurface"); names.Add("ModuleWeldedControlSurface"); }
+            Func<string, IEnumerable<string>> signatures = value =>
+            {
+                ConfigNode root = ConfigNode.Parse(value);
+                ConfigNode cfg = root.name == "PART" ? root : root.GetNode("PART");
+                return WeldConfigModules(cfg).Where(m => names.Contains(m.GetValue("name") ?? ""))
+                    .OrderBy(m => m.GetValue("name"), StringComparer.Ordinal).Select(WeldSignature);
+            };
+            if (!signatures(text).SequenceEqual(signatures(baseline)))
+                throw new InvalidOperationException("The edited config changes a module type with an individually ignored source. Restore the generated definitions or change the Modules selection.");
+        }
+        static readonly string[] WeldModuleIndexFields = { "DeployModuleIndex", "thrustProviderModuleIndex", "deployAnimationController" };
+        static void ApplyUserIgnoredWeldModules(ConfigNode cfg, HashSet<string> ignoredModules)
+        {
+            if (ignoredModules == null || ignoredModules.Count == 0) return;
+            var before = WeldConfigModules(cfg).ToArray();
+            var retained = before.Where(m => !m.GetValues("name").Any(n => IsUserIgnoredWeldModule(n, ignoredModules))).ToArray();
+            if (before.Length == retained.Length) return;
+            // Rebase known stock MODULE indices in the same order used by the weld planner.
+            // A missing provider is a real error, not permission to bind to a different module.
+            foreach (ConfigNode module in retained)
+                foreach (string field in WeldModuleIndexFields)
+                {
+                    string[] values = module.GetValues(field);
+                    if (values.Length == 0) continue;
+                    int index;
+                    if (values.Length != 1 || !int.TryParse(values[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out index) || index >= before.Length)
+                        throw new InvalidOperationException(module.GetValue("name") + ": cannot remap " + field + " after ignoring modules.");
+                    if (index < 0) continue;
+                    int next = Array.IndexOf(retained, before[index]);
+                    if (next < 0)
+                        throw new InvalidOperationException(module.GetValue("name") + ": required module " + before[index].GetValue("name") + " was ignored (" + field + "). Restore the provider before welding.");
+                    module.SetValue(field, next.ToString(CultureInfo.InvariantCulture), true);
+                }
+            foreach (ConfigNode module in before.Except(retained)) cfg.RemoveNode(module);
+        }
+        // When intentional omissions change the animation/controller inventory, compare
+        // retained bindings with the generated, filtered baseline, rather than expecting
+        // removed source controllers to still exist. Full unfiltered bindings are checked
+        // before filtering. Reject module-order edits when numeric references are present.
+        static void ValidateWeldFilteredBindings(string text, string baseline)
+        {
+            Func<string, ConfigNode[]> modules = value =>
+            {
+                ConfigNode root = ConfigNode.Parse(value);
+                return WeldConfigModules(root.name == "PART" ? root : root.GetNode("PART")).ToArray();
+            };
+            var actual = modules(text);
+            var expected = modules(baseline);
+            var fields = new[] { "animationName", "deployAnimationName", "activeAnimationName", "pivotName", "raycastTransformName", "secondaryTransformName", "transformName", "weldFrameName", "weldLiftPointName", "weldPressurePointName", "seatPivotName", "CrewCapacity" }.Concat(WeldModuleIndexFields).ToArray();
+            Func<ConfigNode, bool> bound = m => HasWeldAnimationName(m) || IsWeldAnimationGroup(m) || IsWeldNonTrackingSolar(m) ||
+                IsWeldControlSurface(m) || IsWeldKerbalSeat(m) || IsWeldCargoBay(m) || IsWeldDockingNode(m) || WeldModuleIndexFields.Any(m.HasValue);
+            Func<ConfigNode, string> signature = m => m.name + "|" + m.GetValue("name") + "|" +
+                string.Join("|", fields.Select(f => string.Join("\u001f", m.GetValues(f))).ToArray());
+            if (!actual.Where(bound).Select(signature).SequenceEqual(expected.Where(bound).Select(signature)) ||
+                ((actual.Concat(expected).Any(m => WeldModuleIndexFields.Any(m.HasValue))) &&
+                 !actual.Select(m => m.name + "|" + m.GetValue("name")).SequenceEqual(expected.Select(m => m.name + "|" + m.GetValue("name")))))
+                throw new InvalidOperationException("Weld module bindings changed in the edited config. Reset to generated after changing ignored modules.");
+        }
         static string WeldedText(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly = false, bool sumInventories = false)
         {
             ConfigNode[] ignored;
             return WeldedTextWithFuel(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories, null, out ignored);
         }
-        static string WeldedTextWithFuel(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly, bool sumInventories, string fuelBlocks, out ConfigNode[] tanks)
+        static string WeldedTextWithFuel(List<WeldSource> sources, string name, string title, bool removeFunctionality, bool subassemblyOnly, bool sumInventories, string fuelBlocks, out ConfigNode[] tanks, HashSet<string> ignoredModules = null)
         {
             var cfg = BuildWeldedConfig(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories);
             tanks = ApplyWeldFuelBlocks(cfg, fuelBlocks, name, removeFunctionality, subassemblyOnly);
             if (!removeFunctionality) ResolveWeldDockingIndices(cfg, sources, false);
+            if (ignoredModules != null && ignoredModules.Count != 0)
+            {
+                var unfiltered = new StringBuilder(); WriteConfigNode(unfiltered, cfg, 0);
+                ValidateWeldAnimationConfig(unfiltered.ToString(), sources, removeFunctionality);
+                ApplyUserIgnoredWeldModules(cfg, ignoredModules);
+            }
             var text = new StringBuilder(); WriteConfigNode(text, cfg, 0);
-            return AddWeldReport(text.ToString(), sources, removeFunctionality);
+            return AddWeldReport(text.ToString(), sources, removeFunctionality, ignoredModules: ignoredModules);
         }
-        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false, string fuelBlocks = null, bool keepIVAAndCrew = false, bool removeWheelModules = false)
+        internal static string BuildWeldedConfigText(Part anchor, List<Part> parts, string name, string title, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false, string fuelBlocks = null, bool keepIVAAndCrew = false, bool removeWheelModules = false, HashSet<string> ignoredModules = null, WeldInstanceIgnores ignoredInstances = null, Dictionary<Part, Dictionary<string, string>> instanceStates = null)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality && !keepIVAAndCrew, selectedHatch);
-            var sources = PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules);
-            if (string.IsNullOrEmpty(fuelBlocks)) return WeldedText(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories);
+            var sources = PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules, ignoredInstances);
+            if (instanceStates != null)
+            {
+                var inventories = WeldInventories(parts, ignoredInstances).ToArray();
+                var largest = inventories.OrderByDescending(m => !m.HasPackedVolumeLimit).ThenByDescending(m => m.packedVolumeLimit).FirstOrDefault();
+                foreach (WeldSource source in sources)
+                {
+                    var states = new Dictionary<string, string>(StringComparer.Ordinal);
+                    instanceStates.Add(source.Part, states);
+                    if (removeFunctionality || HasWeldSeparator(source.Part) || source.CompoundVisualOnly) continue;
+                    foreach (var entry in source.InstanceModules)
+                    {
+                        string type = entry.Value.GetValue("name");
+                        if (IsUserIgnoredWeldModule(type, ignoredModules) || IsIgnoredWeldModule(entry.Value) || IsBakedWeldModule(source.Part, entry.Value) ||
+                            source.RemovedWheelModules.Contains(entry.Value) || IsExcludedExportModule(entry.Value) || IsWeldJettison(entry.Value) || type == "Welded") continue;
+                        if (source.MergedModules.Contains(entry.Value) || source.DuplicateEngineModules.Contains(entry.Value))
+                            states.Add(entry.Key, "Contributes to merged definition");
+                        else if (RetainWeldConfigModule(source, entry.Value))
+                            states.Add(entry.Key, "Included in generated weld");
+                    }
+                    if (!IsUserIgnoredWeldModule("ModuleInventoryPart", ignoredModules))
+                        foreach (var entry in WeldInstanceSlots(source.Part.Modules.Cast<PartModule>().Where(m => m != null), m => m.moduleName))
+                            if (entry.Value is ModuleInventoryPart inventory && inventories.Contains(inventory) && (sumInventories || inventory == largest))
+                                states[entry.Key] = sumInventories ? "Contributes to merged inventory" : "Selected inventory";
+                }
+            }
+            if (string.IsNullOrEmpty(fuelBlocks) && (ignoredModules == null || ignoredModules.Count == 0)) return WeldedText(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories);
             ConfigNode[] tanks;
-            return WeldedTextWithFuel(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories, fuelBlocks, out tanks);
+            return WeldedTextWithFuel(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories, fuelBlocks, out tanks, ignoredModules);
         }
-        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false, string fuelBlocks = null, bool keepIVAAndCrew = false, bool removeWheelModules = false)
+        internal static string ExportWelded(Part anchor, List<Part> parts, string name, string title, string editedConfig, string editBaseline, bool removeFunctionality, bool useOriginalConfig = true, bool subassemblyOnly = false, Collider selectedHatch = null, bool sumInventories = false, bool freezeSolar = false, string fuelBlocks = null, bool keepIVAAndCrew = false, bool removeWheelModules = false, HashSet<string> ignoredModules = null, WeldInstanceIgnores ignoredInstances = null)
         {
             string error = NameError(name); if (error != null) throw new ArgumentException(error);
             string titleError = WeldTitleError(title); if (titleError != null) throw new ArgumentException(titleError);
             string parent = WeldExportPath(WeldExportDirectory);
             if (NameInUse(name, parent)) throw new IOException("A loaded part or export folder already has that name.");
             if (subassemblyOnly) WeldedRuntimeLoader.ValidateNewSubassemblyName(name);
-            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules);
+            List<WeldSource> sources = PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules, ignoredInstances);
             Collider retainedHatch = StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality && !keepIVAAndCrew, selectedHatch);
             ConfigNode[] fuelTanks;
-            string configText = WeldedTextWithFuel(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories, fuelBlocks, out fuelTanks);
+            string configText = WeldedTextWithFuel(sources, name, title, removeFunctionality, subassemblyOnly, sumInventories, fuelBlocks, out fuelTanks, ignoredModules);
+            string filteredBaseline = configText;
             string displayDescription = WeldDescription(ResolveDisplayText(ReadPartDisplayField(editedConfig ?? configText, "description")));
             if (editedConfig != null)
             {
@@ -6784,11 +7576,13 @@ namespace PartSculptor
                 ValidateWeldTitleConfig(editedConfig, name, title);
                 configText = editedConfig;
                 configText = EnsureExportOrganizer(configText);
-                if (!removeFunctionality) configText = RestoreWeldInventory(configText, parts, sumInventories);
+                if (!removeFunctionality && !IsUserIgnoredWeldModule("ModuleInventoryPart", ignoredModules)) configText = RestoreWeldInventory(configText, parts, sumInventories, ignoredInstances);
                 configText = EnsureWeldDescription(configText);
-                configText = AddWeldReport(configText, sources, removeFunctionality);
+                configText = AddWeldReport(configText, sources, removeFunctionality, ignoredModules: ignoredModules);
             }
             ValidateIgnoredWeldModules(configText);
+            ValidateUserIgnoredWeldModules(configText, ignoredModules);
+            ValidateInstanceIgnoredWeldModules(configText, filteredBaseline, parts, ignoredInstances);
             ValidateWeldTitleConfig(configText, name, title);
             ValidateWeldDestination(configText, subassemblyOnly);
             ValidateWeldParachuteConfig(configText);
@@ -6800,7 +7594,14 @@ namespace PartSculptor
             ConfigNode wheelRoot = ConfigNode.Parse(configText);
             ValidateWeldWheelConfig(wheelRoot.name == "PART" ? wheelRoot : wheelRoot.GetNode("PART"));
             ValidateWeldWheelDefinitions(configText, parts);
-            ValidateWeldAnimationConfig(configText, sources, removeFunctionality);
+            if (ignoredModules != null && ignoredModules.Count != 0)
+                ValidateWeldFilteredBindings(configText, filteredBaseline);
+            else
+            {
+                ValidateWeldAnimationConfig(configText, sources, removeFunctionality);
+                if (ignoredInstances != null && ignoredInstances.Any)
+                    ValidateWeldFilteredBindings(configText, filteredBaseline);
+            }
             string gameData = Path.GetFullPath(Path.Combine(KSPUtil.ApplicationRootPath, "GameData"));
             string destination = Path.Combine(parent, name);
             string temporary = Path.Combine(KSPUtil.ApplicationRootPath, ".PartSculptorWeld-" + Guid.NewGuid().ToString("N"));

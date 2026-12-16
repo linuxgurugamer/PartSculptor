@@ -33,7 +33,7 @@ class DuplicateEngines0674(unittest.TestCase):
         self.assertNotIn('module.SetValue(', COPY)
 
     def test_plan_precedes_modifier_accounting_and_export_uses_plan(self):
-        self.assertLess(PREP.index('PlanDuplicateEngineModules(result, removeFunctionality);'), PREP.index('RetainedWeldModules(p, removeFunctionality, source.Config, omitted)'))
+        self.assertLess(PREP.index('PlanDuplicateEngineModules(result, removeFunctionality);'), PREP.index('RetainedWeldModules(p, removeFunctionality, source.Config, omitted, source.InstanceIgnores)'))
         self.assertIn('m.moduleName == type && matched.Add(m)', SRC)
         self.assertIn('!duplicateEngineModules.Contains(config)) retained.Add(m);', SRC)
         self.assertIn('RetainWeldConfigModule(source, module)', CFG)

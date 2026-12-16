@@ -1,5 +1,32 @@
 Changelog
 
+0.0.6.234 (2026-12-16)
+	Add a blank line above and below the advanced Modules show/hide-all buttons.
+
+0.0.6.233 (2026-12-16)
+	Add spacing, per-part module visibility toggles and show/hide-all buttons in the Modules advanced mode.
+
+0.0.6.232 (2026-12-16)
+	Rename the per-part Modules toggle to Advanced mode, left-align part headings, and indent module sections.
+
+0.0.6.231 (2026-12-16)
+	Add an optional per-selected-part Modules view with individual module instance ignore toggles, pre-merge exclusion, inventory filtering, and dependency index remapping.
+
+0.0.6.230 (2026-12-16)
+	Hide the redundant ReStock patched-config status line on the Mod Warnings tab only.
+
+0.0.6.229 (2026-12-16)
+	Show a first Mod Warnings tab when ReStock or FreeIVA is installed, require patched configs for every weld when ReStock is installed, and capitalize the Modules config-source message.
+
+0.0.6.228 (2026-12-16)
+	Add a case-insensitive module-name filter to the weld Modules tab; identify the source part of omitted runtime modules in warnings and exported reports.
+
+0.0.6.227 (2026-12-16)
+	Color module errors red in the Modules tab; add per-type ignore toggles, preserve required weld metadata and remap known module indices.
+
+0.0.6.226 (2026-12-16)
+	Add a Modules tab showing selected source, additional loaded/live, excluded and final module counts, including generated, conditional and omitted modules.
+
 0.0.6.225 (2026-12-15)
 	Merge separator inclusion and wheel-module removal into one static inclusion option.
 

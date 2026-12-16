@@ -4,7 +4,7 @@ from pathlib import Path
 S=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
 class FrozenSolar(unittest.TestCase):
     def test_opt_in_selection_and_export(self):
-        for text in ['freezeWeldSolar = false;', 'GUILayout.Toggle(freezeWeldSolar', 'HideWeldCandidate(candidate, freezeWeldSolar)', 'WeldExclusionReason(p, freezeWeldSolar)', 'selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators)', 'RefreshWeldCache();']:
+        for text in ['freezeWeldSolar = false;', 'GUILayout.Toggle(freezeWeldSolar', 'HideWeldCandidate(candidate, freezeWeldSolar)', 'WeldExclusionReason(p, freezeWeldSolar)', 'selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators, ignoredInstances: weldIgnoredInstances)', 'RefreshWeldCache();']:
             self.assertIn(text,S)
     def test_require_extended_in_ui_and_export(self):
         for text in ['panel.deployState.ToString(), "EXTENDED"', 'solarPoseError == null', 'string poseError = FrozenSolarError(p);', 'if (poseError != null) throw new InvalidOperationException(poseError);']:
