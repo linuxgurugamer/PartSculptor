@@ -11,7 +11,7 @@ class WeldEnginePropellants(unittest.TestCase):
         self.assertIn('propellant.ratio.ToString("R", CultureInfo.InvariantCulture)', HELPER)
         self.assertLess(SRC.index('PreserveWeldEnginePropellants(source, removeFunctionality, syncColliders)'), SRC.index('ValidateWeldEngineConfigs(result);'))
     def test_copy_and_replace_not_append(self):
-        self.assertIn('source.Config = Copy(source.Config);', HELPER)
+        self.assertIn('source.Config = Copy(source.Config);', SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('ApplySourceInstanceIgnores(source, removeFunctionality);', 1)[0])
         self.assertIn('var node = Copy(matches[0]);', HELPER)
         self.assertLess(HELPER.index('target.RemoveNode(node)'), HELPER.index('target.AddNode(node)'))
         self.assertIn('matches.Length != 1', HELPER)

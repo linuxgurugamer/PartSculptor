@@ -15,8 +15,18 @@ class WeldVariantsEffects(unittest.TestCase):
         for text in ('renderer.GetPropertyBlock(block, slot)', 'renderer.GetPropertyBlock(block)', 'block.GetTexture(property)', 'new Material(original)', 'snapshot.SetTexture(property, texture)', 'snapshot.SetTextureScale(property', 'UnityEngine.Object.Destroy(snapshot)'):
             self.assertIn(text, SRC)
     def test_effects_plan_and_copy(self):
-        for text in ('PlanWeldEffects(result, removeFunctionality)', 'if (!removeFunctionality) CopyWeldEffects(cfg, sources);', 'target = cfg.AddNode(original.name)', 'WeldEffectStanzas(source.Config).SelectMany(WeldEffectTransforms)', 'RemapWeldEffectReferences(copy, source.EffectNames)', 'RemapWeldTransformReferences(copy, source.TransformNames)', 'source.EffectNames.TryGetValue(effect.name', 'if (signatures.Add(signature +'):
+        for text in ('PlanWeldEffects(result, removeFunctionality)', 'if (!removeFunctionality) CopyWeldEffects(cfg, sources);', 'target = cfg.AddNode(original.name)', 'WeldEffectStanzas(source.Config).SelectMany(WeldEffectTransforms)', 'RemapWeldEffectReferences(copy, source.EffectNames)', 'RemapWeldTransformReferences(copy, source.EffectTransformNames ?? source.TransformNames)', 'source.EffectNames.TryGetValue(effect.name', 'if (signatures.Add(signature +'):
             self.assertIn(text, SRC)
         self.assertIn('n.name == "EFFECTS" || n.name.StartsWith("EFFECTS:"', SRC)
         self.assertIn('Concat(WeldEffectStanzas(source.Config).Select(WeldSignature))', SRC)
+    def test_one_definition_all_emitter_locations(self):
+        plan = SRC.split('static void PlanSharedEffectTransforms(', 1)[1].split('static void RemapWeldEffectReferences(', 1)[0]
+        self.assertIn('group.Skip(1)) duplicate.UsesSharedEffects = true', plan)
+        self.assertIn('if (source.UsesSharedEffects && source.RcsRunningEffects.Count == 0) continue;', SRC)
+        self.assertIn('foreach (WeldSource source in group)', plan)
+        self.assertIn('source.EffectTransformNames[target] = alias', plan)
+        self.assertIn('nozzle.GetComponentInParent<Part>() == source.Part', plan)
+        self.assertIn('Name = alias, Parent = nozzle', plan)
+        self.assertIn('Position = Vector3.zero, Rotation = Quaternion.identity, Scale = Vector3.one', plan)
+        self.assertNotIn('source.TransformNames[target] =', plan)
 if __name__ == '__main__': unittest.main()

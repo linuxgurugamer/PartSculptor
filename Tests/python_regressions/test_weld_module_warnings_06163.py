@@ -8,7 +8,7 @@ ACTION = SRC.split('static void ValidateWeldWarning()',1)[1].split('static void 
 class ModuleWarnings(unittest.TestCase):
     def test_report_uses_effective_config_and_live_modules(self):
         self.assertIn('LoadOriginalConfig(part, new ExportPlan())', REPORT)
-        self.assertIn('RetainedWeldModules(part, removeFunctionality, source)', REPORT)
+        self.assertIn('RetainedWeldModules(part, removeFunctionality, source, ignoredInstances: ignores)', REPORT)
         for check in ('IsBakedWeldModule(part, module)', 'IsWeldJettison(module)', 'IsExcludedExportModule(module)'):
             self.assertIn(check, REPORT)
         self.assertIn('!retained.Contains(module)', REPORT)
@@ -24,7 +24,7 @@ class ModuleWarnings(unittest.TestCase):
         self.assertIn('"  * " + pair.Key + ": "', REPORT)
         self.assertIn('string.Join("\\n", messages.Select(message => "* " + message).ToArray())', SRC)
     def test_refresh_and_acknowledgement(self):
-        self.assertIn('GetWeldModuleWarnings(EffectiveWeldSelection(), weldUseOriginalConfig, removeWeldFunctionality, weldRedWarningParts, weldRedWarningGroups, experimental, weldExperimentalWarningGroups, includeWeldSeparators)', SRC)
+        self.assertIn('GetWeldModuleWarnings(EffectiveWeldSelection(), weldUseOriginalConfig, removeWeldFunctionality, weldRedWarningParts, weldRedWarningGroups, experimental, weldExperimentalWarningGroups, includeWeldSeparators, WeldExclusions)', SRC)
         self.assertIn('RefreshWeldModuleWarnings();', DRAW)
         self.assertIn('!string.Equals(liveModuleWarnings, weldModuleWarnings, StringComparison.Ordinal)', ACTION)
         self.assertIn('!string.Equals(liveExperimentalWarnings, weldExperimentalModuleWarnings, StringComparison.Ordinal)', ACTION)

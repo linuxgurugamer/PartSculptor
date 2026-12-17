@@ -49,9 +49,9 @@ class WeldEngineSelection0689(unittest.TestCase):
         self.assertNotIn('weldSelection.UnionWith(eligible)', DRAW)
 
     def test_final_validation_remains_independent(self):
-        self.assertIn('WeldEngineSelectionError(EffectiveWeldSelection())', UPDATE)
+        self.assertIn('WeldEngineSelectionError(EffectiveWeldSelection(), WeldExclusions)', UPDATE)
         self.assertIn('weldSelection.Count >= 2 && weldEngineError == null', DRAW)
-        self.assertIn('WeldEngineSelectionError(parts);', SRC)
+        self.assertIn('WeldEngineSelectionError(parts, ignoredInstances);', SRC)
         self.assertIn('ValidateWeldEngineConfigs(result);', SRC)
 
 if __name__ == '__main__': unittest.main()

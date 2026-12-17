@@ -4,10 +4,10 @@ from pathlib import Path
 S=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
 class FrozenSolar(unittest.TestCase):
     def test_opt_in_selection_and_export(self):
-        for text in ['freezeWeldSolar = false;', 'GUILayout.Toggle(freezeWeldSolar', 'HideWeldCandidate(candidate, freezeWeldSolar)', 'WeldExclusionReason(p, freezeWeldSolar)', 'selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators, ignoredInstances: weldIgnoredInstances)', 'RefreshWeldCache();']:
+        for text in ['freezeWeldSolar = false;', 'GUILayout.Toggle(freezeWeldSolar', 'HideWeldCandidate(candidate, freezeWeldSolar)', 'WeldExclusionReason(p, freezeWeldSolar)', 'selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators, ignoredModules: weldIgnoredModules, ignoredInstances: weldIgnoredInstances)', 'RefreshWeldCache();']:
             self.assertIn(text,S)
     def test_require_extended_in_ui_and_export(self):
-        for text in ['panel.deployState.ToString(), "EXTENDED"', 'solarPoseError == null', 'string poseError = FrozenSolarError(p);', 'if (poseError != null) throw new InvalidOperationException(poseError);']:
+        for text in ['panel.deployState.ToString(), "EXTENDED"', 'solarPoseError == null', 'string poseError = FrozenSolarError(p, ignoredInstances);', 'if (poseError != null) throw new InvalidOperationException(poseError);']:
             self.assertIn(text,S)
     def test_frozen_config_and_unique_reference(self):
         for text in ['source.Config = Copy(source.Config);','solarConfigs[i].SetValue("isTracking", "false", true);','definition.SetValue("animationName", "", true);','definition.SetValue("retractable", "false", true);','(frozen && field == "raycastTransformName")','TryWeldFixedSolarRaycast(source, panel, target, index, used, out alias)','if (isSolar && string.IsNullOrEmpty(originalName)) continue;']:

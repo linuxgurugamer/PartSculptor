@@ -532,7 +532,7 @@ namespace PartSculptor
                         }
                         if (part.partInfo != null && part.partInfo.partConfig != null)
                             foreach (ConfigNode group in part.partInfo.partConfig.GetNodes("MODULE"))
-                                if (group.GetValue("name") == "ModuleAnimationGroup")
+                                if (group.GetValue("name") == "ModuleAnimationGroup" || MorphedPartExporter.IsAnimatedWeldRcs(group))
                                     names.AddRange(MorphedPartExporter.WeldConfiguredAnimationNames(group));
                         MorphedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
                             "part OnStartFinished " + part.name, part);
@@ -783,6 +783,152 @@ namespace PartSculptor
             }
         }
 
+        // Keep observing all controllers together. A single nonzero nozzle
+        // does not establish that its opposite pair responds to translation.
+        private sealed class RcsProbe
+        {
+            internal PartModule Module;
+            internal MemberInfo Forces;
+            internal string Name;
+            internal bool Fired;
+            internal readonly List<double> Values = new List<double>();
+        }
+        private readonly List<RcsProbe> rcsProbes = new List<RcsProbe>();
+        private float nextRcsSample, rcsHeldSince;
+        private int rcsCommand, rcsSnapshots;
+        private bool rcsSettled;
+        private static object RcsField(PartModule m, string field)
+        {
+            return ExponentBinding.Read(ExponentBinding.FindMember(m.GetType(), field), m);
+        }
+        private static string RcsSettings(PartModule m)
+        {
+            var settings = new System.Text.StringBuilder();
+            foreach (string field in new[] { "rcsEnabled", "enableX", "enableY", "enableZ", "enablePitch",
+                "enableYaw", "enableRoll", "useZaxis", "thrusterPower", "thrustPercentage", "isJustForShow" })
+            {
+                object value = RcsField(m, field);
+                if (value != null) settings.Append("; ").Append(field).Append('=').Append(value);
+            }
+            return settings.ToString();
+        }
+        private void InspectWeldRcs()
+        {
+            foreach (PartModule m in part.Modules)
+            {
+                if (m == null || (m.moduleName != "ModuleRCSFX" && m.moduleName != "ModuleRCS")) continue;
+                try
+                {
+                    var transforms = RcsField(m, "thrusterTransforms") as System.Collections.ICollection;
+                    var forces = ExponentBinding.FindMember(m.GetType(), "thrustForces");
+                    string name = RcsField(m, "thrusterTransformName") as string ?? m.moduleName;
+                    if (forces != null) rcsProbes.Add(new RcsProbe { Module = m, Forces = forces, Name = name });
+                    GeometryLog.Info("[weld-rcs] part=" + part.name + "; instance=" + m.GetInstanceID() +
+                        "; thrusterTransformName=" + name + "; runningEffectName=" + RcsField(m, "runningEffectName") +
+                        "; nozzleCount=" + (transforms == null ? "unknown" : transforms.Count.ToString()) +
+                        "; isEnabled=" + m.isEnabled + "; forceField=" + (forces != null) + RcsSettings(m));
+                    if (transforms == null) continue;
+                    int index = 0;
+                    foreach (object entry in transforms)
+                    {
+                        var nozzle = entry as Transform;
+                        string prefix = "[weld-rcs] geometry group=" + name + "; nozzle=" + index++;
+                        GeometryLog.Info(nozzle == null ? prefix + "; missing" : prefix +
+                            "; partPosition=" + part.transform.InverseTransformPoint(nozzle.position).ToString("F4") +
+                            "; partUp=" + part.transform.InverseTransformDirection(nozzle.up).ToString("F4") +
+                            "; partForward=" + part.transform.InverseTransformDirection(nozzle.forward).ToString("F4") +
+                            "; active=" + nozzle.gameObject.activeInHierarchy);
+                    }
+                }
+                catch (Exception ex) { GeometryLog.Info("[weld-rcs] inspection unavailable: " + ex.Message); }
+            }
+        }
+        private static int RcsAxis(float value)
+        {
+            return value > 0.02f ? 1 : value < -0.02f ? -1 : 0;
+        }
+        private void SampleWeldRcs()
+        {
+            if (rcsProbes.Count == 0 || rcsSnapshots >= 48 || Time.realtimeSinceStartup < nextRcsSample) return;
+            float now = Time.realtimeSinceStartup;
+            nextRcsSample = now + 0.1f;
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.packed || part.vessel == null ||
+                part.vessel != FlightGlobals.ActiveVessel) return;
+            var input = part.vessel.ctrlState;
+            if (input == null) return;
+            int translation = RcsAxis(input.X) + 3 * RcsAxis(input.Y) + 9 * RcsAxis(input.Z);
+            int rotation = RcsAxis(input.pitch) + 3 * RcsAxis(input.yaw) + 9 * RcsAxis(input.roll);
+            int command = translation + 27 * rotation;
+            bool changed = command != rcsCommand;
+            bool patternChanged = false, anyThrust = false;
+            // Capture every controller in the same frame. An active nozzle on
+            // another block must also trigger a record of the silent nozzles.
+            for (int i = rcsProbes.Count - 1; i >= 0; --i)
+            {
+                var probe = rcsProbes[i];
+                try
+                {
+                    var values = ExponentBinding.Read(probe.Forces, probe.Module) as System.Collections.IEnumerable;
+                    int index = 0;
+                    if (values != null)
+                        foreach (object value in values)
+                        {
+                            double force;
+                            if (!ExponentBinding.Number(value, out force)) force = double.NaN;
+                            bool active = Math.Abs(force) >= 1e-5;
+                            if (index == probe.Values.Count) probe.Values.Add(0d);
+                            if (active != (Math.Abs(probe.Values[index]) >= 1e-5)) patternChanged = true;
+                            probe.Values[index] = force;
+                            anyThrust |= active;
+                            if (!probe.Fired && active)
+                            {
+                                probe.Fired = true;
+                                GeometryLog.Info("[weld-rcs] first observed thrust; instance=" + probe.Module.GetInstanceID() +
+                                    "; group=" + probe.Name + "; nozzle=" + index + "; force=" + force);
+                            }
+                            ++index;
+                        }
+                    if (index < probe.Values.Count)
+                    {
+                        probe.Values.RemoveRange(index, probe.Values.Count - index);
+                        patternChanged = true;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    GeometryLog.Info("[weld-rcs] force unavailable for " + probe.Name + ": " + ex.Message);
+                    rcsProbes.RemoveAt(i);
+                }
+            }
+            if (changed || patternChanged)
+            {
+                rcsCommand = command;
+                rcsHeldSince = now;
+                rcsSettled = false;
+            }
+            bool settled = (command != 0 || anyThrust) && !rcsSettled && now - rcsHeldSince >= 0.4f;
+            if (!changed && !patternChanged && !settled && rcsSnapshots != 0) return;
+            if (settled) rcsSettled = true;
+            ++rcsSnapshots;
+            string phase = settled ? " held" : changed ? " input" : patternChanged ? " force-change" : " baseline";
+            string controls = "; XYZ=" + new Vector3(input.X, input.Y, input.Z).ToString("F3") +
+                "; pitchYawRoll=" + new Vector3(input.pitch, input.yaw, input.roll).ToString("F3");
+            foreach (var probe in rcsProbes)
+            {
+                if (probe.Module == null) continue;
+                var row = new System.Text.StringBuilder();
+                for (int index = 0; index < probe.Values.Count; ++index)
+                {
+                    if (index != 0) row.Append(", ");
+                    double force = probe.Values[index];
+                    row.Append(index).Append('=').Append(double.IsNaN(force) ? "?" : force.ToString("G6", CultureInfo.InvariantCulture));
+                }
+                GeometryLog.Info("[weld-rcs] sample=" + rcsSnapshots + phase + "; instance=" + probe.Module.GetInstanceID() +
+                    "; group=" + probe.Name + controls + "; forces=[" + (row.Length == 0 ? "unavailable" : row.ToString()) +
+                    "]; isEnabled=" + probe.Module.isEnabled);
+            }
+        }
+
         private void LateUpdate()
         {
             UpdateWeldLightEmission();
@@ -795,10 +941,12 @@ namespace PartSculptor
             if (!flightEvaChecked && HighLogic.LoadedSceneIsFlight && FlightGlobals.ready && part != null && !part.packed)
             {
                 flightEvaChecked = true;
+                InspectWeldRcs();
                 CheckWeldAirlock("flight ready");
                 CheckWeldLadders("flight ready");
                 if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
             }
+            SampleWeldRcs();
             SampleWeldPhysicsStartup();
             SampleWeldFlight();
         }

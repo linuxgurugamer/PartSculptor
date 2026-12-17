@@ -1,5 +1,32 @@
 Changelog
 
+0.0.6.245 (2026-12-17)
+	Capture all welded RCS nozzle forces together on rotation, translation and firing changes, including a baseline and held samples.
+
+0.0.6.244 (2026-12-17)
+	Log welded RCS nozzle positions, axes, controller settings and all nozzle forces at the start of each translation command and after it is held. Limit logging to 48 snapshots per part.
+
+0.0.6.243 (2026-12-17)
+	Report unmapped live modules as warnings. Isolate running effects and emitter bindings for repeated ModuleRCSFX controllers. Log loaded RCS bindings and first observed thrust.
+
+0.0.6.242 (2026-12-17)
+	Apply grouped and per-instance module exclusions before weld validation, warnings and animation planning. Give animated siblings with duplicate names distinct MU paths while preserving RCS nozzle groups.
+
+0.0.6.241 (2026-12-17)
+	Restore visible Ignore during weld switches in grouped and advanced module lists. Keep omission warnings separate from blocking errors.
+
+0.0.6.240 (2026-12-17)
+	Give each FXModuleAnimateRCS its own animationName and MU clip with source-specific transform and emissive curves.
+
+0.0.6.239 (2026-12-17)
+	Give animated ModuleRCS and ModuleRCSFX controllers unique clip names in the welded model and config. Preserve shared EFFECTS.
+
+0.0.6.238 (2026-12-17)
+	Share identical EFFECTS across copies of the same part. Keep separate RCS thruster groups and preserve each emitter location.
+
+0.0.6.237 (2026-12-17)
+	Give each welded ModuleRCS and ModuleRCSFX its own thruster transform group, preserve nozzle placement and independent modules, and isolate RCS-only effect groups.
+
 0.0.6.236 (2026-12-16)
 	Make Instructions the first welding tab. Add a persistent hide option in the tab and Settings, applied on the next opening of the welding window.
 

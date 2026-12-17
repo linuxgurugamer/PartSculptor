@@ -23,8 +23,8 @@ class WeldModuleInstances(unittest.TestCase):
         self.assertIn('foreach (var instance in visible)', ROW)
         self.assertIn('instance.Name + " #" + (instance.Ordinal + 1)', ROW)
         self.assertIn('weldIgnoredInstances.Set(partRow.Part, instance.Name, instance.Ordinal, chosen)', ROW)
-        self.assertIn('if (!hasError || ignored)', ROW)
-        self.assertLess(ROW.index('"Ignore during weld"'), ROW.index('GUILayout.Toggle(ignored || ignoredType'))
+        self.assertIn('DrawModuleIgnoreControl(instance.Name, ignored, ignoredType, hasError)', ROW)
+        self.assertIn('if (chosen != ignored)', ROW)
         self.assertIn('partRow.Label.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase)', ROW)
 
     def test_indented_module_sections(self):

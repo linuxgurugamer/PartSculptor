@@ -15,7 +15,7 @@ class VisualOnlyCompoundErrors(unittest.TestCase):
         self.assertLess(features.index('|| HasWeldCompound(p)) continue;'), features.index('configs[p] = config'))
         self.assertIn('GetWeldModuleWarnings(EffectiveWeldSelection()', S)
         self.assertIn('GetWeldModuleWarnings(selectedParts,', S)
-        self.assertIn('GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules)', S)
+        self.assertIn('GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores)', S)
 
     def test_discarded_controllers_do_not_trigger_functional_validation(self):
         for start, end, guard in (

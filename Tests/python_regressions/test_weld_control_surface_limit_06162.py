@@ -14,14 +14,14 @@ class ControlSurfaceLimitTests(unittest.TestCase):
         self.assertIn('WeldConfigModules(config).Count(IsWeldControlSurface)', SRC)
 
     def test_preview_export_and_confirmation_block_invalid_selection(self):
-        self.assertIn('WeldControlSurfaceSelectionError(effectiveSelection)', SRC)
+        self.assertIn('WeldControlSurfaceSelectionError(effectiveSelection, WeldExclusions)', SRC)
         self.assertIn('if (controlSurfaceError != null) DrawWeldWarning("red:control-surface", controlSurfaceError', SRC)
         self.assertIn('&& controlSurfaceError == null &&', SRC)
         action = SRC.split('static void ValidateWeldWarning()', 1)[1].split('static void OpenPreview()', 1)[0]
-        self.assertIn('WeldControlSurfaceSelectionError(selectedParts)', action)
+        self.assertIn('WeldControlSurfaceSelectionError(selectedParts, WeldExclusions)', action)
         self.assertIn('throw new InvalidOperationException(controlSurfaceError)', action)
         prepare = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1]
-        self.assertLess(prepare.index('WeldControlSurfaceSelectionError(parts)'), prepare.index('GetWeldMorph('))
+        self.assertLess(prepare.index('WeldControlSurfaceSelectionError(parts, ignoredInstances)'), prepare.index('GetWeldMorph('))
         self.assertLess(prepare.index('result.Sum(source => CountWeldControlSurfaceConfig(source.Config)) > 1'), prepare.index('PlanWeldControlSurfaces(result'))
 
     def test_reject_extra_modules_in_edited_and_final_config(self):

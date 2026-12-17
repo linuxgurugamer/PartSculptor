@@ -12,7 +12,7 @@ class WeldWarningDetails(unittest.TestCase):
         self.assertNotIn('DrawWeldWarning(', notice)
         self.assertNotIn('(such as Restock)', S)
     def test_names_collected_from_unmapped_modules(self):
-        self.assertIn('RetainedWeldModules(p, false, config)', F)
+        self.assertIn('RetainedWeldModules(p, false, config, ignoredInstances: ignores)', F)
         self.assertIn('!retained.Contains(m)', F)
         self.assertIn('!IsWeldWarningMetadata(m.moduleName)', F)
         self.assertIn('unmappedModules.Add(m.moduleName +', F)
