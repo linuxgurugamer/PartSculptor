@@ -4,7 +4,7 @@ S=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').re
 class ModuleIgnore(unittest.TestCase):
  def test_error_rows(self):
   self.assertNotIn('moduleErrors[type] = reason.Key',S)
-  self.assertIn('hasError ? InvalidNameStyle(wrap) : wrap',S)
+  self.assertIn('hasError ? InvalidNameStyle(wrap) : ModuleStatusStyle(',S)
   self.assertIn('bool editable = enabled && !required && !ignoredType;',S)
  def test_right_checkbox(self):
   row=S.split('static void DrawWeldModuleRow(',1)[1].split('static void DrawWeld(int',1)[0]

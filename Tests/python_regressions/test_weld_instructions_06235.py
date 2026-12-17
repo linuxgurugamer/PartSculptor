@@ -9,9 +9,9 @@ RENDER = S.split("static string FormatWeldInstructionInline(", 1)[1].split("stat
 
 class WeldInstructions(unittest.TestCase):
     def test_tab_order_and_initial_screen(self):
-        self.assertIn('enum WeldTab { Instructions, ModWarnings, PartSelection,', S)
-        self.assertIn('WeldTabLabels = { "Instructions", "Mod Warnings", "Part Selection",', S)
-        self.assertIn('weldTab = WeldTab.Instructions;', S)
+        self.assertIn('enum WeldTab { PartSelection, ModWarnings, Instructions,', S)
+        self.assertIn('WeldTabLabels = { "Part Selection", "Mod Warnings", "Instructions",', S)
+        self.assertIn('weldTab = weldReturnTab = WeldTab.PartSelection;', S)
         self.assertIn('weldTab = weldVisibleTabs[0];', S)
         self.assertIn('if (weldTab == WeldTab.Instructions) DrawWeldInstructions(wrap);', S)
         self.assertIn('int tabRows = (tabLabels.Length + tabColumns - 1) / tabColumns;', S)
@@ -20,9 +20,8 @@ class WeldInstructions(unittest.TestCase):
         self.assertTrue(GUIDE.is_file())
         guide = GUIDE.read_text()
         headings = [line for line in guide.splitlines() if line.startswith("## ")]
-        self.assertEqual(headings, ["## 1. Mod Warnings", "## 2. Part Selection", "## 3. Weld Options",
-            "## 4. Modules", "## 5. Warnings", "## 6. Errors", "## 7. Fuel Switch Configs",
-            "## 8. Weld", "## After Welding"])
+        self.assertEqual(headings, ["## 1. Part Selection", "## 2. Mod Warnings", "## 3. Weld Settings",
+            "## 4. Warnings", "## 5. Errors", "## 6. Weld", "## After Welding"])
         self.assertIn("Export welded part", guide)
         self.assertIn("Advanced mode (show modules for each selected part)", guide)
 

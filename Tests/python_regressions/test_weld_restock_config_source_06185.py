@@ -18,7 +18,7 @@ class WeldReStockConfigSource06185(unittest.TestCase):
         self.assertNotIn('weldUseOriginalConfig = true', refresh)
         self.assertIn('RefreshWeldConfigRequirement();\n            RefreshWeldModuleWarnings();', SRC)
     def test_hidden_original_choice_and_export_guard(self):
-        draw = SRC.split('static void DrawWeld(int id)', 1)[1].split('bool staticOnly =', 1)[0]
+        draw = SRC.split('static void DrawSettings(', 1)[1].split('int mode =', 1)[0]
         self.assertRegex(draw, r'if \(weldRequiresPatchedConfig\)\s+GUILayout.Label')
         self.assertRegex(draw, r'else\s+\{\s+int configSource = GUILayout.SelectionGrid')
         prepare = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1]

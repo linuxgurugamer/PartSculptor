@@ -35,6 +35,7 @@ namespace PartSculptor
     {
         // Version of the DLL which produced this weld; older exports may omit it.
         [KSPField] public string version = "";
+        [KSPField] public bool rcsDiagnostics = false;
         // Only present for titles requiring exact preservation across CFG parsing.
         [KSPField] public string encodedPartTitle = "";
         // A subassembly still needs a registered PART for craft loading.
@@ -941,12 +942,12 @@ namespace PartSculptor
             if (!flightEvaChecked && HighLogic.LoadedSceneIsFlight && FlightGlobals.ready && part != null && !part.packed)
             {
                 flightEvaChecked = true;
-                InspectWeldRcs();
+                if (rcsDiagnostics) InspectWeldRcs();
                 CheckWeldAirlock("flight ready");
                 CheckWeldLadders("flight ready");
                 if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
             }
-            SampleWeldRcs();
+            if (rcsDiagnostics) SampleWeldRcs();
             SampleWeldPhysicsStartup();
             SampleWeldFlight();
         }

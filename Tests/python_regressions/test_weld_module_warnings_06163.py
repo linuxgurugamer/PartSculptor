@@ -25,7 +25,7 @@ class ModuleWarnings(unittest.TestCase):
         self.assertIn('string.Join("\\n", messages.Select(message => "* " + message).ToArray())', SRC)
     def test_refresh_and_acknowledgement(self):
         self.assertIn('GetWeldModuleWarnings(EffectiveWeldSelection(), weldUseOriginalConfig, removeWeldFunctionality, weldRedWarningParts, weldRedWarningGroups, experimental, weldExperimentalWarningGroups, includeWeldSeparators, WeldExclusions)', SRC)
-        self.assertIn('RefreshWeldModuleWarnings();', DRAW)
+        self.assertIn('RefreshWeldModuleWarnings();', SRC.split('static void DrawSettings(')[1].split('static void DrawWeld(int id)')[0])
         self.assertIn('!string.Equals(liveModuleWarnings, weldModuleWarnings, StringComparison.Ordinal)', ACTION)
         self.assertIn('!string.Equals(liveExperimentalWarnings, weldExperimentalModuleWarnings, StringComparison.Ordinal)', ACTION)
         self.assertIn('!string.IsNullOrEmpty(liveModuleWarnings)', ACTION)

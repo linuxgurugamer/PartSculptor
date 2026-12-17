@@ -299,7 +299,14 @@ namespace PartSculptor.FuelSwitchConfigurator
                     try
                     {
                         GUI.enabled = previousEnabled && !editor.generatedBrowser && !editor.showOverwrite && editor.pendingPartSelection == null;
-                        editor.rect=ClickThruBlocker.GUILayoutWindow(editor.GetInstanceID(),editor.rect,Draw,"Fuel Switch Configurator",GUILayout.Width(720),GUILayout.Height(600));
+                        if (editor.weldedMode)
+                        {
+                            Rect bounds = FitWeldFuelWindow(editor.rect.x, editor.rect.y);
+                            Rect moved = ClickThruBlocker.GUILayoutWindow(editor.GetInstanceID(), bounds, DrawWeldViewport,
+                                "Fuel Switch Configurator", GUILayout.Width(bounds.width), GUILayout.Height(bounds.height));
+                            editor.rect = FitWeldFuelWindow(moved.x, moved.y);
+                        }
+                        else editor.rect=ClickThruBlocker.GUILayoutWindow(editor.GetInstanceID(),editor.rect,Draw,"Fuel Switch Configurator",GUILayout.Width(720),GUILayout.Height(600));
                     }
                     finally { GUI.enabled = previousEnabled; }
                     if (editor.generatedBrowser)
@@ -397,6 +404,27 @@ namespace PartSculptor.FuelSwitchConfigurator
                         else DrawWarning("Operation blocked: the existing switcher cannot safely be replaced with the selected output formats.");
                 }
                 else GUILayout.Label(editor.error);
+            }
+
+            Vector2 weldViewport;
+            internal void ResetWeldViewport() { weldViewport = Vector2.zero; }
+            void DrawWeldViewport(int id)
+            {
+                if (editor.rect.width >= 720 && editor.rect.height >= 600) { Draw(id); return; }
+                Rect viewport = editor.rect;
+                weldViewport = GUILayout.BeginScrollView(weldViewport, GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
+                GUILayout.BeginVertical(GUILayout.Width(700f), GUILayout.Height(565f));
+                try
+                {
+                    editor.rect = new Rect(viewport.x, viewport.y, 720f, 600f);
+                    Draw(id);
+                }
+                finally
+                {
+                    editor.rect = viewport;
+                    GUILayout.EndVertical();
+                    GUILayout.EndScrollView();
+                }
             }
 
             void Draw(int id)

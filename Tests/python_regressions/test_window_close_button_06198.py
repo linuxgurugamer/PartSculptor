@@ -11,7 +11,7 @@ class WindowCloseButtonTests(unittest.TestCase):
                      'new RectOffset(1, 1, 1, 1)', 'styleButtonSettings.active.background',
                      'TextAnchor.MiddleCenter', 'new Color32(177, 193, 205, 255)',
                      'FontStyle.Bold', 'new Rect(modWindowRect.width - 32, 2, 30, 20)',
-                     '"X", styleButtonSettings', 'GUI.skin.button'):
+                     '30, 20), "X"', 'new Rect(2, 2, 30, 20), "?"', 'GUI.Button(rect, label, styleButtonSettings)', 'GUI.skin.button'):
             self.assertIn(text, s)
         self.assertIn('Compile Include="WindowCloseButton.cs"', (ROOT/'PartSculptor.csproj').read_text())
 

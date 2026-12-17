@@ -8,7 +8,8 @@ EXPORT=(P/'MorphedPartExporter.cs').read_text()
 LOAD=(P/'WeldedRuntimeLoader.cs').read_text()
 class WeldFuel(unittest.TestCase):
     def test_weld_context_and_save(self):
-        self.assertIn('GUILayout.Button("Fuel Switch Configs")', EXPORT)
+        self.assertIn('openLabel = "Open Fuel Switch Configurator"', EXPORT)
+        self.assertIn('GUILayout.Button(openLabel, actionStyle', EXPORT)
         self.assertIn('GUILayout.Button("Save for Welded part")',UI)
         self.assertIn('editor.sculptedMode = editor.weldedMode = editor.externalImport = editor.dropInConfig = true;',HOST)
         self.assertIn('saveWeldedFuel(blocks, SnapshotSerializer.EncodeSnapshot(CaptureEdit()))',HOST)
@@ -17,7 +18,7 @@ class WeldFuel(unittest.TestCase):
     def test_pending_export(self):
         self.assertIn('weldFuelBlocks = blocks; weldFuelSnapshot = savedSnapshot; weldFuelBasis = basis;',EXPORT)
         self.assertIn('ValidateWeldFuelBasis();',EXPORT)
-        self.assertIn('freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators)',EXPORT)
+        self.assertIn('freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators, weldIgnoredModules, weldIgnoredInstances)',EXPORT)
         self.assertIn('tanks = ApplyWeldFuelBlocks(cfg, fuelBlocks, name, removeFunctionality, subassemblyOnly);',EXPORT)
         self.assertIn('foreach (ConfigNode tank in fuelTanks)',EXPORT)
         self.assertIn('CloseWeldedFuelEditor();',EXPORT)

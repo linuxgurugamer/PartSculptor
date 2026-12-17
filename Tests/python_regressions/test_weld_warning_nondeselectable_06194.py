@@ -8,7 +8,7 @@ class NonDeselectableWarnings(unittest.TestCase):
     def test_reference_warning_returns_before_toggle_or_deselection(self):
         before, after = H.split('bool selected = !uncheckedWeldWarnings.Contains(key);', 1)
         self.assertIn('affected.Contains(weldAnchor)', before)
-        self.assertIn('GUILayout.Label(message, style, GUILayout.ExpandWidth(true));', before)
+        self.assertIn('WarningLink(key, message, style);', before)
         self.assertIn('return;', before.split('affected.Contains(weldAnchor)', 1)[1])
         self.assertNotIn('GUILayout.Toggle(', before)
         self.assertNotIn('toggledParts.UnionWith(', before)

@@ -8,9 +8,9 @@ AUDIT = S.split('internal static WeldModuleAudit GetWeldModuleAudit(', 1)[1].spl
 
 class WeldModules(unittest.TestCase):
     def test_tab_and_layout(self):
-        self.assertIn('WeldOptions, Modules, Warnings', S)
-        self.assertIn('if (weldTab == WeldTab.Modules) DrawWeldModules(wrap);', S)
-        self.assertIn('if (weldTab == WeldTab.Modules) weldModulesDirty = true;', S)
+        self.assertIn('Settings, Warnings', S)
+        self.assertIn('Fold(Section.ModuleList, "Module list", moduleSummary)) DrawWeldModules(wrap);', S)
+        self.assertIn('if (weldTab == WeldTab.Settings) weldModulesDirty = true;', S)
         self.assertIn('Event.current.type == EventType.Layout && (weldModulesDirty', UI)
         self.assertIn('weldModulesRevision != weldRevision', UI)
         self.assertIn('GUILayout.Button("Refresh modules")', UI)

@@ -10,7 +10,7 @@ class WeldWarningOrder(unittest.TestCase):
         eligibility, rest = H.split('if (deferredToggles != null)', 1)
         self.assertIn('affected.Contains(weldAnchor)', eligibility)
         self.assertIn('!allowDeselection', eligibility)
-        self.assertIn('GUILayout.Label(message, style', eligibility)
+        self.assertIn('WarningLink(key, message, style', eligibility)
         self.assertIn('return;', eligibility.split('affected.Contains(weldAnchor)', 1)[1])
         deferred, actual = rest.split('bool selected =', 1)
         self.assertIn('deferredToggles.Add(() => DrawWeldWarning(key, message, style, affected, toggledParts, allowDeselection));', deferred)

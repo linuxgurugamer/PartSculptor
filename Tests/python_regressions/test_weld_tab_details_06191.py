@@ -4,8 +4,8 @@ from pathlib import Path
 S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
 DRAW = S.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
 YELLOW = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0]
-RED = DRAW.split('if (weldTab == WeldTab.Errors)', 1)[1].split('if (weldTab == WeldTab.FuelSwitchConfigs)', 1)[0]
-FUEL = DRAW.split('if (weldTab == WeldTab.FuelSwitchConfigs)', 1)[1].split('if (weldTab == WeldTab.Weld)', 1)[0]
+RED = DRAW.split('if (weldTab == WeldTab.Errors)', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]
+FUEL = S.split('if (Fold(Section.Fuel,',1)[1].split('if (Fold(Section.Advanced,',1)[0]
 REPORT = S.split('internal static string GetWeldModuleWarnings(', 1)[1].split('internal static string WeldRemoveLabel(', 1)[0]
 
 class WeldTabDetails(unittest.TestCase):
@@ -26,12 +26,12 @@ class WeldTabDetails(unittest.TestCase):
         self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores);', S)
         self.assertIn('!string.IsNullOrEmpty(liveExperimentalWarnings)', S)
     def test_saved_fuel_display(self):
-        self.assertIn('if (weldFuelBlocks != null)', FUEL)
-        self.assertIn('GUILayout.Label(weldFuelDisplay, wrap', FUEL)
+        self.assertIn('if (weldFuelBlocks != null &&', FUEL)
+        self.assertIn('GUILayout.Label(fuelContents ??', FUEL)
         self.assertNotIn('FormatSavedWeldFuelConfig(', FUEL)
         self.assertIn('string display = MorphedPartExporter.FormatSavedWeldFuelConfig(blocks, name);', S)
         self.assertIn('weldFuelDisplay = display;', S)
-        self.assertEqual(S.count('weldFuelBlocks = weldFuelSnapshot = weldFuelBasis = weldFuelDisplay = null;'), 2)
+        self.assertEqual(S.count('weldFuelBlocks = weldFuelSnapshot = weldFuelBasis = weldFuelDisplay = null;'), 3)
         formatter = S.split('internal static string FormatSavedWeldFuelConfig(',1)[1].split('static ConfigNode[] ApplyWeldFuelBlocks(',1)[0]
         self.assertIn('ApplyIndependentFuelBlocks(cfg, fuelBlocks, name)', formatter)
         self.assertIn('foreach (ConfigNode tank in tanks) WriteConfigNode', formatter)

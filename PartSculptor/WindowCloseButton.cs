@@ -10,6 +10,16 @@ namespace PartSculptor
 
         internal static bool Draw(Rect modWindowRect)
         {
+            return DrawButton(new Rect(modWindowRect.width - 32, 2, 30, 20), "X");
+        }
+
+        internal static bool DrawHelp()
+        {
+            return DrawButton(new Rect(2, 2, 30, 20), "?");
+        }
+
+        static bool DrawButton(Rect rect, string label)
+        {
             GUIStyle styleButton = GUI.skin.button;
             if (styleButtonSettings == null || !ReferenceEquals(styleButtonSource, styleButton))
             {
@@ -22,7 +32,7 @@ namespace PartSculptor
                 styleButtonSettings.normal.textColor = new Color32(177, 193, 205, 255);
                 styleButtonSettings.fontStyle = FontStyle.Bold;
             }
-            return GUI.Button(new Rect(modWindowRect.width - 32, 2, 30, 20), "X", styleButtonSettings);
+            return GUI.Button(rect, label, styleButtonSettings);
         }
     }
 }

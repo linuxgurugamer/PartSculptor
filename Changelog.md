@@ -1,5 +1,27 @@
 Changelog
 
+0.0.6.251 (2026-12-17)
+	Narrow the fuel configurator buttons by one third and use matching indented rows with flexible spacing for the fuel and reset actions.
+
+0.0.6.250 (2026-12-17)
+	Show live part, module, error and warning counts and readiness along the bottom of the welding window.
+	Use three mutually exclusive functional module toggles and align the fuel editor and refresh buttons on one indented row.
+
+0.0.6.249 (2026-12-17)
+	Fix the premature closing brace in WriteWeldWarningComments and keep the warning option in WeldReport.
+
+0.0.6.248 (2026-12-17)
+	Combine weld options, module inspection and fuel configuration in eight collapsible Weld Settings sections.
+	Show current fuel configuration and open the configurator at the welding window position within screen bounds.
+	Add IVA selection, capacity summaries, warning navigation, export report controls and opt-in RCS diagnostics.
+
+0.0.6.247 (2026-12-17)
+	Place the Part Selection checkbox and its separate label on the same row.
+
+0.0.6.246 (2026-12-17)
+	Open welding on Part Selection and move instructions to the upper-left ? button.
+	Identify the reference, highlight included parts, mark appearance-only parts and show exclusions with reasons.
+
 0.0.6.245 (2026-12-17)
 	Capture all welded RCS nozzle forces together on rotation, translation and firing changes, including a baseline and held samples.
 

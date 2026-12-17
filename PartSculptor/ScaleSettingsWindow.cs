@@ -884,8 +884,8 @@ namespace PartSculptor
             GUILayout.Label("Keep this enabled for craft that rely on generated colliders.");
             GUILayout.Space(8f);
             hideWeldingInstructions = GUILayout.Toggle(hideWeldingInstructions,
-                new GUIContent("Hide welding Instructions tab",
-                    "Omit the Instructions tab the next time the welding window is opened."));
+                new GUIContent("Hide welding help button",
+                    "Hide the ? button the next time the welding window is opened."));
             GUILayout.Space(8f);
             GUILayout.Label("Part name prefixes");
             GUILayout.Label("Exported part prefix (optional)");

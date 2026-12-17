@@ -13,7 +13,7 @@ class WeldRemovalOptions(unittest.TestCase):
         self.assertIn('includeWeldSeparators = false;', S)
         self.assertNotIn('removeWeldWheelModules', S)
         self.assertNotIn('wheelGuiEnabled', S)
-        self.assertIn('removeWeldFunctionality = keepCrew;\n                    keepWeldIVAAndCrew = keepCrew;', S)
+        self.assertIn('removeWeldFunctionality = chosen != 0;\n                    keepWeldIVAAndCrew = chosen == 1;', S)
         changed = section('static void WeldRemovalOptionsChanged()', 'static void RefreshWeldModuleWarnings()')
         for token in ('++weldRevision;', 'ClearPreview();', 'confirmWeldWarning = false;', 'RefreshWeldModuleWarnings();'):
             self.assertIn(token, changed)

@@ -430,8 +430,59 @@ namespace PartSculptor.FuelSwitchConfigurator
             if (instance != null && instance.weldedMode) instance.HideWindow();
         }
 
+        // The parent and this window both use IMGUI screen coordinates.
+        static Rect FitWeldFuelWindow(float x, float y)
+        {
+            float width = Mathf.Min(720f, Screen.width), height = Mathf.Min(600f, Screen.height);
+            return new Rect(Mathf.Clamp(x, 0f, Screen.width - width), Mathf.Clamp(y, 0f, Screen.height - height), width, height);
+        }
+
+        internal static string DescribeWeldFuel(ConfigNode definition, string snapshot, out string summary)
+        {
+            var tanks = GameDatabase.Instance.GetConfigNodes("B9_TANK_TYPE");
+            var switches = definition.nodes.Cast<ConfigNode>().Where(n =>
+                (n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal)) && IsResourceSwitcher(n, tanks)).ToArray();
+            var volume = new VolumeMath(instance);
+            volume.LoadResourceVolumes();
+            var state = string.IsNullOrEmpty(snapshot) ? null : SnapshotSerializer.DecodeSnapshot(snapshot);
+            var details = new List<string>();
+            summary = switches.Length == 0 ? "Stock resources" :
+                string.Join(", ", switches.Select(m => m.GetValue("name")).ToArray());
+            if (state != null)
+            {
+                summary = (state.B9 ? "B9PartSwitch" : state.FS ? "Firespitter" : state.IFS ? "Interstellar Fuel Switch" : "Stock") +
+                    " • " + state.Setups.Count + " setup(s)";
+                foreach (var setup in state.Setups)
+                {
+                    double used = volume.UsedVolume(setup);
+                    double limit = state.ManualVolume > 0 ? state.ManualVolume :
+                        state.B9 && state.Imported != null && state.Imported.GetValue("name") == "ModuleB9PartSwitch" &&
+                        setup.OriginalCapacityLiters > 0 ? setup.OriginalCapacityLiters : state.TankVolume;
+                    details.Add(setup.Name + " — " + Fmt(used) + " / " + Fmt(limit) + " L, " +
+                        (used > limit + 0.0001 ? "over capacity" : Fmt(Math.Max(0, limit - used)) + " L free"));
+                }
+            }
+            else if (switches.Length == 0)
+            {
+                double capacity = definition.GetNodes("RESOURCE").Sum(r => Number(r, "maxAmount", 0) * volume.ResourceVolume(r.GetValue("name")));
+                summary += " • " + Fmt(capacity) + " L";
+                details.Add("Existing capacity " + Fmt(capacity) + " L");
+            }
+            foreach (var module in switches)
+                if (!AssemblyLoader.loadedAssemblies.Any(a => a.assembly != null && (a.assembly.GetType(module.GetValue("name")) != null ||
+                    a.assembly.GetName().Name.Equals(module.GetValue("name") == "ModuleB9PartSwitch" ? "B9PartSwitch" :
+                        module.GetValue("name") == "FSfuelSwitch" ? "Firespitter" : "InterstellarFuelSwitch", StringComparison.OrdinalIgnoreCase))))
+                    details.Add("Check installed dependency for " + module.GetValue("name") + ".");
+            if (state == null)
+            {
+                string current = ConfigEmitter.OriginalFuelConfig(definition, switches, tanks);
+                details.Add(string.IsNullOrWhiteSpace(current) ? "No configured fuel resources." : current);
+            }
+            return string.Join("\n", details.ToArray());
+        }
+
         // Work from the pending weld definition, never the reference part's individual tank.
-        internal static void OpenForWeldedPart(Part anchor, string configText, string snapshot, Action<string, string> save)
+        internal static void OpenForWeldedPart(Part anchor, string configText, string snapshot, Action<string, string> save, Rect parentWindow)
         {
             if (instance == null || !EditorStretchTool.FuelWidgetVisible || !IsCraftPart(anchor))
                 throw new InvalidOperationException("Fuel Switch Configurator is unavailable.");
@@ -499,6 +550,8 @@ namespace PartSculptor.FuelSwitchConfigurator
                 if (!string.IsNullOrEmpty(snapshot)) editor.RestoreEdit(SnapshotSerializer.DecodeSnapshot(snapshot));
                 editor.activePane = editor.requestedPane = EditorPane.Switchers;
                 editor.MarkConfigurationClean();
+                editor.Ui.ResetWeldViewport();
+                editor.rect = FitWeldFuelWindow(parentWindow.x, parentWindow.y);
                 editor.ShowWindow();
             }
             catch { editor.HideWindow(); throw; }

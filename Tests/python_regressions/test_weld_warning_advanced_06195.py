@@ -5,7 +5,7 @@ from pathlib import Path
 S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
 H = S.split('static void DrawWeldWarning(', 1)[1].split('static string WarningPanelText(', 1)[0]
 D = S.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0]
-E = S.split('if (weldTab == WeldTab.Errors)', 1)[1].split('if (weldTab == WeldTab.FuelSwitchConfigs)', 1)[0]
+E = S.split('if (weldTab == WeldTab.Errors)', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]
 
 class AdvancedWarnings(unittest.TestCase):
     def test_default_off_and_deferred_layout(self):
@@ -30,7 +30,7 @@ class AdvancedWarnings(unittest.TestCase):
         self.assertNotIn('showAdvancedWeldWarnings', E)
         self.assertNotIn('showNonToggleable:', E)
         self.assertNotIn('showAdvancedWeldWarnings', S.split('static string WarningPanelText(', 1)[0].split('static void DrawWeldWarning(', 1)[1])
-        self.assertNotIn('showAdvancedWeldWarnings', S.split('if (weldTab == WeldTab.FuelSwitchConfigs)', 1)[1])
+        self.assertNotIn('showAdvancedWeldWarnings', S.split('GUILayout.Label("Parts to weld: "', 1)[1])
         self.assertIn('WriteWeldWarningComments(comment, sources, removeFunctionality);', S)
 
 if __name__ == '__main__': unittest.main()

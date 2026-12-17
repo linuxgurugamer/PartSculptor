@@ -9,11 +9,11 @@ class WeldModWarnings(unittest.TestCase):
         for token in ('WeldModInstalled("ReStock")', 'WeldModInstalled("FreeIVA")', 'AssemblyLoader.loadedAssemblies', 'loaded.assembly.GetName().Name', 'loaded.url.Split', 'Directory.GetDirectories(gameData)', 'Path.GetFileName(folder)', 'StringComparison.OrdinalIgnoreCase'):
             self.assertIn(token, detection)
 
-    def test_optional_first_tab_and_default(self):
-        self.assertIn('enum WeldTab { Instructions, ModWarnings, PartSelection,', S)
+    def test_optional_second_tab_and_default(self):
+        self.assertIn('enum WeldTab { PartSelection, ModWarnings, Instructions,', S)
         self.assertIn('(tab != WeldTab.ModWarnings || hasModWarnings)', S)
         self.assertIn('return weldReStockInstalled || weldFreeIVAInstalled;', S)
-        self.assertIn('weldTab = WeldTab.Instructions;', S)
+        self.assertIn('weldTab = weldReturnTab = WeldTab.PartSelection;', S)
         self.assertIn('weldTab = weldVisibleTabs[0];', S)
         self.assertIn('weldReStockInstalled = MorphedPartExporter.ReStockInstalled;', S)
         self.assertIn('weldFreeIVAInstalled = MorphedPartExporter.FreeIVAInstalled;', S)
@@ -23,7 +23,7 @@ class WeldModWarnings(unittest.TestCase):
         self.assertIn('if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);', S)
 
     def test_warnings_separate_and_specific(self):
-        warn = S.split('static void DrawWeldModWarnings(', 1)[1].split('static void DrawWeld(int id)', 1)[0]
+        warn = S.split('static void DrawWeldModWarnings(', 1)[1].split('sealed class WeldHighlight', 1)[0]
         self.assertIn('It is recommended to remove both ReStock and FreeIVA', warn)
         self.assertIn('Restart KSP', warn)
         restock, freeiva = warn.split('if (weldFreeIVAInstalled)', 1)

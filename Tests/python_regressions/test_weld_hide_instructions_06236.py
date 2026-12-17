@@ -13,17 +13,17 @@ SAVE_ONLY = SETTINGS.split('internal static bool SaveHideWeldingInstructionsOnly
 
 class HideInstructions(unittest.TestCase):
     def test_independent_optional_tabs_and_initial_order(self):
-        self.assertIn('WeldTabLabels = { "Instructions", "Mod Warnings", "Part Selection",', S)
-        self.assertIn('tab != WeldTab.Instructions || !hideInstructions', TABS)
+        self.assertIn('WeldTabLabels = { "Part Selection", "Mod Warnings", "Instructions",', S)
+        self.assertIn('tab != WeldTab.Instructions', TABS)
         self.assertIn('tab != WeldTab.ModWarnings || hasModWarnings', TABS)
         self.assertIn('Enumerable.Range(0, WeldTabLabels.Length)', TABS)
-        self.assertIn('VisibleWeldTabs(ScaleUserSettings.HideWeldingInstructions, HasWeldModWarnings)', OPEN)
+        self.assertIn('VisibleWeldTabs(HasWeldModWarnings)', OPEN)
         self.assertIn('weldTab = weldVisibleTabs[0];', OPEN)
         self.assertIn('tabIndex = Array.IndexOf(weldVisibleTabs, weldTab)', DRAW)
         self.assertIn('requestedWeldTab = weldVisibleTabs[tab]', DRAW)
 
     def test_deferred_visibility_and_toggle_top(self):
-        self.assertIn('bool chosen = GUILayout.Toggle(hidden, "Hide welding Instructions tab")', INSTRUCTIONS)
+        self.assertIn('bool chosen = GUILayout.Toggle(hidden, "Hide welding help button")', INSTRUCTIONS)
         self.assertLess(INSTRUCTIONS.index('GUILayout.Toggle(hidden'), INSTRUCTIONS.index('LoadWeldInstructions();'))
         self.assertIn('SetHideWeldingInstructionsFromWelder(chosen, out weldInstructionsPreferenceError)', INSTRUCTIONS)
         self.assertIn('Takes effect after closing the welding window.', INSTRUCTIONS)

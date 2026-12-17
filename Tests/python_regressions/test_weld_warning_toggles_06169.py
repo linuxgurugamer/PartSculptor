@@ -9,7 +9,7 @@ class WeldWarningToggleTests(unittest.TestCase):
         self.assertIn('bool selected = !uncheckedWeldWarnings.Contains(key);', H)
         self.assertIn('GUILayout.Toggle(selected, GUIContent.none, HatchCheckboxStyle()', H)
         self.assertIn('new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandWidth(true))', H)
-        self.assertIn('GUILayout.Label(message, style, GUILayout.ExpandWidth(true));', H)
+        self.assertIn('WarningLink(key, message, style);', H)
         self.assertIn('uncheckedWeldWarnings.Clear();', S)
         self.assertNotIn('WeldBullet(', S)
     def test_warning_targets_and_separate_groups(self):
