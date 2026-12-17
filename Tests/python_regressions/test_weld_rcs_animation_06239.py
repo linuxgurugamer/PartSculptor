@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2] / 'PartSculptor'
-src = (root / 'MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+src = EXPORT_SOURCE
 plan = src.split('static void PlanWeldAnimations(',1)[1].split('static void NumberWeldAnimationActions(',1)[0]
 
 class WeldRcsAnimation(unittest.TestCase):

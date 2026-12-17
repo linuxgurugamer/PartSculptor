@@ -2,13 +2,16 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 MODULE = SRC.split('static string WeldModuleExclusion(',1)[1].split('static string WeldPathExclusion(',1)[0]
 PATH = SRC.split('static string WeldPathExclusion(',1)[1].split('internal static string WeldExclusionReason(',1)[0]
 REASON = SRC.split('internal static string WeldExclusionReason(',1)[1].split('internal static HashSet<Part> ConnectedWeldParts(',1)[0]
 CONN = SRC.split('internal static HashSet<Part> ConnectedWeldParts(',1)[1].split('internal enum WeldFeatures',1)[0]
 OPEN = SRC.split('internal static void OpenWeld(',1)[1].split('static List<Part> SelectedWeldParts(',1)[0]
+from weld_sources import method
 DRAW = SRC.split('static void DrawWeld(',1)[1].split('internal static void Open(',1)[0]
+DRAW += method(SRC, 'static void DrawPartSelection(')
 PREP = SRC.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vector3 WeldPoint',1)[0]
 class WeldExclusions0626(unittest.TestCase):
     def test_module_coverage(self):

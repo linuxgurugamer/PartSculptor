@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-E = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 BODY = E.split('static void DrawWeldIntroContent(', 1)[1].split('const float PreferredWidth', 1)[0]
 
 class WeldIntroLayout(unittest.TestCase):

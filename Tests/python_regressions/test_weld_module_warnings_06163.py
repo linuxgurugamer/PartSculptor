@@ -1,7 +1,8 @@
 """Source-level contracts for welding warnings; actual IMGUI/runtime needs KSP."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 REPORT = SRC.split('internal static string GetWeldModuleWarnings(',1)[1].split('internal static string WeldRemoveLabel(',1)[0]
 DRAW = SRC.split('static void DrawWeld(int id)',1)[1].split('// Re-scan the physical vessel',1)[0]
 ACTION = SRC.split('static void ValidateWeldWarning()',1)[1].split('static void OpenPreview()',1)[0]

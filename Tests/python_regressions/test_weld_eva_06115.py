@@ -1,8 +1,9 @@
 """Source contracts for EVA interaction export (KSP runtime testing is manual)."""
 import unittest
 from pathlib import Path
-SRC=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
-W=SRC.split('internal sealed class StaticMuWriter',1)[1]
+from weld_sources import MARKER_SOURCE, EXPORT_SOURCE
+SRC=EXPORT_SOURCE
+W=SRC.split('internal sealed partial class StaticMuWriter',1)[1]
 P=W.split('void PrepareExportColliders(Transform model)',1)[1].split('void WriteLegacyTransforms',1)[0]
 O=W.split('void WriteObject(BinaryWriter w, Transform t)',1)[1].split('void WriteBakedSkin',1)[0]
 E=P.split('string evaTag =',1)[1].split('bool auxiliary =',1)[0]
@@ -35,7 +36,7 @@ class WeldEva(unittest.TestCase):
         self.assertIn('eva ? "Untagged" : exportTag, 0',O)
         self.assertIn('[weld-eva]',E)
         self.assertIn('liveEnabled=',E)
-        marker=(Path(__file__).resolve().parents[2]/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+        marker=MARKER_SOURCE
         self.assertIn('root.GetComponentsInChildren<Collider>(true)',marker)
         self.assertIn('"; taggedColliders=" + evaCount',marker)
 if __name__=='__main__': unittest.main()

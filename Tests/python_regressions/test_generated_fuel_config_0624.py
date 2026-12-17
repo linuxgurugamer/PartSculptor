@@ -10,7 +10,8 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 FUEL=(ROOT/'PartSculptor/GeneratedFuelConfig.cs').read_text()
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXP=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXP=EXPORT_SOURCE
 MATH=(ROOT/'PartSculptor/FuelSwitchMath.cs').read_text()
 
 def f32(n):return struct.unpack('f',struct.pack('f',n))[0]

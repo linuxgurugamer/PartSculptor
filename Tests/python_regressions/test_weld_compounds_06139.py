@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-S=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S=EXPORT_SOURCE
 class CompoundWeld(unittest.TestCase):
     def test_choice_and_effective_selection(self):
         for name in ('CModuleStrut','CModuleLinkedMesh','CModuleFuelLine'):

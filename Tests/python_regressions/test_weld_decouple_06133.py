@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 LOADER = (ROOT / 'PartSculptor/WeldedRuntimeLoader.cs').read_text()
 class WeldDecouple(unittest.TestCase):
     def test_choice(self):

@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 P = (ROOT / 'PartSculptor/PartSculptor.cs').read_text()
 L = (ROOT / 'GameData/PartSculptor/Localization/en-us.cfg').read_text()
 

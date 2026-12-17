@@ -1,7 +1,8 @@
 """Source contracts for the pre-export omission confirmation."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class WeldConfirmation(unittest.TestCase):
     def test_export_requires_confirmation(self):
         draw = SRC.split('static void DrawWeld(int id)', 1)[1].split('static Dictionary<Part, string> CollectWeldOmissions()', 1)[0]

@@ -1,7 +1,8 @@
 """Source-level contracts; actual KSP part and texture loading require runtime tests."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 C = S.split('static bool IsWeldCompoundPartClass(', 1)[1].split('internal static void ValidateWeldCompoundConfig(', 1)[0]
 R = S.split('string ResolveTexture(', 1)[1].split('string ResolveQualifiedNormalSource(', 1)[0]
 F = S.split('string ResolveQualifiedNormalSource(', 1)[1].split('static void WriteWeldTextureSnapshot(', 1)[0]

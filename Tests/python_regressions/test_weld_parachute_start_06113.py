@@ -2,8 +2,9 @@
 import unittest
 from pathlib import Path
 R=Path(__file__).resolve().parents[2]
-E=(R/'PartSculptor/MorphedPartExporter.cs').read_text()
-S=(R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+from weld_sources import MARKER_SOURCE, EXPORT_SOURCE
+E=EXPORT_SOURCE
+S=(R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig') + MARKER_SOURCE
 H=(R/'PartSculptor/WeldEngineActivationHook.cs').read_text()
 class WeldParachuteStart(unittest.TestCase):
     def test_functional_weld_rejected(self):

@@ -2,7 +2,8 @@
 from pathlib import Path
 import unittest
 root=Path(__file__).resolve().parents[2]/'PartSculptor'
-s=(root/'MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE, MARKER_SOURCE
+s=EXPORT_SOURCE
 class RcsEffects(unittest.TestCase):
     def test_unmapped_routes_to_yellow(self):
         self.assertIn('AddWeldWarningReason(experimentalReasons, "Unmapped live module:', s)
@@ -20,13 +21,13 @@ class RcsEffects(unittest.TestCase):
         self.assertIn('if (definitions.Length == 0)',s)
         self.assertLess(s.index('PlanRcsRunningEffects(sources, identities, used)'),s.index('PlanSharedEffectTransforms(sources, identities)'))
     def test_flight_diagnostics(self):
-        flight=(root/'PartSculptor.cs').read_text()
+        flight=MARKER_SOURCE
         self.assertIn('first observed thrust',flight)
         self.assertNotIn('if (!snapshot && probe.Fired) continue;',flight)
         self.assertIn('part.vessel != FlightGlobals.ActiveVessel',flight)
 
     def test_all_nozzles_and_zero_force_are_retained(self):
-        flight=(root/'PartSculptor.cs').read_text()
+        flight=MARKER_SOURCE
         probe=flight.split('private void SampleWeldRcs()',1)[1].split('private void LateUpdate()',1)[0]
         self.assertIn('now - rcsHeldSince >= 0.4f',probe)
         self.assertIn('rcsSnapshots >= 48',probe)
@@ -43,7 +44,7 @@ class RcsEffects(unittest.TestCase):
         self.assertEqual(commands.count(0),1)
 
     def test_force_change_records_all_groups_without_translation(self):
-        flight=(root/'PartSculptor.cs').read_text()
+        flight=MARKER_SOURCE
         self.assertIn('int command = translation + 27 * rotation;',flight)
         self.assertIn('if (!changed && !patternChanged && !settled && rcsSnapshots != 0) return;',flight)
         self.assertIn('foreach (var probe in rcsProbes)',flight)

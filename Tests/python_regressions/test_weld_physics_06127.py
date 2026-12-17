@@ -2,9 +2,10 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE, MARKER_SOURCE
+E = EXPORT_SOURCE
 S = (ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
-MARKER = S.split('public class Welded: PartModule',1)[1].split('public partial class ModulePartSculptor',1)[0]
+MARKER = MARKER_SOURCE
 
 class WeldPhysics(unittest.TestCase):
     def test_weld_excludes_inherited_physics_flag(self):

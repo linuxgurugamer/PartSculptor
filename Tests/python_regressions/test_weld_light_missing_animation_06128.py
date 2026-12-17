@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 PLAN = E.split('static void PlanWeldAnimations(', 1)[1].split('static void NumberWeldAnimationActions(', 1)[0]
 FALLBACK = PLAN.split('if (isLight && bindings.Count == 0)', 1)[1].split('if (bindings.Count == 0)', 1)[0]
 

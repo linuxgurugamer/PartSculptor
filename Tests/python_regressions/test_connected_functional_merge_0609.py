@@ -2,8 +2,11 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
+from weld_sources import method
 DRAW = SRC.split('static void DrawWeld(',1)[1].split('internal static void Open(',1)[0]
+DRAW += method(SRC, 'static void DrawPartSelection(')
 CONN = SRC.split('internal static HashSet<Part> ConnectedWeldParts(',1)[1].split('internal enum WeldFeatures',1)[0]
 CFG = SRC.split('static ConfigNode BuildWeldedConfig(',1)[1].split('static string WeldedText',1)[0]
 PREP = SRC.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vector3 WeldPoint',1)[0]

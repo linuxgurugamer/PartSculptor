@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-EXP=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXP=EXPORT_SOURCE
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
 BUILD=EXP.split('internal static string BuildGeneratedConfigText(',1)[1].split('internal static string ExportGenerated(',1)[0]
 VALIDATE=EXP.split('internal static void ValidateEditedConfig(',1)[1].split('static ConfigNode Copy',1)[0]

@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 UI = S.split('static void RefreshWeldModules()', 1)[1].split('static void DrawWeld(int id)', 1)[0]
 AUDIT = S.split('internal static WeldModuleAudit GetWeldModuleAudit(', 1)[1].split('static IEnumerable<ConfigNode> WeldConfigModules(', 1)[0]
 

@@ -1,7 +1,8 @@
 """Source integration contracts; KSP/Unity runtime tests are separate."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class WeldVariantsEffects(unittest.TestCase):
     def test_source_wrapper_and_live_geometry(self):
         self.assertIn('"welded_part_" + source.Part.partInfo.name + "_" + index.ToString(CultureInfo.InvariantCulture)', SRC)

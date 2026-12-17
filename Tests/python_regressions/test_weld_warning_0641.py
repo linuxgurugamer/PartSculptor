@@ -1,7 +1,8 @@
 """Source contracts for accurate weld warning categories (KSP runtime test separately)."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 FEATURES = SRC.split('internal static WeldFeatures GetWeldFeatures(',1)[1].split('internal static string WeldRemoveLabel',1)[0]
 WARN = SRC.split('internal static string WeldWarning(',1)[1].split('// Match configured instances',1)[0]
 LABEL = SRC.split('internal static string WeldRemoveLabel(',1)[1].split('internal static string WeldWarning',1)[0]

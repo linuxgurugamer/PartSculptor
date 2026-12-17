@@ -1,7 +1,8 @@
 import unittest
 from pathlib import Path
 
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 class InventoryEvaRange(unittest.TestCase):
     def test_obsolete_field_not_exported_or_read(self):

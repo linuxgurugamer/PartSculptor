@@ -3,9 +3,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
-WINDOW = SRC.split('internal static class MorphedPartExportWindow', 1)[1].split('internal static class MorphedPartExporter', 1)[0]
-DRAW = WINDOW.split('static void Draw(int id)', 1)[1]
+from weld_sources import method, EXPORT_SOURCE
+SRC = EXPORT_SOURCE
+WINDOW = SRC.split('internal static partial class MorphedPartExportWindow', 1)[1].split('internal static partial class MorphedPartExporter', 1)[0]
+DRAW = method(WINDOW, 'static void Draw(int id)')
 
 class ExportDialog0604(unittest.TestCase):
     def test_window_fits_entire_screen(self):

@@ -1,8 +1,9 @@
 """Source contracts for live-only welding; supersedes 0.0.6.84 variant inference."""
 import unittest
 from pathlib import Path
-SRC=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
-WRITER=SRC.split('internal sealed class StaticMuWriter',1)[1]
+from weld_sources import EXPORT_SOURCE
+SRC=EXPORT_SOURCE
+WRITER=SRC.split('internal sealed partial class StaticMuWriter',1)[1]
 OBJECT=WRITER.split('void WriteObject(BinaryWriter w, Transform t)',1)[1].split('void WriteBakedSkin',1)[0]
 class ActiveObjects(unittest.TestCase):
     def test_no_variant_visibility_or_material_inference(self):

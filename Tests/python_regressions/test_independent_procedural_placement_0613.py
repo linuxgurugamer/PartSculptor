@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXP=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXP=EXPORT_SOURCE
 class IndependentPlacement0613(unittest.TestCase):
     def test_thumbnail_matches_shape_rows(self):
         for token in ['int shapeRows=(Shapes.Length+1)/2','float shapeHeight=shapeRows*rowHeight','GUI.skin.button.margin','Shapes,2,GUILayout.Height(shapeHeight)','GetRect(shapeHeight,shapeHeight,GUILayout.Width(shapeHeight),GUILayout.Height(shapeHeight))']:

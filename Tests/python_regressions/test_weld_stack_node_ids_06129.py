@@ -3,7 +3,8 @@ from pathlib import Path
 import re
 import unittest
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 class WeldStackIds(unittest.TestCase):
     def test_generator_uses_alphanumeric_tokens(self):
         b = E.split('static string WeldStackNodeId(',1)[1].split('static void PlanWeldAttachmentNodes(',1)[0]

@@ -1,7 +1,8 @@
 """Source integration checks; flight behavior requires KSP."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 PLAN = SRC.split('static void PlanWeldControlSurfaces(',1)[1].split('static void PlanWeldAnimationPathNames(',1)[0]
 class WeldControlSurfaceTests(unittest.TestCase):
     def test_independent_source_binding(self):

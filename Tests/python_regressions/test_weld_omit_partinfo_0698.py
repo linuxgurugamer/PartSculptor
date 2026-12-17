@@ -1,7 +1,8 @@
 """Source contracts for weld-only omission of PartInfo metadata."""
 import unittest
 from pathlib import Path
-E = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 
 class WeldOmitPartInfo(unittest.TestCase):
     def test_exact_weld_only_name(self):

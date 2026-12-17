@@ -1,7 +1,8 @@
 """Source contracts for native MU skin serialization; actual playback requires KSP."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / "PartSculptor/MorphedPartExporter.cs").read_text(encoding="utf-8-sig")
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 P = S.split("static void PlanWeldSkinnedMeshes(", 1)[1].split("static void PlanWeldAnimations(", 1)[0]
 W = S.split("void WriteVisualMesh(BinaryWriter w, Renderer renderer, Mesh mesh, SkinnedMeshRenderer nativeSkin)",1)[1].split("Material SnapshotWeldMaterial",1)[0]
 M = S.split("static void WriteMesh(",1)[1].split("void WriteMaterial(",1)[0]

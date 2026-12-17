@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXP=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXP=EXPORT_SOURCE
 class GeneratorNoExportButton0621(unittest.TestCase):
     def test_generator_omits_output_label(self):
         self.assertNotIn('GUILayout.Label("Output:',GEN)

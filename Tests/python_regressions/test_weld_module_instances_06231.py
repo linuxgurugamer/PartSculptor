@@ -5,14 +5,15 @@ Full model/controller behavior requires testing inside the KSP editor.
 import unittest
 from pathlib import Path
 
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 UI = S.split('static void DrawWeldModules(', 1)[1].split('static void DrawWeldModuleRow(', 1)[0]
 ROW = UI.split('static void DrawWeldPartModules(', 1)[1]
 KEYS = S.split('internal sealed class WeldInstanceIgnores', 1)[1].split('internal sealed class WeldModuleInstanceRow', 1)[0]
 AUDIT = S.split('internal static WeldModuleAudit GetWeldModuleAudit(', 1)[1].split('internal static string FinalWeldModuleAuditText(', 1)[0]
 SLOTS = S.split('static IEnumerable<KeyValuePair<string, T>> WeldInstanceSlots<T>(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
 PREP = S.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vector3 WeldPoint(', 1)[0]
-WELD = S.split('internal static string BuildWeldedConfigText(', 1)[1].split('internal sealed class StaticMuWriter', 1)[0]
+WELD = S.split('internal static string BuildWeldedConfigText(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
 
 class WeldModuleInstances(unittest.TestCase):
     def test_toggle_and_independent_rows(self):

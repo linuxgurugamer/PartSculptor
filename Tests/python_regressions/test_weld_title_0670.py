@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]
-E = (R/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 M = (R/'PartSculptor/WeldedPartsWindow.cs').read_text()
 P = (R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 

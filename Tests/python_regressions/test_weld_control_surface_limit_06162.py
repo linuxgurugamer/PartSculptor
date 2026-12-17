@@ -1,7 +1,8 @@
 """Source integration checks; actual welding requires KSP."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 class ControlSurfaceLimitTests(unittest.TestCase):
     def test_counts_modules_not_parts_or_double_counted_configs(self):

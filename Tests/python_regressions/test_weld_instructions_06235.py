@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-S = (ROOT / "PartSculptor/MorphedPartExporter.cs").read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 GUIDE = ROOT / "GameData/PartSculptor/PluginData/WeldingInstructions.md"
 RENDER = S.split("static string FormatWeldInstructionInline(", 1)[1].split("static void DrawWeldModWarnings(", 1)[0]
 

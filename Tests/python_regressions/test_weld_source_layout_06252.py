@@ -1,0 +1,60 @@
+"""The welding partials must be compiled and own their assigned entry points."""
+import unittest
+import xml.etree.ElementTree as ET
+
+from weld_sources import FILES, ROOT, WELD_FILES, method
+
+
+class WeldSourceLayout(unittest.TestCase):
+    def test_project_includes_each_partial_once(self):
+        project = ET.parse(ROOT / 'PartSculptor.csproj')
+        includes = [node.get('Include') for node in project.iter()
+                    if node.tag.split('}')[-1] == 'Compile']
+        for owner in WELD_FILES:
+            with self.subTest(owner=owner):
+                self.assertEqual(includes.count(owner + '.cs'), 1)
+
+    def test_responsibilities(self):
+        signatures = {
+            'WeldWindow': 'void DrawWeld(',
+            'WeldSession': 'void ClearWeldCache(',
+            'WeldPlan': 'List<WeldSource> PrepareWeld(',
+            'WeldPartSelector': 'void DrawPartSelection(',
+            'WeldValidator': 'void ValidateWeldRcsConfig(',
+            'WeldDiagnostics': 'void WriteWeldWarningComments(',
+            'WeldModuleProcessor': 'void PlanGeneralWeldModules(',
+            'WeldResourceProcessor': 'void CollectWeldResources(',
+            'WeldTransformMapper': 'void PlanWeldRcsTransforms(',
+            'WeldAnimationProcessor': 'void PlanWeldAnimations(',
+            'WeldEffectsProcessor': 'void PlanWeldEffects(',
+            'WeldConfigWriter': 'ConfigNode BuildWeldedConfig(',
+            'WeldModelWriter': 'void SaveWelded(',
+            'WeldExporter': 'string ExportWelded(',
+        }
+        self.assertEqual(set(signatures), set(WELD_FILES))
+        for owner, signature in signatures.items():
+            with self.subTest(owner=owner):
+                self.assertIn(signature, FILES[owner])
+                self.assertEqual(sum(src.count(signature) for src in FILES.values()), 1)
+
+    def test_config_consolidates_resources_before_writing(self):
+        body = method(FILES['WeldConfigWriter'], 'static ConfigNode BuildWeldedConfig(')
+        collect = 'CollectWeldResources(p, original, resources);'
+        write = 'WriteWeldResources(cfg, resources, ref cost);'
+        self.assertEqual(body.count(collect), 1)
+        self.assertEqual(body.count(write), 1)
+        self.assertLess(body.index(collect), body.index(write))
+        self.assertIn('void WriteWeldResources(', FILES['WeldResourceProcessor'])
+
+    def test_selection_controls_belong_to_window(self):
+        from weld_sources import class_sources
+
+        window = class_sources('MorphedPartExportWindow', WELD_FILES)
+        self.assertIn('static void DrawPartSelection(GUIStyle wrap)', window)
+        self.assertIn('DrawPartSelection(wrap);', method(window, 'static void DrawWeld('))
+        for field in ('weldSelection', 'weldRowStates', 'weldRowLabels', 'weldAnchor',
+                      'weldIncompatibleEngines', 'weldFrontier', 'weldEligible', 'weldCandidates'):
+            self.assertRegex(window, r'(?m)^        static [^\n(=]+ ' + field + r'\s*[;=]')
+        for handler in ('UpdateWeldSelection', 'SelectConnectedWeldParts',
+                        'SelectBranch', 'RefreshWeldDisplay'):
+            self.assertIn('static void ' + handler + '(', window)

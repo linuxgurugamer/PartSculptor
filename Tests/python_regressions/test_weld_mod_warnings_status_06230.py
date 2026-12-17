@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 class WeldModWarningsStatus(unittest.TestCase):
     def test_only_redundant_status_hidden_on_mod_warnings(self):

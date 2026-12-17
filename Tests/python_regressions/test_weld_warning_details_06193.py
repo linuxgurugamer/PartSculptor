@@ -1,7 +1,8 @@
 """Source-level checks for informational notice, runtime names and IVA count."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 F = S.split('internal static WeldFeatures GetWeldFeatures(',1)[1].split('// The warning follows',1)[0]
 D = S.split('if (weldTab == WeldTab.Warnings)',1)[1].split('if (weldTab == WeldTab.Errors)',1)[0]
 class WeldWarningDetails(unittest.TestCase):

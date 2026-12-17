@@ -2,7 +2,8 @@
 import re
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 H = S.split('static void DrawWeldWarning(', 1)[1].split('static string WarningPanelText(', 1)[0]
 D = S.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0]
 E = S.split('if (weldTab == WeldTab.Errors)', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]

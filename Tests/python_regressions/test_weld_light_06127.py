@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-E=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+E=EXPORT_SOURCE
 L=(ROOT/'PartSculptor/WeldedRuntimeLoader.cs').read_text(encoding='utf-8-sig')
 S=(ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 class WeldLight(unittest.TestCase):

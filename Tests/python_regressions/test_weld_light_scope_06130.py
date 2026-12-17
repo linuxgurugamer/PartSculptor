@@ -2,8 +2,9 @@
 from pathlib import Path
 import unittest
 ROOT=Path(__file__).resolve().parents[2]
-E=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
-S=(ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE, MARKER_SOURCE
+E=EXPORT_SOURCE
+S=MARKER_SOURCE
 SCOPE=E.split('static void ScopeWeldColorChanger(',1)[1].split('static void PlanGeneralWeldModules(',1)[0]
 PLAN=E.split('static void PlanGeneralWeldModules(',1)[1].split('internal sealed class WeldAnimationGroup',1)[0]
 class LightScope(unittest.TestCase):

@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-S = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 SETTINGS = (ROOT / 'PartSculptor/ScaleSettingsWindow.cs').read_text()
 TABS = S.split('static WeldTab[] VisibleWeldTabs(', 1)[1].split('static bool weldReStockInstalled', 1)[0]
 OPEN = S.split('internal static void OpenWeld(', 1)[1].split('static HashSet<Part> EffectiveWeldSelection(', 1)[0]

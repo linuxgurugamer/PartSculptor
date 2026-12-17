@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 MORPH = (ROOT/'PartSculptor/FaceMorphSupport.cs').read_text()
 PREP = SRC.split('void PrepareExportColliders(Transform model)',1)[1].split('void WriteObject',1)[0]
 class WeldColliderRecovery(unittest.TestCase):
@@ -44,4 +45,4 @@ class WeldColliderRecovery(unittest.TestCase):
         self.assertIn('PrepareExportColliders(source.Model)', SRC)
         self.assertIn('PrepareExportColliders(model)', SRC)
         self.assertIn('ValidateGeometry(beforeRender, beforeSolid)', SRC)
-        self.assertNotIn('PrepareExportColliders', SRC.split('internal sealed class StaticMuWriter',1)[0])
+        self.assertNotIn('PrepareExportColliders', SRC.split('internal sealed partial class StaticMuWriter',1)[0])

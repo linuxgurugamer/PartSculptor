@@ -1,7 +1,8 @@
 """Source checks for weld-only omission of the incompatible GlowStrips controller."""
 import unittest
 from pathlib import Path
-E = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 class WeldGlowStrip(unittest.TestCase):
     def test_exact_weld_only_name(self):
         body = E.split('static bool IsWeldGlowStrip(',1)[1].split('static bool HasWeldGlowStrip(',1)[0]

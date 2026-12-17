@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class WeldInventory(unittest.TestCase):
     def test_inventory_capacity(self):
         body = SRC.split('static ConfigNode CreateWeldInventory(',1)[1].split('internal static string RestoreWeldInventory',1)[0]

@@ -2,7 +2,8 @@
 from pathlib import Path
 import unittest
 
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 def section(a, b):
     return S.split(a, 1)[1].split(b, 1)[0]
@@ -42,7 +43,7 @@ class WeldReferenceHatch(unittest.TestCase):
         c = section('static GUIStyle HatchCheckboxStyle()', 'static GUIStyle HatchToggleStyle()')
         self.assertIn('new GUIStyle(GUI.skin.toggle)', c)
         self.assertIn('fixedWidth = 24f, fixedHeight = 24f', c)
-        l = section('static GUIStyle HatchToggleStyle()', 'static string WeldConfigBasis()')
+        l = method(S, "static GUIStyle HatchToggleStyle()")
         self.assertIn('new GUIStyle(GUI.skin.label)', l)
         self.assertNotIn('GUI.skin.toggle', l)
         self.assertIn('state.background = null', l)

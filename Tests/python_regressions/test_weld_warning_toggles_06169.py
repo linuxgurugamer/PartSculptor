@@ -1,8 +1,9 @@
 """Source contracts for independently toggled warning rows; Unity GUI needs runtime testing."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
-H = S.split('static void DrawWeldWarning(',1)[1].split('static string WeldNameError()',1)[0]
+from weld_sources import method, EXPORT_SOURCE
+S = EXPORT_SOURCE
+H = method(S, 'static void DrawWeldWarning(')
 D = S.split('static void DrawWeld(int id)',1)[1].split('// Re-scan the physical vessel',1)[0]
 class WeldWarningToggleTests(unittest.TestCase):
     def test_empty_toggle_and_wrapped_box(self):

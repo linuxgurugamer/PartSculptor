@@ -1,7 +1,8 @@
 """Source integration checks for engine-aware selection; see manual editor cases."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 def section(start, end):
     return SRC.split(start, 1)[1].split(end, 1)[0]
@@ -10,7 +11,7 @@ CACHE = section('static void RefreshWeldCache()', 'static string SelectedWeldEng
 IDENTITY = section('static string SelectedWeldEngineIdentity()', 'static void SelectBranch(')
 BULK = section('static void SelectConnectedWeldParts(', 'static void UpdateWeldSelection(')
 UPDATE = section('static void UpdateWeldSelection(', 'static string WeldConfigBasis()')
-DRAW = section('static void DrawWeld(', 'internal static void Open(')
+DRAW = method(SRC, 'static void DrawWeld(') + method(SRC, 'static void DrawPartSelection(')
 
 class WeldEngineSelection0689(unittest.TestCase):
     def test_cache_reuses_final_identity_and_clears(self):

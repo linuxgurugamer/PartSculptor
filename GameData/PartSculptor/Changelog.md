@@ -1,5 +1,11 @@
 Changelog
 
+0.0.6.253 (2026-12-17)
+	Fix compilation by moving DrawPartSelection into the window partial class that owns the selection state.
+
+0.0.6.252 (2026-12-17)
+	Split welding into 14 source files by responsibility and update the project and regression tests.
+
 0.0.6.251 (2026-12-17)
 	Narrow the fuel configurator buttons by one third and use matching indented rows with flexible spacing for the fuel and reset actions.
 

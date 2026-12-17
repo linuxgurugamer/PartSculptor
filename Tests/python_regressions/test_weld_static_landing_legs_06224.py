@@ -1,7 +1,8 @@
 """Source contracts for solid static landing-leg contacts (not a flight simulation)."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 class StaticLandingLegs(unittest.TestCase):
     def test_per_source_state(self):
@@ -22,7 +23,7 @@ class StaticLandingLegs(unittest.TestCase):
         self.assertIn('"_static_leg_"', S)
     def test_explicit_owned_active_geometry(self):
         start = S.index('void PrepareStaticLandingLegs(Transform model)')
-        method = S[start:S.index('void PrepareExportColliders', start)]
+        method = S[start:S.index('void WriteLegacyTransforms', start)]
         for token in ('part.partInfo.partConfig', '"ModuleWheelBase"', '"LEG"', '"clipObject"', '"wheelColliderTransformName"', 'GetComponentsInChildren<Transform>(false)', 'SupportedCollider(c)', 'WeldEvaTag(c, FindPrefabCollider(part, c)) == null', 'FitWheelColliderToMesh', 'wheels.Length != 1'):
             self.assertIn(token, method)
         self.assertNotIn('AddComponent', method)

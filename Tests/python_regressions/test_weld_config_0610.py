@@ -2,9 +2,10 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 VALUES = SRC.split('static void CopyWeldValues(',1)[1].split('static void WeldDefault(',1)[0]
-CFG = SRC.split('static ConfigNode BuildWeldedConfig(',1)[1].split('static string WeldedText',1)[0]
+CFG = method(SRC, 'static ConfigNode BuildWeldedConfig(') + method(SRC, 'static void CollectWeldResources(') + method(SRC, 'static void WriteWeldResources(')
 class WeldConfig0610(unittest.TestCase):
     def test_feature_renamed(self):
         for token in ('guiName = "Weld parts..."', '"Export welded part"', '"_Welded" : "_Welded_"', '"I understand the weld warning"'):

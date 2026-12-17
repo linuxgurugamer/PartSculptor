@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]
-E = (R/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
 D = E.split('static void DrawWeldComplete(int id)',1)[1].split('static GUIStyle InvalidNameStyle',1)[0]
 F = L.split('void Finish(Exception failure)',1)[1].split('static bool Installed',1)[0]

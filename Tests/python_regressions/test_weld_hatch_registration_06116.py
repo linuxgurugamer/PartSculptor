@@ -2,10 +2,11 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-W=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text().split('internal sealed class StaticMuWriter',1)[1]
+from weld_sources import method, EXPORT_SOURCE
+W=EXPORT_SOURCE.split('internal sealed partial class StaticMuWriter',1)[1]
 M=(ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig').split('public partial class ModulePartSculptor',1)[0]
 D=W.split('void PrepareDetachedEvaColliders(Transform model)',1)[1].split('void WriteDetachedEvaColliders',1)[0]
-S=W.split('void WriteDetachedEvaColliders(BinaryWriter w)',1)[1].split('void PrepareExportColliders',1)[0]
+S=method(W, 'void WriteDetachedEvaColliders(BinaryWriter w)')
 class HatchRegistration(unittest.TestCase):
     def test_stock_primary_hatch_used(self):
         self.assertIn('if (owner.airlock == live.transform) return "Airlock";',W)

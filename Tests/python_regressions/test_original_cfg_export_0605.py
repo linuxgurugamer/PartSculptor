@@ -3,8 +3,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
-WINDOW = SRC.split('internal static class MorphedPartExportWindow', 1)[1].split('internal static class MorphedPartExporter', 1)[0]
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
+WINDOW = SRC.split('internal static partial class MorphedPartExportWindow', 1)[1].split('internal static partial class MorphedPartExporter', 1)[0]
 LOAD = SRC.split('static ConfigNode LoadOriginalConfig(', 1)[1].split('internal static ExportPlan CreatePlan(', 1)[0]
 PLAN = SRC.split('internal static ExportPlan CreatePlan(', 1)[1].split('static void AddChoice(', 1)[0]
 BUILD = SRC.split('static ConfigNode BuildConfig(', 1)[1].split('static void AddNode(', 1)[0]

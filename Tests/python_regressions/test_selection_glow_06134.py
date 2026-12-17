@@ -1,6 +1,7 @@
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class SelectionGlow(unittest.TestCase):
     def test_overlay_filtered_before_material_registration(self):
         body = SRC.split('void WriteVisualMesh(',1)[1].split('Material SnapshotWeldMaterial(',1)[0]

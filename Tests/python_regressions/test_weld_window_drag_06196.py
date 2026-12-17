@@ -2,8 +2,9 @@
 import unittest
 from pathlib import Path
 
-SOURCE = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
-DRAW = SOURCE.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
+from weld_sources import method, EXPORT_SOURCE
+SOURCE = EXPORT_SOURCE
+DRAW = method(SOURCE, 'static void DrawWeld(int id)')
 
 class WeldWindowDrag(unittest.TestCase):
     def test_full_window_drag(self):

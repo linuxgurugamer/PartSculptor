@@ -1,7 +1,8 @@
 """Source contracts for normal-map provenance; runtime KSP verification required."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 R = S.split('string ResolveTexture(', 1)[1].split('static void WriteWeldTextureSnapshot(', 1)[0]
 class NormalSource(unittest.TestCase):
     def test_registered_file_preferred(self):

@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 COPY = SRC.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
 VALUES = SRC.split('static string[] WeldNativeValues(', 1)[1].split('static void WeldDefault(', 1)[0]
 class NativeEngineFX06181(unittest.TestCase):

@@ -1,7 +1,8 @@
 """Source checks for the original-config welding warning."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 DRAW = SRC.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
 MESSAGE = 'Meshes are using the loaded meshes.  If a mod replaces the meshes, then you may run into problems using the new mesh with the old config'
 

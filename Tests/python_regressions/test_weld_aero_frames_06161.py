@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 root = Path(__file__).resolve().parents[2]
-exporter = (root / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+exporter = EXPORT_SOURCE
 runtime = (root / 'PartSculptor/ModuleWeldedControlSurface.cs').read_text()
 plan = exporter.split('static void PlanWeldControlSurfaces(', 1)[1].split('static void PlanWeldAnimationPathNames(', 1)[0]
 

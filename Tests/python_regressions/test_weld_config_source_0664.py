@@ -1,7 +1,8 @@
 """Source-level integration checks; KSP runtime behavior requires game testing."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class WeldConfigSource0664(unittest.TestCase):
     def test_choice_and_preview_invalidation(self):
         for token in ('weldUseOriginalConfig = true;', 'After ModuleManager patches', 'Original config files', 'weldUseOriginalConfig = configSource == 0;', '++weldRevision; confirmWeldWarning = false;', 'name, weldTitle, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch)', 'savedBaseline, removeWeldFunctionality, weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch)'):

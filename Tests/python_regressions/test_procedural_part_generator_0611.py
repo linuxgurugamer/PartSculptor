@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXPORT=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXPORT=EXPORT_SOURCE
 HULL=(ROOT/'PartSculptor/FaceMorphSupport.cs').read_text()
 
 def area(n,r):

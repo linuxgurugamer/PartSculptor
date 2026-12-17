@@ -2,11 +2,12 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 PREP = SRC.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vector3 WeldPoint',1)[0]
-CFG = SRC.split('static ConfigNode BuildWeldedConfig(',1)[1].split('static string WeldedText',1)[0]
+CFG = method(SRC, 'static ConfigNode BuildWeldedConfig(') + method(SRC, 'static void CollectWeldResources(') + method(SRC, 'static void WriteWeldResources(')
 WRITE = SRC.split('internal void SaveWelded(',1)[1].split('static void F(',1)[0]
-EXPORT = SRC.split('internal static string ExportWelded(',1)[1].split('internal sealed class StaticMuWriter',1)[0]
+EXPORT = SRC.split('internal static string ExportWelded(',1)[1].split('internal sealed partial class StaticMuWriter',1)[0]
 class WeldParts0608(unittest.TestCase):
     def test_editor_selection_and_static_confirmation(self):
         for text in ('public void WeldParts()', 'weldSelection.Add(anchor)', 'SelectBranch(weldAnchor, eligible)', 'weldSelection.Count >= 2 && (!hasFunctionality || confirmWeldWarning)', 'window = ClickThruBlocker.GUIWindow(WindowId, window, DrawWeld', '"_Welded" : "_Welded_"'):

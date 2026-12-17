@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 BODY = E.split('static bool HasWeldIntroAcknowledgment()', 1)[1].split('static void AcknowledgeWeldIntro()', 1)[0]
 
 class WeldIntroDebug(unittest.TestCase):

@@ -2,7 +2,8 @@
 from pathlib import Path
 import unittest
 
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 def section(a, b):
     return S.split(a, 1)[1].split(b, 1)[0]

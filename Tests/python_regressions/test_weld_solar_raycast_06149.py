@@ -1,7 +1,8 @@
 """Source integration checks, not a Unity/KSP runtime test."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 class SolarRaycast(unittest.TestCase):
     def test_fixed_only_fallback(self):
         self.assertIn('field == "raycastTransformName" && (frozen || string.IsNullOrEmpty(panel.animationName))', S)

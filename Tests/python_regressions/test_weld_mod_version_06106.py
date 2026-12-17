@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[2]
-E = (R / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 
 class WeldModVersion(unittest.TestCase):
     def test_assembly_version_used(self):
@@ -22,7 +23,7 @@ class WeldModVersion(unittest.TestCase):
         report = E.split('static string AddWeldReport(', 1)[1].split('static string WeldedText(', 1)[0]
         self.assertIn('cfg.GetValues("modVersion").Length != 1', report)
         self.assertIn('SetPartDisplayField(text, "modVersion", modVersion)', report)
-        export = E.split('internal static string ExportWelded(', 1)[1].split('internal sealed class StaticMuWriter', 1)[0]
+        export = E.split('internal static string ExportWelded(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
         self.assertIn('configText = WeldedText(', export)
         self.assertLess(export.index('configText = editedConfig;'), export.index('configText = AddWeldReport('))
         self.assertLess(export.index('configText = AddWeldReport('), export.index('WriteLocalizedPartConfig('))

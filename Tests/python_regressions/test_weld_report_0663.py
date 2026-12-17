@@ -1,7 +1,8 @@
 """Source-level contracts; actual ConfigNode and Unity behavior require KSP."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 REPORT = SRC.split('static string WeldReport(',1)[1].split('static string AddWeldReport(',1)[0]
 class WeldReport0663(unittest.TestCase):
     def test_provenance(self):

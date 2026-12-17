@@ -1,8 +1,9 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]/'PartSculptor'
-WRITER=(ROOT/'MorphedPartExporter.cs').read_text()
-MARKER=(ROOT/'PartSculptor.cs').read_text(encoding='utf-8-sig').split('public class Welded: PartModule',1)[1].split('public partial class ModulePartSculptor',1)[0]
+from weld_sources import EXPORT_SOURCE, MARKER_SOURCE
+WRITER=EXPORT_SOURCE
+MARKER = MARKER_SOURCE
 class WeldGeometryDiagnostics(unittest.TestCase):
     def test_source_and_export(self):
         self.assertIn('Welded.LogGeometryInventory(part, source.Model, "weld-source"', WRITER)

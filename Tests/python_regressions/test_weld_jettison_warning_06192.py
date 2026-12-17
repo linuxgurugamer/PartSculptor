@@ -1,7 +1,8 @@
 """Source-level contracts for intentional jettison omission severity."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 BODY = S.split('internal static string GetWeldModuleWarnings(', 1)[1].split('internal static string WeldRemoveLabel(', 1)[0]
 MSG = '"Jettison disabled: functionality will not be part of the welded part"'
 

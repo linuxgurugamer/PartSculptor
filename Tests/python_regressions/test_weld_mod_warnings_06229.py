@@ -1,7 +1,8 @@
 """Source contracts for installed-mod notices and the ReStock config guard."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 class WeldModWarnings(unittest.TestCase):
     def test_detection_checks_configs_and_plugins(self):
@@ -23,7 +24,7 @@ class WeldModWarnings(unittest.TestCase):
         self.assertIn('if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);', S)
 
     def test_warnings_separate_and_specific(self):
-        warn = S.split('static void DrawWeldModWarnings(', 1)[1].split('sealed class WeldHighlight', 1)[0]
+        warn = method(S, 'static void DrawWeldModWarnings(')
         self.assertIn('It is recommended to remove both ReStock and FreeIVA', warn)
         self.assertIn('Restart KSP', warn)
         restock, freeiva = warn.split('if (weldFreeIVAInstalled)', 1)

@@ -1,7 +1,8 @@
 """Source-level contracts for recording welding warnings in the marker report."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 W = S.split('static void WriteWeldWarningComments(',1)[1].split('static string WeldReport(',1)[0]
 R = S.split('static string WeldReport(',1)[1].split('static void ValidateWeldStackNodeIds(',1)[0]
 class WeldWarningComments(unittest.TestCase):

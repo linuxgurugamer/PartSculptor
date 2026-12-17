@@ -2,7 +2,8 @@
 import math
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 def error(size, center, live_size, live_center):
     return (math.dist(size,live_size)+math.dist(center,live_center))/max(math.sqrt(sum(x*x for x in live_size)),1e-5)

@@ -9,7 +9,8 @@ from test_procedural_part_generator_0611 import signed_volume
 from test_hemisphere_generator_0620 import cross, dot, sub, direction
 ROOT=Path(__file__).resolve().parents[2]
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXP=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXP=EXPORT_SOURCE
 
 def mul(v,k): return tuple(k*x for x in v)
 def unit(v): return mul(v,1/math.sqrt(dot(v,v)))

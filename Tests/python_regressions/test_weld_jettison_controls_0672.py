@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-EXPORT = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXPORT = EXPORT_SOURCE
 INSPECTOR = (ROOT / 'PartSculptor/VesselInspector.cs').read_text()
 
 class WeldJettisonControls0672(unittest.TestCase):

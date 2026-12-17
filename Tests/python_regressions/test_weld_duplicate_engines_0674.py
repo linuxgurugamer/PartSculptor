@@ -1,9 +1,10 @@
 """Source contracts for duplicate engine-part module consolidation; runtime KSP test separately."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import method, EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 PLAN = SRC.split('static void PlanDuplicateEngineModules(', 1)[1].split('static ConfigNode CopyWeldEngineModule(', 1)[0]
-COPY = SRC.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
+COPY = method(SRC, 'static ConfigNode CopyWeldEngineModule(')
 PREP = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vector3 WeldPoint(', 1)[0]
 CFG = SRC.split('static ConfigNode BuildWeldedConfig(', 1)[1].split('const string WeldCommentBegin', 1)[0]
 REPORT = SRC.split('static string WeldReport(', 1)[1].split('static string AddWeldReport(', 1)[0]

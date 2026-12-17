@@ -1,7 +1,8 @@
 """Source integration checks for the live animation resolver (Unity runtime required)."""
 from pathlib import Path
 import unittest
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 LOOKUP = S.split('static ModuleAnimateGeneric FindWeldLiveAnimationModule(', 1)[1].split('static void PlanWeldAnimations(', 1)[0]
 PLAN = S.split('static void PlanWeldAnimations(',1)[1].split('static void PlanWeldCargoBays(',1)[0]
 class WeldAnimationLookup(unittest.TestCase):

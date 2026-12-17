@@ -4,7 +4,8 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MAIN = (ROOT/'PartSculptor/PartSculptor.cs').read_text()
-EXPORT = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXPORT = EXPORT_SOURCE
 PATCH = (ROOT/'GameData/PartSculptor/Patches/PartSculptor.cfg').read_text()
 
 class ExcludePartSculptor0602(unittest.TestCase):

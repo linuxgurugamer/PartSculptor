@@ -1,7 +1,8 @@
 """Source-level checks for weld window resize and warning selection (Unity runtime not exercised)."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 D = S.split('static void DrawWeld(int id)',1)[1].split('// Re-scan the physical vessel',1)[0]
 class WeldResizeDeselect(unittest.TestCase):
     def test_resize_is_weld_only_and_footer_reserved(self):

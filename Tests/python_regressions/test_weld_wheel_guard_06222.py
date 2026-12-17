@@ -1,7 +1,8 @@
 """Source-level contracts for unsupported functional wheel welding."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 class WheelGuard(unittest.TestCase):
     def test_detection(self):
         self.assertIn('HasWeldWheelModules(p.partInfo.partPrefab)', S)

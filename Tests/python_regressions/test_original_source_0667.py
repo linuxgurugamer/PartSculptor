@@ -1,7 +1,8 @@
 """Source contracts; integration with KSP's ConfigNode needs in-game validation."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class OriginalSource0667(unittest.TestCase):
     def test_default_and_switch(self):
         self.assertIn('weldUseOriginalConfig = true;', SRC)

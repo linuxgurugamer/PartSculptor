@@ -1,7 +1,8 @@
 """Static integration checks; native KSP execution is not covered."""
 import unittest
 from pathlib import Path
-S=(Path(__file__).resolve().parents[2]/"PartSculptor/MorphedPartExporter.cs").read_text()
+from weld_sources import EXPORT_SOURCE
+S=EXPORT_SOURCE
 class SolarWeld(unittest.TestCase):
     def test_explicit_false_and_live_guard(self):
         self.assertIn('tracking.Length == 1 && bool.TryParse(tracking[0], out value) && !value', S)

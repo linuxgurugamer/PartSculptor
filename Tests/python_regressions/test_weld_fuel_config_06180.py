@@ -4,7 +4,8 @@ import unittest
 P=Path(__file__).resolve().parents[2]/'PartSculptor'
 HOST=(P/'FuelSwitchConfigurator/FuelSwitchConfigurator.cs').read_text()
 UI=(P/'FuelSwitchConfigurator/EditorUi.cs').read_text()
-EXPORT=(P/'MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXPORT=EXPORT_SOURCE
 LOAD=(P/'WeldedRuntimeLoader.cs').read_text()
 class WeldFuel(unittest.TestCase):
     def test_weld_context_and_save(self):

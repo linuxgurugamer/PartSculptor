@@ -1,7 +1,8 @@
 """Source integration checks; KSP deployment and native clip loading need live tests."""
 from pathlib import Path
 import unittest
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 PLAN = S.split('static void PlanWeldDockingAnimations(', 1)[1].split('static void ResolveWeldDockingIndices(', 1)[0]
 FINAL = S.split('static void ResolveWeldDockingIndices(', 1)[1].split('static void ValidateWeldAnimationConfig(', 1)[0]
 ANIM = S.split('static void PlanWeldAnimations(', 1)[1].split('static void NumberWeldAnimationActions(', 1)[0]

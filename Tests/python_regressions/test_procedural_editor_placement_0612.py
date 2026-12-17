@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 GEN=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
-EXPORT=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+EXPORT=EXPORT_SOURCE
 class ProceduralEditorPlacement0612(unittest.TestCase):
     def test_shape_thumbnail_matches_grid_and_cached(self):
         for token in ['GetRect(shapeHeight,shapeHeight' ,'shapeImages[kind]==null','MakeShapeThumbnail(p.Kind)','const int size=128','texture.SetPixels32(pixels)','Destroy(image)']:

@@ -3,7 +3,8 @@ import re
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 MAIN = (ROOT/'PartSculptor/PartSculptor.cs').read_text()
 class MorphedPartExport0547(unittest.TestCase):
     def test_name_policy(self):

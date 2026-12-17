@@ -1,7 +1,8 @@
 """Source-level contracts for trigger-only sources; Unity runtime testing is manual."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 W = S.split('internal void SaveWelded(', 1)[1].split('void ValidateGeometry(', 1)[0]
 H = S.split('bool HasAuthoredTriggerOnlyGeometry(Transform model)', 1)[1].split('void ValidateGeometry(', 1)[0]
 V = S.split('void ValidateGeometry(', 1)[1].split('static Collider FindPrefabCollider', 1)[0]

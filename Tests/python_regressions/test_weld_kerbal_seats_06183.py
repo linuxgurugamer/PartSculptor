@@ -1,7 +1,8 @@
 """Source-level checks for external seat isolation; KSP boarding needs runtime tests."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 PLAN = S.split('static void PlanWeldKerbalSeats(', 1)[1].split('static void PlanWeldControlSurfaces(', 1)[0]
 COPY = S.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
 VALIDATE = S.split('static void ValidateWeldAnimationConfig(', 1)[1].split('var bays = modules.Where', 1)[0]

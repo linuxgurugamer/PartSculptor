@@ -1,7 +1,8 @@
 """Source contracts for display-only module filtering and runtime warning attribution."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 UI = S.split('static void DrawWeldModules(GUIStyle wrap)', 1)[1].split('static void DrawWeldModuleRow(', 1)[0]
 FEATURES = S.split('internal static WeldFeatures GetWeldFeatures(', 1)[1].split('// The warning follows', 1)[0]
 class ModuleFilter(unittest.TestCase):

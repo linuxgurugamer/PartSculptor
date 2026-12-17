@@ -20,7 +20,7 @@ class WindowCloseButtonTests(unittest.TestCase):
                     'GeneratedFuelConfig.cs': 2, 'FuelSwitchConfigurator/EditorUi.cs': 6,
                     'ScaleSettingsWindow.cs': 1, 'VesselInspector.cs': 1,
                     'PartSculptorControlsWindow.cs': 2, 'ScalePresetEditor.cs': 1,
-                    'ScalePresetsWindow.cs': 1, 'MorphedPartExporter.cs': 6,
+                    'ScalePresetsWindow.cs': 1, 'MorphedPartExporter.cs': 1, 'WeldWindow.cs': 5,
                     'WeldedPartsWindow.cs': 1}
         for name, count in expected.items():
             with self.subTest(file=name):
@@ -29,7 +29,7 @@ class WindowCloseButtonTests(unittest.TestCase):
     def test_existing_close_and_cancel_paths(self):
         cases = {'ScaleSettingsWindow.cs': ['WindowCloseButton.Draw(windowRect)) cancelPending = true;'],
                  'VesselInspector.cs': ['WindowCloseButton.Draw(windowRect)) CloseFromWindow();'],
-                 'MorphedPartExporter.cs': ['WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);',
+                 'WeldWindow.cs': ['WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);',
                      'WindowCloseButton.Draw(previewWindow))\n                requestedPreview = false;',
                      'WindowCloseButton.Draw(window))\n                requestedWeldConfirmation = false;'],
                  'GeneratedFuelConfig.cs': ['WindowCloseButton.Draw(window)) Queue(CancelPicker);'],

@@ -1,7 +1,8 @@
 """Source contracts for drill collision policy; terrain behavior requires Unity/KSP."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 P = S.split('void PrepareExportColliders(Transform model)', 1)[1].split('void WriteLegacyTransforms', 1)[0]
 D = P.split('if (IsMovingWeldDrillCollider(c))', 1)[1].split('bool auxiliary', 1)[0]
 class DrillCollision(unittest.TestCase):

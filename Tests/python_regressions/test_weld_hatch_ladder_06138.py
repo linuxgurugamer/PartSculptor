@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 R=Path(__file__).resolve().parents[2]
-S=(R/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S=EXPORT_SOURCE
 M=(R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 class HatchLadder(unittest.TestCase):
     def test_recovery_is_scoped_to_hatch_owner_and_authored_trigger(self):

@@ -1,9 +1,10 @@
 """Source contracts only; does not run Harmony or the KSP assembly."""
 import unittest
+from weld_sources import MARKER_SOURCE
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 H = (ROOT/'PartSculptor/WeldEngineActivationHook.cs').read_text()
-S = (ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+S = (ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig') + MARKER_SOURCE
 P = (ROOT/'PartSculptor/PartSculptor.csproj').read_text()
 
 class ActivationHook(unittest.TestCase):

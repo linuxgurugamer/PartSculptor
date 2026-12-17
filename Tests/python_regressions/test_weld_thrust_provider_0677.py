@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 PLAN = SRC.split('static void PlanWeldThrustProviderIndices(', 1)[1].split('static void RemapWeldThrustProviderIndex(', 1)[0]
 COPY = SRC.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
 PREP = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vector3 WeldPoint(', 1)[0]

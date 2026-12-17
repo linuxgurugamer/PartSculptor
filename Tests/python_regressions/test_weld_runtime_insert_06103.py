@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]
 L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
-E = (R/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 G = (R/'PartSculptor/ProceduralPartGenerator.cs').read_text()
 C = (R/'PartSculptor/WendedPartCategoryAddon.cs').read_text()
 

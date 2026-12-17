@@ -1,7 +1,8 @@
 """Source-level contracts for selective weld removal; runtime needs KSP."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 def section(a, b):
     return S.split(a, 1)[1].split(b, 1)[0]
 class WeldRemovalOptions(unittest.TestCase):

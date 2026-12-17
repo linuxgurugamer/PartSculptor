@@ -12,7 +12,7 @@ class EarlyEngineEvents(unittest.TestCase):
     def test_both_event_caches_repaired_for_welded_flight_only(self):
         for token in ('!HighLogic.LoadedSceneIsFlight', 'foreach (PartModule module in part.Modules)', 'module as ModuleEngines', 'BindWeldEngineEvent(engine, "shutdownEvent", "Shutdown")', 'BindWeldEngineEvent(engine, "activateEvent", "Activate")'):
             self.assertIn(token, G)
-        self.assertLess(S.index('public class Welded: PartModule'), S.index('private void BindWeldEngineEvents()'))
+        self.assertLess(S.index('public partial class Welded: PartModule'), S.index('private void BindWeldEngineEvents()'))
         self.assertLess(S.index('private void BindWeldEngineEvents()'), S.index('public partial class ModulePartSculptor'))
     def test_runs_during_load_without_activating_engine(self):
         load = S.split('public override void OnLoad(ConfigNode node)',1)[1].split('public override void OnStart(',1)[0]

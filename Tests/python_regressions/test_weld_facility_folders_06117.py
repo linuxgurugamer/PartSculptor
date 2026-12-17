@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]
-E = (R/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
 M = (R/'PartSculptor/WeldedPartsWindow.cs').read_text()
 
@@ -10,7 +11,7 @@ class WeldFacilityFolders(unittest.TestCase):
     def test_editor_and_both_directories(self):
         self.assertIn('WeldExportRoot = "PartSculptor/ExportedPart"', E)
         self.assertIn('EditorDriver.editorFacility == EditorFacility.SPH ? "/SPH" : "/VAB"', E)
-        export = E.split('internal static string ExportWelded(',1)[1].split('internal sealed class StaticMuWriter',1)[0]
+        export = E.split('internal static string ExportWelded(',1)[1].split('internal sealed partial class StaticMuWriter',1)[0]
         for f in ('VAB','SPH'):
             self.assertIn('Directory.CreateDirectory(WeldExportPath(WeldExportRoot + "/'+f+'"))', export)
         self.assertIn('string parent = WeldExportPath(WeldExportDirectory)', export)

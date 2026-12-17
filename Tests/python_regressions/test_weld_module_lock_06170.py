@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 B = (ROOT / 'PartSculptor/PartSculptorWhiteBlacklist.cs').read_text()
-E = (ROOT / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 class WeldModuleLockTests(unittest.TestCase):
     def test_additive_default_and_separate_ignore(self):
         self.assertIn('GetConfigNodes("PARTSCULPTORWHITEBLACKLIST")', B)

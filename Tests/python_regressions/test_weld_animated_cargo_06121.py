@@ -2,11 +2,12 @@
 from pathlib import Path
 import unittest
 R = Path(__file__).resolve().parents[2]
-S = (R / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 PLAN = S.split('static void PlanWeldAnimations(',1)[1].split('static void PlanWeldCargoBays(',1)[0]
 BAY = S.split('static void PlanWeldCargoBays(',1)[1].split('static void ValidateWeldAnimationConfig(',1)[0]
 PREP = S.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vector3 WeldPoint(',1)[0]
-WRITER = S.split('internal sealed class StaticMuWriter',1)[1]
+WRITER = S.split('internal sealed partial class StaticMuWriter',1)[1]
 class AnimatedCargoWeld(unittest.TestCase):
     def test_independent_controllers_retain_all_bindings(self):
         for token in ['groups.Add(group)', 'source.GeneralModuleCopies.Add(module, 1)',

@@ -1,7 +1,8 @@
 """Source contracts for filtered planning and duplicate sibling paths."""
 from pathlib import Path
 import unittest
-S = (Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 class ExclusionPlanning(unittest.TestCase):
     def test_grouped_and_instance_selection(self):
         self.assertEqual(S.count('ignoredInstances = WeldInstanceIgnores.Combine(ignoredInstances, ignoredModules);'), 2)

@@ -2,7 +2,8 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 S = (ROOT/'PartSculptor/ScaleSettingsWindow.cs').read_text()
-E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 class ExportPrefixWeldComplete(unittest.TestCase):
     def test_prefix_persistence(self):
         for key, field in [('exportPartNamePrefix','exportPrefix'),('weldPartNamePrefix','weldPrefix')]:

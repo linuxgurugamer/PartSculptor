@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 S = (Path(__file__).resolve().parents[2] / 'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 MAIN = S.split('public partial class ModulePartSculptor', 1)[1]
-MARKER = S.split('public class Welded: PartModule', 1)[1].split('public partial class ModulePartSculptor', 1)[0]
+from weld_sources import MARKER_SOURCE
+MARKER = MARKER_SOURCE
 
 class WeldFlight(unittest.TestCase):
     def test_passive_only_untouched_weld_in_flight(self):

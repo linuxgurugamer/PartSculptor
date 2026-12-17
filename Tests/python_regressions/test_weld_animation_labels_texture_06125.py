@@ -1,7 +1,8 @@
 """Source contracts for duplicate PAW labels and live texture fallback."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 PLAN = S.split('static void PlanWeldAnimations(', 1)[1].split('static void NumberWeldAnimationActions(', 1)[0]
 LABEL = S.split('static void NumberWeldAnimationActions(', 1)[1].split('static void PlanWeldCargoBays(', 1)[0]
 INDEX = S.split('int TextureIndex(', 1)[1].split('static readonly string[] TextureExtensions', 1)[0]

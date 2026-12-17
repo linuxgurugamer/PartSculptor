@@ -1,7 +1,8 @@
 """Source-level regression checks; actual Unity/PAW behavior needs KSP."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 
 def section(start, end):
     return S.split(start, 1)[1].split(end, 1)[0]

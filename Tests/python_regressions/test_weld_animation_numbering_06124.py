@@ -1,7 +1,8 @@
 """Source regression contracts for independent, numbered welded animations."""
 from pathlib import Path
 import unittest
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 PLAN = S.split('static void PlanWeldAnimations(', 1)[1].split('static void PlanWeldCargoBays(', 1)[0]
 BAY = S.split('static void PlanWeldCargoBays(', 1)[1].split('static void ValidateWeldAnimationConfig(', 1)[0]
 class WeldAnimationNumbering(unittest.TestCase):

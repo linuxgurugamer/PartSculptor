@@ -2,7 +2,8 @@
 from pathlib import Path
 import unittest
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 G = (ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text()
 M = (ROOT/'PartSculptor/WeldedPartsWindow.cs').read_text()
 class ExportLocalizationNodes(unittest.TestCase):

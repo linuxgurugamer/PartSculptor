@@ -2,8 +2,9 @@
 from pathlib import Path
 import unittest
 R=Path(__file__).resolve().parents[2]
-E=(R/'PartSculptor/MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
-S=(R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+from weld_sources import MARKER_SOURCE, EXPORT_SOURCE
+E=EXPORT_SOURCE
+S=(R/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig') + MARKER_SOURCE
 class WeldLens(unittest.TestCase):
     def test_only_missing_animation_dim_fallback(self):
         self.assertIn('if (animationDim && autoDim) PlanWeldLightEmissionFallback(source, module, definition);',E)

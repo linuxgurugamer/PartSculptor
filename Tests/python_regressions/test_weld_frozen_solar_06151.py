@@ -1,7 +1,8 @@
 """Source integration checks; actual stock deployment and power require KSP."""
 import unittest
 from pathlib import Path
-S=(Path(__file__).resolve().parents[2]/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S=EXPORT_SOURCE
 class FrozenSolar(unittest.TestCase):
     def test_opt_in_selection_and_export(self):
         for text in ['freezeWeldSolar = false;', 'GUILayout.Toggle(freezeWeldSolar', 'HideWeldCandidate(candidate, freezeWeldSolar)', 'WeldExclusionReason(p, freezeWeldSolar)', 'selectedWeldHatch, sumWeldInventories, freezeWeldSolar, keepIVAAndCrew: keepWeldIVAAndCrew, removeWheelModules: includeWeldSeparators, ignoredModules: weldIgnoredModules, ignoredInstances: weldIgnoredInstances)', 'RefreshWeldCache();']:

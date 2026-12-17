@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-SRC = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 SAVE = SRC.split('internal void Save(Transform model',1)[1].split('internal void SaveWelded',1)[0]
 WELD = SRC.split('internal void SaveWelded',1)[1].split('static void F(',1)[0]
 OBJECT = SRC.split('void WriteObject(BinaryWriter w, Transform t)',1)[1].split('void WriteBakedSkin',1)[0]
@@ -49,4 +50,4 @@ class WeldSkinnedMesh(unittest.TestCase):
         self.assertIn('if (!trigger) ++solidCount;', OBJECT)
         self.assertNotIn('solidCount', BAKE)
         self.assertEqual(SRC.count('skin.BakeMesh(bakedMesh);'), 1)
-        self.assertNotIn('BakeMesh(', SRC.split('internal sealed class StaticMuWriter',1)[0])
+        self.assertNotIn('BakeMesh(', SRC.split('internal sealed partial class StaticMuWriter',1)[0])

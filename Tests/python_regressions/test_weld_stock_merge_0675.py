@@ -1,7 +1,8 @@
 """Source integration contracts, not an execution of KSP/Unity physics."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 MERGE = SRC.split('static ConfigNode MergeGeneralWeldDefinition(',1)[1].split('static void PlanGeneralWeldModules(',1)[0]
 KEY = SRC.split('static string GeneralWeldKey(',1)[1].split('static ConfigNode MergeGeneralWeldDefinition(',1)[0]
 TRANSFORM = SRC.split('static void PlanWeldEngineTransforms(',1)[1].split('static void RemapWeldTransformReferences(',1)[0]

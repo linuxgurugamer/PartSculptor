@@ -1,7 +1,8 @@
 """Source integration checks; Unity runtime behavior needs in-game testing."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 F = S.split('static bool TryWeldFixedSolarRaycast(',1)[1].split('static void PlanWeldSolarPanels(',1)[0]
 class SolarReplacement(unittest.TestCase):
     def test_source_local_unique_active_fallback(self):

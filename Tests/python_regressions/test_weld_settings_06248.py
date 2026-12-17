@@ -3,7 +3,8 @@ from pathlib import Path
 import re
 import unittest
 D = Path(__file__).resolve().parents[2] / 'PartSculptor'
-W = (D / 'MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+W = EXPORT_SOURCE
 F = (D / 'FuelSwitchConfigurator/FuelSwitchConfigurator.cs').read_text()
 UI = (D / 'FuelSwitchConfigurator/EditorUi.cs').read_text()
 

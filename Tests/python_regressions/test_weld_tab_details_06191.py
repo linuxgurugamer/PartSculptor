@@ -1,7 +1,8 @@
 """Source-level regression contracts; Unity/KSP UI and export require runtime testing."""
 import unittest
 from pathlib import Path
-S = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 DRAW = S.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
 YELLOW = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0]
 RED = DRAW.split('if (weldTab == WeldTab.Errors)', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]

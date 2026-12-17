@@ -1,7 +1,8 @@
 """Source-level checks for the mandatory patched config basis on ReStock welds."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 class WeldReStockConfigSource06185(unittest.TestCase):
     def test_model_path_fallback_detection(self):

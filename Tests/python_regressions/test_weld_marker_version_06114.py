@@ -3,7 +3,8 @@ import unittest
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[2]
-E = (R / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+E = EXPORT_SOURCE
 M = (R / 'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 
 class WeldMarkerVersion(unittest.TestCase):
@@ -14,7 +15,7 @@ class WeldMarkerVersion(unittest.TestCase):
         self.assertIn('cfg.AddValue("modVersion", CurrentWeldModVersion());', build)
 
     def test_marker_loads_config_field_without_restamping_old_exports(self):
-        marker = M.split('public class Welded: PartModule', 1)[1]
+        marker = M.split('public partial class Welded: PartModule', 1)[1]
         self.assertIn('[KSPField] public string version = "";', marker)
 
     def test_edited_marker_normalized_without_reordering(self):
@@ -26,7 +27,7 @@ class WeldMarkerVersion(unittest.TestCase):
         self.assertLess(report.index('weldedMarker.AddValue("version", modVersion);'), report.index('if (normalizeMarker)\n            {\n                var normalized'))
 
     def test_report_runs_before_final_write(self):
-        export = E.split('internal static string ExportWelded(', 1)[1].split('internal sealed class StaticMuWriter', 1)[0]
+        export = E.split('internal static string ExportWelded(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
         self.assertLess(export.index('configText = editedConfig;'), export.index('configText = AddWeldReport('))
         self.assertLess(export.index('configText = AddWeldReport('), export.index('WriteLocalizedPartConfig('))
 

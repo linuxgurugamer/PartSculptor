@@ -1,7 +1,8 @@
 """Static regression contracts for hidden weld candidates."""
 import unittest
 from pathlib import Path
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 class HiddenWeldParts(unittest.TestCase):
     def test_hidden_on_open_and_refresh(self):
         self.assertIn('!MorphedPartExporter.HideWeldCandidate(candidate)', SRC)

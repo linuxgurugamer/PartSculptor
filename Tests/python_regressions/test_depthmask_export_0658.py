@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 
-SRC = (Path(__file__).resolve().parents[2] / 'PartSculptor/MorphedPartExporter.cs').read_text()
+from weld_sources import EXPORT_SOURCE
+SRC = EXPORT_SOURCE
 
 class DepthMaskExport0658(unittest.TestCase):
     def test_shader_allowlist(self):

@@ -2,7 +2,8 @@
 import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2] / 'PartSculptor'
-S = (R / 'MorphedPartExporter.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE
+S = EXPORT_SOURCE
 L = (R / 'WeldedRuntimeLoader.cs').read_text(encoding='utf-8-sig')
 M = (R / 'PartSculptor.cs').read_text(encoding='utf-8-sig')
 P = S.split('static void PlanWeldGroupAnimations(',1)[1].split('static void NumberWeldAnimationActions(',1)[0]

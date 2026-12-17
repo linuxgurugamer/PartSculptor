@@ -2,8 +2,9 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-E = (ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
-S = (ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
+from weld_sources import EXPORT_SOURCE, MARKER_SOURCE
+E = EXPORT_SOURCE
+S = MARKER_SOURCE
 class WeldEngineActivation(unittest.TestCase):
     def test_distinct_color_controllers(self):
         key = E.split('static string GeneralWeldKey(',1)[1].split('static ConfigNode MergeGeneralWeldDefinition(',1)[0]
