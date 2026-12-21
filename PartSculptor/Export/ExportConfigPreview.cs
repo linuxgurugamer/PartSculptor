@@ -1,9 +1,11 @@
 using UnityEngine;
-using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
 {
-    internal enum PreviewAction { None, Reset, Save, Cancel }
+    internal enum PreviewAction
+    {
+        None, Reset, Save, Cancel
+    }
 
     // The caller owns the text, scroll position, baseline and validation policy.
     internal static class ExportConfigPreview
@@ -19,8 +21,8 @@ namespace PartSculptor
         internal static PreviewAction Draw(Rect previewWindow, ref string previewText, string previewStatus, ref Vector2 previewScroll)
         {
             float width = Mathf.Max(1f, previewWindow.width - 2f * Padding);
-            GUIStyle wrap = Styles.labelWrap;
-            GUIStyle editor = Styles.editorStyle; 
+            var wrap = Styles.labelWrap;
+            var editor = Styles.editorStyle;
             string text = previewText ?? "";
             float statusHeight = Mathf.Min(96f, Mathf.Max(42f, wrap.CalcHeight(new GUIContent(previewStatus ?? ""), width)));
             GUI.Label(new Rect(Padding, TitleHeight, width, statusHeight), previewStatus ?? "", wrap);
@@ -35,10 +37,21 @@ namespace PartSculptor
             float h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (width - 8f) / 3f);
             var action = PreviewAction.None;
-            if (GUI.Button(new Rect(Padding, y, w, h), "Reset to generated")) action = PreviewAction.Reset;
-            if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), "Save")) action = PreviewAction.Save;
+            if (GUI.Button(new Rect(Padding, y, w, h), "Reset to generated"))
+            {
+                action = PreviewAction.Reset;
+            }
+
+            if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), "Save"))
+            {
+                action = PreviewAction.Save;
+            }
+
             if (GUI.Button(new Rect(Padding + 2f * (w + 4f), y, w, h), "Cancel") | WindowCloseButton.Draw(previewWindow))
+            {
                 action = PreviewAction.Cancel;
+            }
+
             GUI.DragWindow(new Rect(0f, 0f, previewWindow.width, TitleHeight));
             return action;
         }

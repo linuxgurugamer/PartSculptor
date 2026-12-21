@@ -1,4 +1,3 @@
-using KSP.UI.Screens;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -18,16 +17,16 @@ namespace PartSculptor.FuelSwitchConfigurator
     {
         // Components are created lazily per Unity editor instance. They share this editor's
         // live state, not a second copy of it; only EditorWindow receives Unity messages.
-        EditorUi ui;
-        EditorUi Ui { get { return ui ?? (ui = new EditorUi(this)); } }
-        ConfigEmitter emitter;
-        ConfigEmitter Emitter { get { return emitter ?? (emitter = new ConfigEmitter(this)); } }
-        VolumeMath volume;
-        VolumeMath Volume { get { return volume ?? (volume = new VolumeMath(this)); } }
-        PresetManager presetManager;
-        PresetManager Presets { get { return presetManager ?? (presetManager = new PresetManager(this)); } }
+        private EditorUi ui;
+        private EditorUi Ui => ui ?? (ui = new EditorUi(this));
+        private ConfigEmitter emitter;
+        private ConfigEmitter Emitter => emitter ?? (emitter = new ConfigEmitter(this));
+        private VolumeMath volume;
+        private VolumeMath Volume => volume ?? (volume = new VolumeMath(this));
+        private PresetManager presetManager;
+        private PresetManager Presets => presetManager ?? (presetManager = new PresetManager(this));
 
-        void OnGUI()
+        private void OnGUI()
         {
             if (!EditorStretchTool.FuelWidgetVisible)
             {
@@ -37,7 +36,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             Ui.OnGUI();
         }
 
-        class Fuel
+        private class Fuel
         {
             public string Name, Capacity, Fill;
             public string CapacityEditText;
@@ -48,7 +47,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 Fill = fill;
             }
         }
-        class Setup
+        private class Setup
         {
             public string Name = "Tank";
             public string ImportedDisplayName;
@@ -60,14 +59,18 @@ namespace PartSculptor.FuelSwitchConfigurator
             public double B9Volume;
             public double OriginalCapacityLiters;
             public string[] OriginalResourceNames;
-            public Setup MemberwiseCloneForEditor() { return (Setup)MemberwiseClone(); }
+            public Setup MemberwiseCloneForEditor()
+            {
+                return (Setup)MemberwiseClone();
+            }
 
         }
         // History stores editable values, with immutable imported metadata shared between snapshots.
-        class EditState
+        private class EditState
         {
             public List<Setup> Setups;
             public int Tab;
+            public string HistoryAction;
             public bool Stock, B9, FS, IFS, DropIn, Ignore, Replace, DefaultChanged;
             public string PatchName, Fingerprint, ConfigPartName, OriginalConfigText, ImportProblem, VolumeProblem;
             public bool External, VerifiedCosmetic;
@@ -84,24 +87,27 @@ namespace PartSculptor.FuelSwitchConfigurator
             public double GeometryWidth, GeometryHeight, GeometryLength;
             public double BoundsWidth, BoundsHeight, BoundsLength;
         }
-        readonly Stack<EditState> undo = new Stack<EditState>(), redo = new Stack<EditState>();
-        bool historyRestored, defaultChanged, externalImport;
-        string originalConfig = "", importPath = "";
-        enum EditorPane { Part, Switchers, Preview, Comparison, Generate, Presets }
-        EditorPane activePane = EditorPane.Part, requestedPane = EditorPane.Part;
-        static readonly string[] PaneNames = { "Part", "Switchers", "Preview", "Comparison", "Generate", "Presets" };
-        int previewFormat;
-        Vector2 originalScroll;
-        readonly Dictionary<int, string> previewSections = new Dictionary<int, string>();
-        static Setup CloneSetup(Setup x)
+        private readonly Stack<EditState> undo = new Stack<EditState>(), redo = new Stack<EditState>();
+        private bool historyRestored, defaultChanged, externalImport;
+        private string originalConfig = "", importPath = "";
+        private enum EditorPane
+        {
+            Part, Switchers, Preview, Comparison, Generate, Presets
+        }
+        private EditorPane activePane = EditorPane.Part, requestedPane = EditorPane.Part;
+        private static readonly string[] PaneNames = { "Part", "Switchers", "Preview", "Comparison", "Generate", "Presets" };
+        private int previewFormat;
+        private Vector2 originalScroll;
+        private readonly Dictionary<int, string> previewSections = new Dictionary<int, string>();
+        private static Setup CloneSetup(Setup x)
         {
             var copy = x.MemberwiseCloneForEditor();
             copy.Fuels = x.Fuels.Select(f => new Fuel(f.Name, f.Capacity, f.Fill)).ToList();
             return copy;
         }
-        EditState CaptureEdit()
+        private EditState CaptureEdit()
         {
-            var state = new EditState
+            EditState state = new EditState
             {
                 Setups = setups.Select(CloneSetup).ToList(),
                 Tab = tab,
@@ -136,20 +142,30 @@ namespace PartSculptor.FuelSwitchConfigurator
                 Utilization = utilization,
                 ManualVolume = manualVolume,
                 OriginalVolumeCap = originalVolumeCap,
-                Shape = volumeShape, GeometryOverride = geometryOverride, CylinderWidthAxis = cylinderWidthAxis,
-                GeometryWidth = geometryWidth, GeometryHeight = geometryHeight, GeometryLength = geometryLength,
-                BoundsWidth = boundsWidth, BoundsHeight = boundsHeight, BoundsLength = boundsLength,
+                Shape = volumeShape,
+                GeometryOverride = geometryOverride,
+                CylinderWidthAxis = cylinderWidthAxis,
+                GeometryWidth = geometryWidth,
+                GeometryHeight = geometryHeight,
+                GeometryLength = geometryLength,
+                BoundsWidth = boundsWidth,
+                BoundsHeight = boundsHeight,
+                BoundsLength = boundsLength,
                 LockRatios = lockRatios
             };
-            var key = new StringBuilder();
+            StringBuilder key = new StringBuilder();
             Action<string> add = v => { v = v ?? ""; key.Append(v.Length).Append(':').Append(v); };
             add(stock + ":" + b9 + ":" + fs + ":" + ifs + ":" + dropInConfig + ":" + ignoreUnsupported + ":" + replaceExisting + ":" + defaultChanged);
             add(Fmt(utilization));
             add(Fmt(manualVolume));
             add(Fmt(originalVolumeCap));
             add(lockRatios.ToString());
-            add(cylinderWidthAxis.ToString()); add(volumeShape.ToString()); add(geometryOverride.ToString());
-            add(Fmt(geometryWidth)); add(Fmt(geometryHeight)); add(Fmt(geometryLength));
+            add(cylinderWidthAxis.ToString());
+            add(volumeShape.ToString());
+            add(geometryOverride.ToString());
+            add(Fmt(geometryWidth));
+            add(Fmt(geometryHeight));
+            add(Fmt(geometryLength));
             add(patchName);
             add(loadedGeneratedPath);
             add(configPartName);
@@ -174,12 +190,13 @@ namespace PartSculptor.FuelSwitchConfigurator
             state.Fingerprint = key.ToString();
             return state;
         }
-        void RestoreEdit(EditState state)
+        private void RestoreEdit(EditState state)
         {
             setups.Clear();
             setups.AddRange(state.Setups.Select(CloneSetup));
             tab = Math.Max(0, Math.Min(state.Tab, setups.Count - 1));
-            stock = state.Stock; b9 = state.B9;
+            stock = state.Stock;
+            b9 = state.B9;
             fs = state.FS;
             ifs = state.IFS;
             dropInConfig = state.DropIn;
@@ -204,7 +221,10 @@ namespace PartSculptor.FuelSwitchConfigurator
             conversionProblems.AddRange(state.ConversionProblems);
             originalResources.Clear();
             foreach (string resource in state.OriginalResources)
+            {
                 originalResources.Add(resource);
+            }
+
             sourceIndex = state.SourceIndex;
             originalSetupCount = state.OriginalSetupCount;
             originalPartMass = state.OriginalMass;
@@ -215,10 +235,15 @@ namespace PartSculptor.FuelSwitchConfigurator
             manualVolume = state.ManualVolume;
             originalVolumeCap = state.OriginalVolumeCap;
             lockRatios = state.LockRatios;
-            volumeShape = state.Shape; geometryOverride = state.GeometryOverride;
+            volumeShape = state.Shape;
+            geometryOverride = state.GeometryOverride;
             cylinderWidthAxis = state.CylinderWidthAxis;
-            geometryWidth = state.GeometryWidth; geometryHeight = state.GeometryHeight; geometryLength = state.GeometryLength;
-            boundsWidth = state.BoundsWidth; boundsHeight = state.BoundsHeight; boundsLength = state.BoundsLength;
+            geometryWidth = state.GeometryWidth;
+            geometryHeight = state.GeometryHeight;
+            geometryLength = state.GeometryLength;
+            boundsWidth = state.BoundsWidth;
+            boundsHeight = state.BoundsHeight;
+            boundsLength = state.BoundsLength;
             ResetVolumeInputs();
             pickingRatio = pickingResources = false;
             pickerSetup = ratioSetup = null;
@@ -228,142 +253,137 @@ namespace PartSculptor.FuelSwitchConfigurator
             preview = "";
             previewSections.Clear();
         }
-        void MoveSetup(int destination)
+        private void MoveSetup(int destination)
         {
-            if (RestrictedEdit || destination < 0 || destination >= setups.Count) return;
-            var selected = setups[tab]; setups.RemoveAt(tab); setups.Insert(destination, selected); tab = destination;
+            if (RestrictedEdit || destination < 0 || destination >= setups.Count)
+            {
+                return;
+            }
+
+            var selected = setups[tab];
+            setups.RemoveAt(tab);
+            setups.Insert(destination, selected);
+            tab = destination;
             defaultChanged = true;
         }
-        void DuplicateSetup()
+        private void DuplicateSetup()
         {
             var x = CloneSetup(setups[tab]);
-            string stem = x.Name + " Copy";
+            string stem = x.Name + " (copy)";
             x.Name = stem;
             int i = 2;
-            while (setups.Any(y => string.Equals(y.Name, x.Name, StringComparison.OrdinalIgnoreCase))) x.Name = stem + " " + i++;
+            while (setups.Any(y => string.Equals(y.Name, x.Name, StringComparison.OrdinalIgnoreCase)))
+            {
+                x.Name = stem + " " + i++;
+            }
+
             x.OriginalIndex = -1;
             setups.Insert(tab + 1, x);
             tab++;
         }
-        readonly List<Setup> setups = new List<Setup>();
-        ConfigNode imported;
-        bool verifiedCosmeticB9;
-        string importProblem = "";
-        readonly List<string> replacementProblems = new List<string>();
-        readonly List<string> restrictedProblems = new List<string>();
-        Vector2 issueScroll;
-        bool dropInConfig;
-        bool ignoreUnsupported;
-        double originalPartMass = double.NaN, originalPartCost = double.NaN;
-        int originalSetupCount;
-        bool HasListMassCost
-        {
-            get
-            {
-                return imported != null && imported.GetValue("name") != "ModuleB9PartSwitch" &&
+        private readonly List<Setup> setups = new List<Setup>();
+        private ConfigNode imported;
+        private bool verifiedCosmeticB9;
+        private string importProblem = "";
+        private readonly List<string> replacementProblems = new List<string>();
+        private readonly List<string> restrictedProblems = new List<string>();
+        private Vector2 issueScroll;
+        private bool dropInConfig;
+        private bool ignoreUnsupported;
+        private double originalPartMass = double.NaN, originalPartCost = double.NaN;
+        private int originalSetupCount;
+        private bool HasListMassCost => imported != null && imported.GetValue("name") != "ModuleB9PartSwitch" &&
                 (imported.HasValue("tankMass") || imported.HasValue("tankCost") || imported.HasValue("basePartMass"));
-            }
-        }
-        bool CanConvertListToB9
-        {
-            get
-            {
-                return HasListMassCost && b9 && !stock && !fs && !ifs &&
+        private bool CanConvertListToB9 => HasListMassCost && b9 && !stock && !fs && !ifs &&
                 restrictedProblems.Count == 0 && conversionProblems.Count == 0 && replacementProblems.Count == 0 && importProblem.Length == 0;
-            }
-        }
-        bool RestrictedEdit
+        private bool RestrictedEdit => !ignoreUnsupported && (restrictedProblems.Count > 0 || conversionProblems.Count > 0 || replacementProblems.Count > 0 || importProblem.Length > 0);
+        private bool RestrictedOutput => imported != null && RestrictedEdit && !CanConvertListToB9;
+        private void RestrictEditing(string reason)
         {
-            get
+            if (!restrictedProblems.Contains(reason))
             {
-                return !ignoreUnsupported && (restrictedProblems.Count > 0 || conversionProblems.Count > 0 || replacementProblems.Count > 0 || importProblem.Length > 0);
+                restrictedProblems.Add(reason);
             }
         }
-        bool RestrictedOutput
-        {
-            get
-            {
-                return imported != null && RestrictedEdit && !CanConvertListToB9;
-            }
-        }
-        void RestrictEditing(string reason)
-        {
-            if (!restrictedProblems.Contains(reason)) restrictedProblems.Add(reason);
-        }
-        readonly List<string> conversionProblems = new List<string>();
-        bool EditB9
-        {
-            get
-            {
-                return imported != null && imported.GetValue("name") == "ModuleB9PartSwitch" && b9;
-            }
-        }
-        void RestrictConversion(string reason)
+        private readonly List<string> conversionProblems = new List<string>();
+        private bool EditB9 => imported != null && imported.GetValue("name") == "ModuleB9PartSwitch" && b9;
+        private void RestrictConversion(string reason)
         {
             if (!conversionProblems.Contains(reason))
+            {
                 conversionProblems.Add(reason);
+            }
         }
-        void RestrictReplacement(string reason)
+        private void RestrictReplacement(string reason)
         {
             if (!replacementProblems.Contains(reason))
+            {
                 replacementProblems.Add(reason);
+            }
         }
-        readonly HashSet<string> originalResources = new HashSet<string>();
-        int sourceIndex;
-        string configPartName;
-        string patchName = "";
-        bool replaceExisting;
-        Part part;
-        bool visible, selectingParts, b9 = true, fs = true, ifs = true;
-        bool sculptedMode, pendingSculptedMode;
-        bool weldedMode, weldedSaveCloseRequested;
-        Action<string, string> saveWeldedFuel;
-        Part pendingPartSelection;
-        int partSelectionDecision;
-        string cleanFingerprint;
-        Rect discardRect;
-        bool DirtyConfiguration { get { return setups.Count > 0 && cleanFingerprint != CaptureEdit().Fingerprint; } }
-        void MarkConfigurationClean() { cleanFingerprint = CaptureEdit().Fingerprint; }
+        private readonly HashSet<string> originalResources = new HashSet<string>();
+        private int sourceIndex;
+        private string configPartName;
+        private string patchName = "";
+        private bool replaceExisting;
+        private Part part;
+        private bool visible, selectingParts, b9 = true, fs = true, ifs = true;
+        private bool sculptedMode, pendingSculptedMode;
+        private bool weldedMode, weldedSaveCloseRequested;
+        private Action<string, string> saveWeldedFuel;
+        private Part pendingPartSelection;
+        private int partSelectionDecision;
+        private string cleanFingerprint;
+        private Rect discardRect;
+        private bool DirtyConfiguration => setups.Count > 0 && cleanFingerprint != CaptureEdit().Fingerprint;
+        private void MarkConfigurationClean()
+        {
+            cleanFingerprint = CaptureEdit().Fingerprint;
+        }
         internal static bool NeedsPartVolume(Part candidate)
         {
             return candidate != null && instance != null && instance.visible && instance.part == candidate &&
                 !instance.weldedMode && !instance.externalImport && instance.loadedGeneratedPath == null && !instance.Volume.UsesWeldedFuelVolume;
         }
-        int tab;
-        bool consumeSelectionClick;
-        int selectionReleaseFrame = -1;
-        const string EditorLockId = "PartSculptor_FuelSwitchConfigurator";
-        enum VolumeShape { Box, Cylinder, Sphere }
-        VolumeShape volumeShape;
-        int cylinderWidthAxis; // Legacy snapshot compatibility.
-        bool geometryOverride;
-        double geometryWidth, geometryHeight, geometryLength;
-        double boundsWidth, boundsHeight, boundsLength;
-        double partVolumeLiters, tankVolumeLiters;
-        string volumeProblem = "";
-        const double DefaultUtilization = 0.8;
-        double utilization = DefaultUtilization, manualVolume, originalVolumeCap;
-        bool lockRatios;
-        bool fillSliders, displayLiters;
-        int copySourceIndex;
-        bool? requestedFillSliders, requestedDisplayLiters;
-        Setup pendingCopySource, pendingCopyTarget;
-        const string FillSlidersPreferenceKey = "FuelSwitchConfigurator.FillSliders";
-        const string DisplayLitersPreferenceKey = "FuelSwitchConfigurator.DisplayLiters";
-        string utilizationText = "80", manualVolumeText = "", multiplierText = "1";
+        private int tab;
+        private bool consumeSelectionClick;
+        private int selectionReleaseFrame = -1;
+        private const string EditorLockId = "PartSculptor_FuelSwitchConfigurator";
+        private enum VolumeShape
+        {
+            Box, Cylinder, Sphere
+        }
+        private VolumeShape volumeShape;
+        private int cylinderWidthAxis; // Legacy snapshot compatibility.
+        private bool geometryOverride;
+        private double geometryWidth, geometryHeight, geometryLength;
+        private double boundsWidth, boundsHeight, boundsLength;
+        private double partVolumeLiters, tankVolumeLiters;
+        private string volumeProblem = "";
+        private const double DefaultUtilization = 0.8;
+        private double utilization = DefaultUtilization, manualVolume, originalVolumeCap;
+        private bool lockRatios;
+        private bool fillSliders, displayLiters;
+        private int copySourceIndex;
+        private bool? requestedFillSliders, requestedDisplayLiters;
+        private Setup pendingCopySource, pendingCopyTarget;
+        private const string FillSlidersPreferenceKey = "FuelSwitchConfigurator.FillSliders";
+        private const string DisplayLitersPreferenceKey = "FuelSwitchConfigurator.DisplayLiters";
+        private string utilizationText = "80", manualVolumeText = "", multiplierText = "1";
 
-        void ResetVolumeInputs()
+        private void ResetVolumeInputs()
         {
             utilizationText = Fmt(utilization * 100);
             manualVolumeText = manualVolume > 0 ? Fmt(manualVolume) : "";
             multiplierText = "1";
         }
 
-        void ResetVolumeOptions()
+        private void ResetVolumeOptions()
         {
             utilization = DefaultUtilization;
             manualVolume = originalVolumeCap = 0;
-            volumeShape = VolumeShape.Box; geometryOverride = false;
+            volumeShape = VolumeShape.Box;
+            geometryOverride = false;
             cylinderWidthAxis = 0;
             geometryWidth = geometryHeight = geometryLength = 0;
             boundsWidth = boundsHeight = boundsLength = 0;
@@ -371,41 +391,46 @@ namespace PartSculptor.FuelSwitchConfigurator
             ResetVolumeInputs();
         }
 
-        bool stock = true, pickingResources;
-        Setup pickerSetup;
-        bool pickingRatio;
-        Setup ratioSetup;
-        string ratioSearch = "";
-        Vector2 ratioScroll;
-        Rect ratioRect = new Rect(220, 140, 620, 520);
-        RatioScanner.TankMixture selectedRatio;
-        readonly HashSet<string> selectedResources = new HashSet<string>();
-        string[] availableResources = new string[0];
-        string resourceSearch = "";
-        Vector2 pickerScroll;
-        Rect pickerRect = new Rect(200, 120, 480, 520);
-        string error = "", preview = "";
-        bool statusIsWarning;
-        Rect rect = new Rect(150, 100, 720, 600);
-        Vector2 scroll, setupScroll, previewScroll;
+        private bool stock = true, pickingResources;
+        private Setup pickerSetup;
+        private bool pickingRatio;
+        private Setup ratioSetup;
+        private string ratioSearch = "";
+        private Vector2 ratioScroll;
+        private Rect ratioRect = new Rect(220, 140, 620, 520);
+        private RatioScanner.TankMixture selectedRatio;
+        private readonly HashSet<string> selectedResources = new HashSet<string>();
+        private string[] availableResources = new string[0];
+        private string resourceSearch = "";
+        private Vector2 pickerScroll;
+        private Rect pickerRect = new Rect(200, 120, 480, 520);
+        private string error = "", preview = "";
+        private bool statusIsWarning;
+        private Rect rect = new Rect(150, 100, 750, 835);
+        private Vector2 scroll, setupScroll, previewScroll;
         private static EditorWindow instance;
-        internal static bool IsOpen { get { return instance != null && instance.selectingParts; } }
-        internal static bool HasEditorInteraction
-        {
-            get
-            {
-                return instance != null && (instance.consumeSelectionClick ||
+        internal static bool IsOpen => instance != null && instance.selectingParts;
+        internal static bool HasEditorInteraction => instance != null && (instance.consumeSelectionClick ||
                     instance.selectingParts);
-            }
-        }
         internal static void OpenFromWidget()
         {
-            if (instance == null || !EditorStretchTool.FuelWidgetVisible) return;
-            if (instance.weldedMode) return;
+            if (instance == null || !EditorStretchTool.FuelWidgetVisible)
+            {
+                return;
+            }
+
+            if (instance.weldedMode)
+            {
+                return;
+            }
+
             if (instance.selectingParts)
             {
                 if (instance.pendingPartSelection == null && !instance.generatedBrowser && instance.pendingOverwrite == null &&
-                    !instance.pickingResources && !instance.pickingRatio) instance.HideWindow();
+                    !instance.pickingResources && !instance.pickingRatio)
+                {
+                    instance.HideWindow();
+                }
             }
             else
             {
@@ -414,33 +439,50 @@ namespace PartSculptor.FuelSwitchConfigurator
                     instance.RequestPartMode(instance.part, false);
                     return;
                 }
-                if (instance.sculptedMode) instance.ClearConfiguration();
+                if (instance.sculptedMode)
+                {
+                    instance.ClearConfiguration();
+                }
+
                 instance.sculptedMode = false;
                 instance.selectingParts = true;
                 instance.RefreshEditorLock();
-                if (instance.HasConfiguration) instance.ShowWindow();
-                else ScreenMessages.PostScreenMessage("Fuel Switch Configurator: click a craft part.", 4f, ScreenMessageStyle.UPPER_CENTER);
+                if (instance.HasConfiguration)
+                {
+                    instance.ShowWindow();
+                }
+                else
+                {
+                    ScreenMessages.PostScreenMessage("Fuel Switch Configurator: click a craft part.", 4f, ScreenMessageStyle.UPPER_CENTER);
+                }
             }
         }
 
-        internal static bool IsEditingWeldFuel { get { return instance != null && instance.weldedMode && instance.visible; } }
+        internal static bool IsEditingWeldFuel => instance != null && instance.weldedMode && instance.visible;
 
         internal static void CloseWeldedFuelEditor()
         {
-            if (instance != null && instance.weldedMode) instance.HideWindow();
+            if (instance != null && instance.weldedMode)
+            {
+                instance.HideWindow();
+            }
         }
 
         // The parent and this window both use IMGUI screen coordinates.
-        static Rect FitWeldFuelWindow(float x, float y)
+        private static Rect FitWeldFuelWindow(float x, float y)
         {
-            float width = Mathf.Min(720f, Screen.width), height = Mathf.Min(600f, Screen.height);
+            float width = Mathf.Min(750f, Screen.width), height = Mathf.Min(835f, Screen.height);
             return new Rect(Mathf.Clamp(x, 0f, Screen.width - width), Mathf.Clamp(y, 0f, Screen.height - height), width, height);
         }
 
         internal static double WeldResourceCapacity(List<WeldResourcePlan> resources)
         {
-            if (resources.Count == 0) return 0;
-            var volume = new VolumeMath(instance);
+            if (resources.Count == 0)
+            {
+                return 0;
+            }
+
+            VolumeMath volume = new VolumeMath(instance);
             volume.LoadResourceVolumes();
             return resources.Sum(r => r.MaxAmount * volume.ResourceVolume(r.ResourceName));
         }
@@ -451,7 +493,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             var switches = definition.nodes.Cast<ConfigNode>().Where(n =>
                 (n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal)) && IsResourceSwitcher(n, tanks)).ToArray();
             var state = string.IsNullOrEmpty(snapshot) ? null : SnapshotSerializer.DecodeSnapshot(snapshot);
-            var details = new List<string>();
+            List<string> details = new List<string>();
             summary = switches.Length == 0 ? "Stock resources" :
                 string.Join(", ", switches.Select(m => m.GetValue("name")).ToArray());
             if (state != null)
@@ -460,10 +502,15 @@ namespace PartSculptor.FuelSwitchConfigurator
                     " • " + state.Setups.Count + " setup(s)";
             }
             foreach (var module in switches)
+            {
                 if (!AssemblyLoader.loadedAssemblies.Any(a => a.assembly != null && (a.assembly.GetType(module.GetValue("name")) != null ||
                     a.assembly.GetName().Name.Equals(module.GetValue("name") == "ModuleB9PartSwitch" ? "B9PartSwitch" :
                         module.GetValue("name") == "FSfuelSwitch" ? "Firespitter" : "InterstellarFuelSwitch", StringComparison.OrdinalIgnoreCase))))
+                {
                     details.Add("Check installed dependency for " + module.GetValue("name") + ".");
+                }
+            }
+
             if (state == null)
             {
                 string current = ConfigEmitter.OriginalFuelConfig(definition, switches, tanks);
@@ -476,19 +523,32 @@ namespace PartSculptor.FuelSwitchConfigurator
         internal static void OpenForWeldedPart(Part anchor, string configText, string snapshot, Action<string, string> save, Rect parentWindow)
         {
             if (instance == null || !EditorStretchTool.FuelWidgetVisible || !IsCraftPart(anchor))
+            {
                 throw new InvalidOperationException("Fuel Switch Configurator is unavailable.");
+            }
+
             if (instance.pendingPartSelection != null || instance.pendingOverwrite != null || instance.generatedBrowser ||
                 instance.openGeneratedBrowser || instance.pickingResources || instance.pickingRatio || instance.DirtyConfiguration)
+            {
                 throw new InvalidOperationException("Finish or close the current Fuel Switch Configurator session first.");
-            var root = ConfigNode.Parse(configText);
-            var definition = root == null ? null : root.name == "PART" ? root : root.GetNode("PART");
-            if (definition == null) throw new InvalidOperationException("Cannot read the pending welded part config.");
+            }
+
+            ConfigNode root = ConfigNode.Parse(configText);
+            var definition = (root == null ? null : root.name == "PART" ? root : root.GetNode("PART")) ?? throw new InvalidOperationException("Cannot read the pending welded part config.");
+
             var modules = definition.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal)).ToArray();
             var tanks = GameDatabase.Instance.GetConfigNodes("B9_TANK_TYPE");
             var candidates = modules.Where(n => IsResourceSwitcher(n, tanks)).ToArray();
-            if (candidates.Length > 1) throw new InvalidOperationException("Multiple independent fuel switch modules cannot be safely edited together.");
+            if (candidates.Length > 1)
+            {
+                throw new InvalidOperationException("Multiple independent fuel switch modules cannot be safely edited together.");
+            }
+
             if (modules.Any(n => n.GetValue("name") == "ModuleFuelTanks"))
+            {
                 throw new InvalidOperationException("Modular Fuel Tanks is not supported.");
+            }
+
             var editor = instance;
             try
             {
@@ -507,30 +567,48 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.sourceIndex = Array.IndexOf(modules.Where(n => n.GetValue("name") == editor.imported.GetValue("name")).ToArray(), editor.imported);
                     editor.ImportModule(editor.imported, modules, tanks);
                     if (editor.setups.Count == 0 || editor.replacementProblems.Count > 0)
+                    {
                         throw new InvalidOperationException("Cannot safely import welded fuel setup: " + string.Join("; ", editor.replacementProblems.ToArray()));
+                    }
                 }
                 else
                 {
-                    var setup = new Setup { Name = "Original" };
-                    foreach (ConfigNode resource in definition.GetNodes("RESOURCE"))
+                    Setup setup = new Setup { Name = "Original" };
+                    foreach (var resource in definition.GetNodes("RESOURCE"))
                     {
                         double cap = Number(resource, "maxAmount", 0), amount = Number(resource, "amount", cap);
-                        if (cap > 0) setup.Fuels.Add(new Fuel(resource.GetValue("name"), Fmt(cap), Fmt(100 * Math.Max(0, Math.Min(cap, amount)) / cap)));
+                        if (cap > 0)
+                        {
+                            setup.Fuels.Add(new Fuel(resource.GetValue("name"), Fmt(cap), Fmt(100 * Math.Max(0, Math.Min(cap, amount)) / cap)));
+                        }
                     }
                     editor.setups.Add(setup);
                 }
-                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 for (int i = 0; i < editor.setups.Count; i++)
                 {
-                    var setup = editor.setups[i]; string label = setup.Name; int suffix = 1;
-                    while (!SafeSetupName(label) || !names.Add(label)) label = "Tank" + (i + 1) + "_" + suffix++;
+                    var setup = editor.setups[i];
+                    string label = setup.Name;
+                    int suffix = 1;
+                    while (!SafeSetupName(label) || !names.Add(label))
+                    {
+                        label = "Tank" + (i + 1) + "_" + suffix++;
+                    }
+
                     setup.Name = setup.ImportedDisplayName = label;
                     setup.OriginalResourceNames = setup.Fuels.Select(f => f.Name).ToArray();
                     setup.OriginalCapacityLiters = editor.Volume.UsedVolume(setup);
-                    foreach (var fuel in setup.Fuels) editor.originalResources.Add(fuel.Name);
+                    foreach (var fuel in setup.Fuels)
+                    {
+                        editor.originalResources.Add(fuel.Name);
+                    }
                 }
                 editor.originalSetupCount = editor.setups.Count;
-                if (editor.imported != null) editor.LoadMassCost();
+                if (editor.imported != null)
+                {
+                    editor.LoadMassCost();
+                }
+
                 editor.originalVolumeCap = editor.tankVolumeLiters = editor.setups.Max(x => x.OriginalCapacityLiters);
                 editor.volumeProblem = editor.tankVolumeLiters > 0 ? VolumeMath.WeldedCapacityMessage : "No existing welded fuel capacity; enter a manual volume limit.";
                 editor.originalConfig = ConfigEmitter.OriginalFuelConfig(definition, candidates, tanks);
@@ -538,7 +616,11 @@ namespace PartSculptor.FuelSwitchConfigurator
                 editor.b9 = editor.imported != null && editor.imported.GetValue("name") == "ModuleB9PartSwitch";
                 editor.fs = editor.imported != null && editor.imported.GetValue("name") == "FSfuelSwitch";
                 editor.ifs = editor.imported != null && editor.imported.GetValue("name") == "InterstellarFuelSwitch";
-                if (!string.IsNullOrEmpty(snapshot)) editor.RestoreEdit(SnapshotSerializer.DecodeSnapshot(snapshot));
+                if (!string.IsNullOrEmpty(snapshot))
+                {
+                    editor.RestoreEdit(SnapshotSerializer.DecodeSnapshot(snapshot));
+                }
+
                 editor.activePane = editor.requestedPane = EditorPane.Switchers;
                 editor.MarkConfigurationClean();
                 editor.Ui.ResetWeldViewport();
@@ -548,12 +630,15 @@ namespace PartSculptor.FuelSwitchConfigurator
             catch { editor.HideWindow(); throw; }
         }
 
-        void SaveForWeldedPart()
+        private void SaveForWeldedPart()
         {
             try
             {
                 if (!weldedMode || saveWeldedFuel == null || !IsCraftPart(part))
+                {
                     throw new InvalidOperationException("The pending weld is no longer available.");
+                }
+
                 string blocks = BuildIndependentFuelBlocks();
                 saveWeldedFuel(blocks, SnapshotSerializer.EncodeSnapshot(CaptureEdit()));
                 MarkConfigurationClean();
@@ -564,15 +649,27 @@ namespace PartSculptor.FuelSwitchConfigurator
 
         internal static void OpenForSculptedPart(ModulePartSculptor owner)
         {
-            if (instance == null || instance.weldedMode || owner == null || !EditorStretchTool.FuelWidgetVisible || !IsCraftPart(owner.part)) return;
+            if (instance == null || instance.weldedMode || owner == null || !EditorStretchTool.FuelWidgetVisible || !IsCraftPart(owner.part))
+            {
+                return;
+            }
+
             instance.RequestPartMode(owner.part, true);
         }
 
-        void RequestPartMode(Part target, bool sculpted)
+        private void RequestPartMode(Part target, bool sculpted)
         {
-            if (pendingPartSelection != null || pendingOverwrite != null || generatedBrowser || openGeneratedBrowser || pickingResources || pickingRatio) return;
+            if (pendingPartSelection != null || pendingOverwrite != null || generatedBrowser || openGeneratedBrowser || pickingResources || pickingRatio)
+            {
+                return;
+            }
+
             ShowWindow();
-            if (part == target && sculptedMode == sculpted && !externalImport && loadedGeneratedPath == null) return;
+            if (part == target && sculptedMode == sculpted && !externalImport && loadedGeneratedPath == null)
+            {
+                return;
+            }
+
             if (DirtyConfiguration)
             {
                 pendingPartSelection = target;
@@ -583,20 +680,27 @@ namespace PartSculptor.FuelSwitchConfigurator
             SelectForMode(target, sculpted);
         }
 
-        void SelectForMode(Part target, bool sculpted)
+        private void SelectForMode(Part target, bool sculpted)
         {
             sculptedMode = sculpted;
             Select(target);
-            if (!sculpted) return;
+            if (!sculpted)
+            {
+                return;
+            }
+
             dropInConfig = true;
             var owner = target.FindModuleImplementing<ModulePartSculptor>();
             if (owner != null && !string.IsNullOrEmpty(owner.sculptedFuelSnapshot))
             {
                 try
                 {
-                    EditState saved = SnapshotSerializer.DecodeSnapshot(owner.sculptedFuelSnapshot);
+                    var saved = SnapshotSerializer.DecodeSnapshot(owner.sculptedFuelSnapshot);
                     if (saved.ConfigPartName.Replace('_', '.') != target.partInfo.name.Replace('_', '.'))
+                    {
                         throw new IOException("Saved fuel setup belongs to another part definition.");
+                    }
+
                     saved.DropIn = true;
                     saved.PatchName = patchName;
                     RestoreEdit(saved);
@@ -611,8 +715,16 @@ namespace PartSculptor.FuelSwitchConfigurator
         internal static void CloseForHiddenWidgets()
         {
             if (instance == null || (!instance.visible && !instance.selectingParts &&
-                !instance.consumeSelectionClick)) return;
-            if (instance.weldedMode) { CloseWeldedFuelEditor(); return; }
+                !instance.consumeSelectionClick))
+            {
+                return;
+            }
+
+            if (instance.weldedMode)
+            {
+                CloseWeldedFuelEditor();
+                return;
+            }
             instance.selectingParts = instance.visible = false;
             // A pending part selection could refer to a deleted craft.
             instance.pendingPartSelection = null;
@@ -625,21 +737,36 @@ namespace PartSculptor.FuelSwitchConfigurator
         // Other editor tools may take over without discarding unfinished fuel edits.
         internal static bool SuspendForOtherTool()
         {
-            if (instance == null) return true;
-            if (instance.weldedMode) return false;
+            if (instance == null)
+            {
+                return true;
+            }
+
+            if (instance.weldedMode)
+            {
+                return false;
+            }
+
             if (instance.pendingPartSelection != null || instance.pendingOverwrite != null || instance.generatedBrowser ||
-                instance.openGeneratedBrowser || instance.pickingResources || instance.pickingRatio || instance.consumeSelectionClick) return false;
+                instance.openGeneratedBrowser || instance.pickingResources || instance.pickingRatio || instance.consumeSelectionClick)
+            {
+                return false;
+            }
+
             instance.selectingParts = instance.visible = false;
             instance.RefreshEditorLock();
             return true;
         }
 
-        void Awake() { instance = this; }
+        private void Awake()
+        {
+            instance = this;
+        }
         private const string SkinPreferenceKey = "FuelSwitchConfigurator.UseStockSkin";
         private bool useStockSkin;
         private bool drawWithStockSkin;
 
-        void Start()
+        private void Start()
         {
             useStockSkin = PlayerPrefs.GetInt(SkinPreferenceKey, 1) != 0;
             fillSliders = PlayerPrefs.GetInt(FillSlidersPreferenceKey, 0) != 0;
@@ -647,16 +774,16 @@ namespace PartSculptor.FuelSwitchConfigurator
             drawWithStockSkin = useStockSkin;
         }
 
-        void ShowWindow()
+        private void ShowWindow()
         {
             selectingParts = visible = true;
             RefreshEditorLock();
         }
 
-        bool clearRequested;
-        bool resetFocus;
+        private bool clearRequested;
+        private bool resetFocus;
 
-        void ClearConfiguration()
+        private void ClearConfiguration()
         {
             // Discard the editing session, not saved files or persistent preferences.
             clearRequested = false;
@@ -710,7 +837,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             RefreshEditorLock();
         }
 
-        void HideWindow()
+        private void HideWindow()
         {
             selectingParts = visible = false;
             sculptedMode = weldedMode = false;
@@ -719,26 +846,38 @@ namespace PartSculptor.FuelSwitchConfigurator
             ClearConfiguration();
         }
 
-        void OnDestroy()
+        private void OnDestroy()
         {
-            if (instance == this) instance = null;
+            if (instance == this)
+            {
+                instance = null;
+            }
+
             InputLockManager.RemoveControlLock(EditorLockId);
         }
         // Keep the editor locked for the entire click, including the release frame.
         // Raw Unity input remains available to the configurator while KSP is locked.
-        void RefreshEditorLock()
+        private void RefreshEditorLock()
         {
             bool lockEditor = consumeSelectionClick ||
                 selectingParts;
             if (lockEditor)
+            {
                 InputLockManager.SetControlLock(ControlTypes.EDITOR_LOCK, EditorLockId);
+            }
             else
+            {
                 InputLockManager.RemoveControlLock(EditorLockId);
+            }
         }
 
-        void Update()
+        private void Update()
         {
-            if (weldedMode && (weldedSaveCloseRequested || !IsCraftPart(part))) { HideWindow(); return; }
+            if (weldedMode && (weldedSaveCloseRequested || !IsCraftPart(part)))
+            {
+                HideWindow();
+                return;
+            }
             if (!EditorStretchTool.FuelWidgetVisible)
             {
                 CloseForHiddenWidgets();
@@ -747,14 +886,24 @@ namespace PartSculptor.FuelSwitchConfigurator
             if (consumeSelectionClick)
             {
                 if (Input.GetMouseButton(0))
+                {
                     selectionReleaseFrame = -1;
+                }
                 else if (selectionReleaseFrame < 0)
+                {
                     selectionReleaseFrame = Time.frameCount;
+                }
                 else if (Time.frameCount > selectionReleaseFrame)
+                {
                     consumeSelectionClick = false;
+                }
             }
             RefreshEditorLock();
-            if (!selectingParts) return;
+            if (!selectingParts)
+            {
+                return;
+            }
+
             if (part != null && !IsCraftPart(part))
             {
                 // The editor may replace Part instances on undo/redo or craft load.
@@ -765,27 +914,49 @@ namespace PartSculptor.FuelSwitchConfigurator
             Volume.RefreshMeasuredVolume();
             if (partSelectionDecision != 0)
             {
-                Part target = pendingPartSelection;
+                var target = pendingPartSelection;
                 bool discard = partSelectionDecision == 1;
                 pendingPartSelection = null;
                 partSelectionDecision = 0;
                 if (discard && IsCraftPart(target))
                 {
-                    if (!sculptedMode && !pendingSculptedMode) Select(target);
-                    else SelectForMode(target, pendingSculptedMode);
+                    if (!sculptedMode && !pendingSculptedMode)
+                    {
+                        Select(target);
+                    }
+                    else
+                    {
+                        SelectForMode(target, pendingSculptedMode);
+                    }
                 }
                 consumeSelectionClick = true;
                 selectionReleaseFrame = -1;
                 return;
             }
             // The All Controls entry point edits only its explicitly selected part.
-            if (sculptedMode) return;
+            if (sculptedMode)
+            {
+                return;
+            }
+
             if (pendingPartSelection != null || pendingOverwrite != null || generatedBrowser || openGeneratedBrowser ||
-                pickingResources || pickingRatio || !Input.GetMouseButtonDown(0)) return;
+                pickingResources || pickingRatio || !Input.GetMouseButtonDown(0))
+            {
+                return;
+            }
+
             Vector2 p = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
-            if ((visible && rect.Contains(p)) || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())) return;
-            Part selected = EditorStretchTool.PickPart(Input.mousePosition);
-            if (!IsCraftPart(selected) || (selected == part && !externalImport && loadedGeneratedPath == null)) return;
+            if ((visible && rect.Contains(p)) || (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()))
+            {
+                return;
+            }
+
+            var selected = EditorStretchTool.PickPart(Input.mousePosition);
+            if (!IsCraftPart(selected) || (selected == part && !externalImport && loadedGeneratedPath == null))
+            {
+                return;
+            }
+
             consumeSelectionClick = true;
             selectionReleaseFrame = -1;
             if (DirtyConfiguration)
@@ -794,24 +965,32 @@ namespace PartSculptor.FuelSwitchConfigurator
                 pendingSculptedMode = false;
                 discardRect = new Rect((Screen.width - 480) / 2f, (Screen.height - 160) / 2f, 480, 160);
             }
-            else Select(selected);
+            else
+            {
+                Select(selected);
+            }
         }
 
-        static bool IsCraftPart(Part candidate)
+        private static bool IsCraftPart(Part candidate)
         {
             return candidate != null && candidate.partInfo != null && EditorLogic.fetch != null &&
                 EditorLogic.fetch.ship != null && EditorLogic.fetch.ship.parts != null && EditorLogic.fetch.ship.parts.Contains(candidate);
         }
-        void Select(Part p)
+        private void Select(Part p)
         {
-            EditorPane previousPane = activePane;
+            var previousPane = activePane;
             ShowWindow();
             ClearConfiguration();
-            if (previousPane == EditorPane.Switchers) activePane = requestedPane = EditorPane.Switchers;
+            if (previousPane == EditorPane.Switchers)
+            {
+                activePane = requestedPane = EditorPane.Switchers;
+            }
+
             part = p;
             ResetVolumeOptions();
             loadedGeneratedPath = loadedGeneratedOriginal = null;
-            undo.Clear(); redo.Clear();
+            undo.Clear();
+            redo.Clear();
             defaultChanged = externalImport = false;
             originalConfig = "";
             previewSections.Clear();
@@ -846,14 +1025,20 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
             if (setups.Count == 0)
             {
-                var s = new Setup
+                Setup s = new Setup
                 {
                     Name = "Original"
                 };
-                foreach (PartResource r in p.Resources)
+                foreach (var r in p.Resources)
+                {
                     s.Fuels.Add(new Fuel(r.resourceName, Fmt(r.maxAmount), Fmt(r.maxAmount > 0 ? 100 * r.amount / r.maxAmount : 0)));
+                }
+
                 foreach (var f in s.Fuels)
+                {
                     originalResources.Add(f.Name);
+                }
+
                 setups.Add(s);
             }
             patchName = DefaultPatchName(p);
@@ -863,28 +1048,44 @@ namespace PartSculptor.FuelSwitchConfigurator
             // A mesh estimate must not invalidate a configuration that already exists.
             if (imported != null)
             {
-                foreach (Setup setup in setups) setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                foreach (var setup in setups)
+                {
+                    setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                }
+
                 tankVolumeLiters = Math.Max(tankVolumeLiters, setups.Max(x => x.OriginalCapacityLiters));
             }
             // Existing B9 capacities are authoritative at nominal (unadjusted) volume.
             if (imported != null && imported.GetValue("name") == "ModuleB9PartSwitch")
             {
-                foreach (Setup setup in setups) setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                foreach (var setup in setups)
+                {
+                    setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                }
+
                 double nominalCapacity = setups.Max(x => x.OriginalCapacityLiters);
-                if (nominalCapacity > 0) tankVolumeLiters = nominalCapacity;
-                if (RestrictedEdit) stock = false;
+                if (nominalCapacity > 0)
+                {
+                    tankVolumeLiters = nominalCapacity;
+                }
+
+                if (RestrictedEdit)
+                {
+                    stock = false;
+                }
             }
             if (RestrictedOutput)
             {
                 stock = false;
-                foreach (Setup setup in setups) setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                foreach (var setup in setups)
+                {
+                    setup.OriginalCapacityLiters = Volume.UsedVolume(setup);
+                }
             }
-            // Keep the original capacities for volume estimation, but start new setups empty.
-            if (imported == null)
-                foreach (Setup setup in setups) setup.Fuels.Clear();
+            // Preserve existing stock resource capacities and fill amounts.
             MarkConfigurationClean();
         }
-        string DefaultPatchName(Part selected)
+        private string DefaultPatchName(Part selected)
         {
             // The first GameData directory in the part URL identifies its source mod.
             string[] folders = (selected.partInfo.partUrl ?? "").Split(new[] { '/', '\\' }, StringSplitOptions.RemoveEmptyEntries);
@@ -895,37 +1096,34 @@ namespace PartSculptor.FuelSwitchConfigurator
             return new string(name.Select(c => char.IsControl(c) || "<>:\"/\\|?*".IndexOf(c) >= 0 ? '_' : c).ToArray());
         }
 
-        const int MaxGeneratedBytes = 16 * 1024 * 1024;
-        bool generatedBrowser, openGeneratedBrowser, closeGeneratedBrowser;
-        bool refreshGeneratedRequested, deleteGeneratedRequested, generatedHasSnapshot;
-        bool browseExports, requestedBrowseExports, generatedEditing;
-        string pendingPreviewFile;
-        Rect generatedRect = new Rect(220, 130, 850, 620);
-        Vector2 generatedListScroll, generatedTextScroll;
-        string[] generatedFiles = new string[0];
-        string generatedSelected,
+        private const int MaxGeneratedBytes = 16 * 1024 * 1024;
+        private bool generatedBrowser, openGeneratedBrowser, closeGeneratedBrowser;
+        private bool refreshGeneratedRequested, deleteGeneratedRequested, generatedHasSnapshot;
+        private bool browseExports, requestedBrowseExports, generatedEditing;
+        private string pendingPreviewFile;
+        private Rect generatedRect = new Rect(220, 130, 850, 620);
+        private Vector2 generatedListScroll, generatedTextScroll;
+        private string[] generatedFiles = new string[0];
+        private string generatedSelected,
             generatedLoaded,
             generatedOriginal,
             generatedText = "",
             generatedInitialText = "";
-        string generatedMessage = "", pendingVisualLoad, pendingDelete;
-        bool generatedWarning;
-        string loadedGeneratedPath, loadedGeneratedOriginal;
-        bool GeneratedDirty
-        {
-            get
-            {
-                return generatedLoaded != null && generatedText != generatedInitialText;
-            }
-        }
+        private string generatedMessage = "", pendingVisualLoad, pendingDelete;
+        private bool generatedWarning;
+        private string loadedGeneratedPath, loadedGeneratedOriginal;
+        private bool GeneratedDirty => generatedLoaded != null && generatedText != generatedInitialText;
 
-        void BrowserStatus(string message, bool warning = false)
+        private void BrowserStatus(string message, bool warning = false)
         {
             generatedMessage = message;
             generatedWarning = warning;
-            if (warning) Log.Warning("[FuelSwitchConfigurator] " + message);
+            if (warning)
+            {
+                Log.Warning("[FuelSwitchConfigurator] " + message);
+            }
         }
-        void ResetGeneratedBrowser()
+        private void ResetGeneratedBrowser()
         {
             generatedBrowser = openGeneratedBrowser = closeGeneratedBrowser = false;
             refreshGeneratedRequested = deleteGeneratedRequested = generatedHasSnapshot = false;
@@ -937,7 +1135,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             pendingPreviewFile = null;
             generatedListScroll = generatedTextScroll = Vector2.zero;
         }
-        void RefreshGeneratedFiles()
+        private void RefreshGeneratedFiles()
         {
             try
             {
@@ -947,11 +1145,18 @@ namespace PartSculptor.FuelSwitchConfigurator
                         .Where(p => string.Equals(Path.GetExtension(p), ".cfg", StringComparison.OrdinalIgnoreCase))
                         .Select(p => Path.GetFullPath(p)).OrderBy(p => Path.GetFileName(p), StringComparer.OrdinalIgnoreCase).ToArray()
                     : new string[0];
-                if (!generatedFiles.Contains(generatedSelected)) generatedSelected = null;
+                if (!generatedFiles.Contains(generatedSelected))
+                {
+                    generatedSelected = null;
+                }
+
                 ClearBrowserPreview();
                 pendingDelete = null;
                 BrowserStatus(generatedFiles.Length + " configuration file(s).");
-                if (generatedSelected != null) PreviewGeneratedFile();
+                if (generatedSelected != null)
+                {
+                    PreviewGeneratedFile();
+                }
             }
             catch (Exception e)
             {
@@ -961,41 +1166,47 @@ namespace PartSculptor.FuelSwitchConfigurator
                 BrowserStatus("Cannot list configurations: " + e.Message, true);
             }
         }
-        string SafeGeneratedFile(string path)
+        private string SafeGeneratedFile(string path)
         {
-            if (string.IsNullOrEmpty(path)) throw new IOException("Select a configuration first.");
+            if (string.IsNullOrEmpty(path))
+            {
+                throw new IOException("Select a configuration first.");
+            }
+
             string dir = Path.GetFullPath(GeneratedDirectory()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string exports = Path.GetFullPath(ExportsDirectory()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             string full = Path.GetFullPath(path);
             string parent = Path.GetDirectoryName(full);
-            if ((!string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase) &&
+            return (!string.Equals(parent, dir, StringComparison.OrdinalIgnoreCase) &&
                  !string.Equals(parent, exports, StringComparison.OrdinalIgnoreCase)) ||
-                !string.Equals(Path.GetExtension(full), ".cfg", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Only CFG files directly in Generated or FuelSwitchConfiguratorExports may be edited or deleted.");
-            if (!File.Exists(full)) throw new IOException("Configuration no longer exists. Refresh the list.");
-            if ((File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Linked configuration files are not supported.");
-            return full;
+                !string.Equals(Path.GetExtension(full), ".cfg", StringComparison.OrdinalIgnoreCase)
+                ? throw new IOException("Only CFG files directly in Generated or FuelSwitchConfiguratorExports may be edited or deleted.")
+                : !File.Exists(full)
+                ? throw new IOException("Configuration no longer exists. Refresh the list.")
+                : (File.GetAttributes(full) & FileAttributes.ReparsePoint) != 0
+                ? throw new IOException("Linked configuration files are not supported.")
+                : full;
         }
-        string ReadGeneratedFile(string path)
+        private string ReadGeneratedFile(string path)
         {
             string full = SafeGeneratedFile(path);
-            if (new FileInfo(full).Length > MaxGeneratedBytes) throw new IOException("Configuration exceeds the 16 MB editor limit.");
-            return File.ReadAllText(full);
+            return new FileInfo(full).Length > MaxGeneratedBytes
+                ? throw new IOException("Configuration exceeds the 16 MB editor limit.")
+                : File.ReadAllText(full);
         }
-        void ClearBrowserPreview()
+        private void ClearBrowserPreview()
         {
             generatedLoaded = generatedOriginal = null;
             generatedText = generatedInitialText = "";
             generatedHasSnapshot = generatedEditing = false;
             generatedTextScroll = Vector2.zero;
         }
-        void PreviewGeneratedFile()
+        private void PreviewGeneratedFile()
         {
             ClearBrowserPreview();
             LoadGeneratedText();
         }
-        void LoadGeneratedText()
+        private void LoadGeneratedText()
         {
             try
             {
@@ -1012,29 +1223,46 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
             catch (Exception e) { ClearBrowserPreview(); BrowserStatus("Load failed: " + e.Message, true); }
         }
-        void ReplaceGeneratedFile(string path, string expected, string contents)
+        private void ReplaceGeneratedFile(string path, string expected, string contents)
         {
             string full = SafeGeneratedFile(path);
-            if (ReadGeneratedFile(full) != expected) throw new IOException("File changed on disk. Reload it before saving.");
+            if (ReadGeneratedFile(full) != expected)
+            {
+                throw new IOException("File changed on disk. Reload it before saving.");
+            }
             // Write beside the original, then replace it atomically. Never delete
             // the old CFG if writing the replacement fails.
             string temp = Path.Combine(Path.GetDirectoryName(full), ".fsc-" + Guid.NewGuid().ToString("N") + ".tmp");
             try
             {
-                if (Encoding.UTF8.GetByteCount(contents) > MaxGeneratedBytes) throw new IOException("Configuration exceeds the 16 MB editor limit.");
+                if (Encoding.UTF8.GetByteCount(contents) > MaxGeneratedBytes)
+                {
+                    throw new IOException("Configuration exceeds the 16 MB editor limit.");
+                }
+
                 File.WriteAllText(temp, contents, new UTF8Encoding(false));
-                if (ReadGeneratedFile(full) != expected) throw new IOException("File changed on disk. Reload it before saving.");
+                if (ReadGeneratedFile(full) != expected)
+                {
+                    throw new IOException("File changed on disk. Reload it before saving.");
+                }
+
                 File.Replace(temp, full, null);
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
+            finally
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
         }
-        Action pendingOverwrite;
-        string overwritePath;
-        int overwriteDecision;
-        bool showOverwrite;
-        Rect overwriteRect;
+        private Action pendingOverwrite;
+        private string overwritePath;
+        private int overwriteDecision;
+        private bool showOverwrite;
+        private Rect overwriteRect;
 
-        void RequestOverwrite(string path, Action write)
+        private void RequestOverwrite(string path, Action write)
         {
             overwritePath = Path.GetFullPath(path);
             pendingOverwrite = write;
@@ -1043,26 +1271,43 @@ namespace PartSculptor.FuelSwitchConfigurator
             RefreshEditorLock();
         }
 
-        void ProcessOverwrite()
+        private void ProcessOverwrite()
         {
             if (pendingOverwrite != null && overwriteDecision != 0)
             {
-                Action write = pendingOverwrite;
+                var write = pendingOverwrite;
                 bool confirmed = overwriteDecision == 1;
                 pendingOverwrite = null;
                 overwriteDecision = 0;
                 if (confirmed)
                 {
-                    try { write(); }
+                    try
+                    {
+                        write();
+                    }
                     catch (Exception e)
                     {
-                        if (generatedBrowser) BrowserStatus("Save failed: " + e.Message, true);
-                        else SetStatus("Save failed: " + e.Message, true);
+                        if (generatedBrowser)
+                        {
+                            BrowserStatus("Save failed: " + e.Message, true);
+                        }
+                        else
+                        {
+                            SetStatus("Save failed: " + e.Message, true);
+                        }
+
                         Log.Warning("[FuelSwitchConfigurator] " + e);
                     }
                 }
-                else if (generatedBrowser) BrowserStatus("Overwrite cancelled; file unchanged.");
-                else SetStatus("Overwrite cancelled; file unchanged.", false);
+                else if (generatedBrowser)
+                {
+                    BrowserStatus("Overwrite cancelled; file unchanged.");
+                }
+                else
+                {
+                    SetStatus("Overwrite cancelled; file unchanged.", false);
+                }
+
                 GUI.FocusControl(null);
                 consumeSelectionClick = true;
                 selectionReleaseFrame = -1;
@@ -1070,7 +1315,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             showOverwrite = pendingOverwrite != null;
         }
 
-        void SaveNewOrConfirm(string path, string contents, Action completed)
+        private void SaveNewOrConfirm(string path, string contents, Action completed)
         {
             if (File.Exists(path))
             {
@@ -1084,19 +1329,30 @@ namespace PartSculptor.FuelSwitchConfigurator
             else
             {
                 // CreateNew refuses to overwrite a file created after the existence check.
-                using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                using (FileStream stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                using (StreamWriter writer = new StreamWriter(stream, new UTF8Encoding(false)))
+                {
                     writer.Write(contents);
+                }
+
                 completed();
             }
         }
 
-        void SaveGeneratedText()
+        private void SaveGeneratedText()
         {
             try
             {
-                if (!GeneratedDirty) return;
-                if (string.IsNullOrWhiteSpace(generatedText)) throw new IOException("The configuration is empty. Use Delete to remove it.");
+                if (!GeneratedDirty)
+                {
+                    return;
+                }
+
+                if (string.IsNullOrWhiteSpace(generatedText))
+                {
+                    throw new IOException("The configuration is empty. Use Delete to remove it.");
+                }
+
                 string path = generatedLoaded, expected = generatedOriginal, contents = generatedText;
                 RequestOverwrite(path, () =>
                 {
@@ -1108,14 +1364,21 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
             catch (Exception e) { BrowserStatus("Save failed: " + e.Message, true); }
         }
-        void DeleteGeneratedFile()
+        private void DeleteGeneratedFile()
         {
             try
             {
                 string full = SafeGeneratedFile(pendingDelete);
-                if (full != generatedSelected) throw new IOException("Selection changed. Confirm deletion again.");
+                if (full != generatedSelected)
+                {
+                    throw new IOException("Selection changed. Confirm deletion again.");
+                }
+
                 if (full == generatedLoaded && ReadGeneratedFile(full) != generatedOriginal)
+                {
                     throw new IOException("File changed on disk. Reload it before deleting.");
+                }
+
                 File.Delete(full);
                 if (full == generatedLoaded)
                 {
@@ -1129,19 +1392,23 @@ namespace PartSculptor.FuelSwitchConfigurator
             catch (Exception e) { BrowserStatus("Delete failed: " + e.Message, true); }
             finally { pendingDelete = null; }
         }
-        void OpenGeneratedInEditor(string path)
+        private void OpenGeneratedInEditor(string path)
         {
-            EditState old = CaptureEdit();
-            Part previousPart = part;
+            var old = CaptureEdit();
+            var previousPart = part;
             string oldPreview = preview;
             var oldVolumes = Volume.CaptureResourceVolumes();
-            var oldSections = new Dictionary<int, string>(previewSections);
+            Dictionary<int, string> oldSections = new Dictionary<int, string>(previewSections);
             try
             {
                 string full = SafeGeneratedFile(path), text = ReadGeneratedFile(full), encoded;
                 string payload = SnapshotSerializer.SavedPayload(text, out encoded);
-                if (encoded == null || text != generatedOriginal) throw new IOException("Snapshot missing or file changed. Reload it for text editing.");
-                EditState state = SnapshotSerializer.DecodeSnapshot(encoded);
+                if (encoded == null || text != generatedOriginal)
+                {
+                    throw new IOException("Snapshot missing or file changed. Reload it for text editing.");
+                }
+
+                var state = SnapshotSerializer.DecodeSnapshot(encoded);
                 state.GeneratedPath = full;
                 state.GeneratedOriginal = text;
                 state.PatchName = Path.GetFileNameWithoutExtension(full);
@@ -1153,9 +1420,12 @@ namespace PartSculptor.FuelSwitchConfigurator
                 // regenerating a different patch from it.
                 string regenerated = Emitter.Generate();
                 if (regenerated.Replace("\r\n", "\n") != payload.Replace("\r\n", "\n"))
+                {
                     throw new IOException("Snapshot does not reproduce this patch. Use text editing instead.");
+                }
+
                 preview = regenerated;
-                    undo.Clear();
+                undo.Clear();
                 redo.Clear();
                 activePane = requestedPane = EditorPane.Switchers;
                 ResetGeneratedBrowser();
@@ -1171,17 +1441,21 @@ namespace PartSculptor.FuelSwitchConfigurator
                 RestoreEdit(old);
                 preview = oldPreview;
                 Volume.RestoreResourceVolumes(oldVolumes);
-                foreach (var entry in oldSections) previewSections[entry.Key] = entry.Value;
+                foreach (var entry in oldSections)
+                {
+                    previewSections[entry.Key] = entry.Value;
+                }
+
                 BrowserStatus("Visual load failed: " + e.Message, true);
             }
         }
-        void ProcessGeneratedBrowser()
+        private void ProcessGeneratedBrowser()
         {
             if (openGeneratedBrowser)
             {
                 openGeneratedBrowser = false;
                 generatedBrowser = true;
-                    RefreshGeneratedFiles();
+                RefreshGeneratedFiles();
                 GUI.FocusControl(null);
             }
             if (browseExports != requestedBrowseExports && !GeneratedDirty)
@@ -1213,7 +1487,10 @@ namespace PartSculptor.FuelSwitchConfigurator
             if (deleteGeneratedRequested)
             {
                 deleteGeneratedRequested = false;
-                if (!GeneratedDirty && pendingDelete != null) DeleteGeneratedFile();
+                if (!GeneratedDirty && pendingDelete != null)
+                {
+                    DeleteGeneratedFile();
+                }
             }
             if (pendingVisualLoad != null)
             {
@@ -1230,95 +1507,138 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
         }
 
-        string GeneratedDirectory()
+        private string GeneratedDirectory()
         {
             return Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor/Exported_Patches");
         }
 
-        string ExportsDirectory()
+        private string ExportsDirectory()
         {
             return Path.Combine(KSPUtil.ApplicationRootPath, "FuelSwitchConfiguratorExports");
         }
-        string BrowserDirectory()
+        private string BrowserDirectory()
         {
             return browseExports ? ExportsDirectory() : GeneratedDirectory();
         }
 
-        bool ExistingGeneratedPatch()
+        private bool ExistingGeneratedPatch()
         {
             string target = "@PART[" + configPartName + "]:";
             foreach (string dir in new[] { GeneratedDirectory(), Path.Combine(KSPUtil.ApplicationRootPath, "GameData/FuelSwitchConfigurator/Generated") })
             {
-                if (!Directory.Exists(dir)) continue;
-                if (File.Exists(Path.Combine(dir, part.partInfo.name + ".cfg"))) return true;
+                if (!Directory.Exists(dir))
+                {
+                    continue;
+                }
+
+                if (File.Exists(Path.Combine(dir, part.partInfo.name + ".cfg")))
+                {
+                    return true;
+                }
+
                 if (Directory.EnumerateFiles(dir, "*.cfg").Any(file =>
-                    File.ReadLines(file).Any(line => line.TrimStart().StartsWith(target, StringComparison.Ordinal)))) return true;
+                    File.ReadLines(file).Any(line => line.TrimStart().StartsWith(target, StringComparison.Ordinal))))
+                {
+                    return true;
+                }
             }
             return false;
         }
 
-        string PatchFileName()
+        private string PatchFileName()
         {
             string name = (patchName ?? "").Trim();
             if (name.EndsWith(".cfg", StringComparison.OrdinalIgnoreCase))
+            {
                 name = name.Substring(0, name.Length - 4);
+            }
+
             if (string.IsNullOrWhiteSpace(name) || name.EndsWith(".") || name.EndsWith(" ") ||
                 name.Any(c => char.IsControl(c) || "<>:\"/\\|?*".IndexOf(c) >= 0))
+            {
                 throw new Exception("Enter a valid patch filename without a directory path.");
+            }
+
             string stem = name.Split('.')[0].ToUpperInvariant();
-            if (new[] { "CON", "PRN", "AUX", "NUL" }.Contains(stem) ||
-                (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && stem[3] >= '1' && stem[3] <= '9'))
-                throw new Exception("Reserved patch filename.");
-            return name + ".cfg";
+            return new[] { "CON", "PRN", "AUX", "NUL" }.Contains(stem) ||
+                (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && stem[3] >= '1' && stem[3] <= '9')
+                ? throw new Exception("Reserved patch filename.")
+                : name + ".cfg";
         }
 
-        static bool IsSwitcher(string n)
+        private static bool IsSwitcher(string n)
         {
             return n == "ModuleB9PartSwitch" || n == "FSfuelSwitch" || n == "InterstellarFuelSwitch";
         }
         // Resolve tank types instead of assuming every B9 switcher manages fuel.
         // Unknown tank definitions are treated conservatively as potential fuel switches.
-        static bool IsResourceSwitcher(ConfigNode module, ConfigNode[] tankDefs)
+        private static bool IsResourceSwitcher(ConfigNode module, ConfigNode[] tankDefs)
         {
             string name = module.GetValue("name");
-            if (name != "ModuleB9PartSwitch") return IsSwitcher(name);
+            if (name != "ModuleB9PartSwitch")
+            {
+                return IsSwitcher(name);
+            }
+
             foreach (var subtype in module.GetNodes("SUBTYPE"))
             {
-                if (subtype.HasNode("RESOURCE")) return true;
+                if (subtype.HasNode("RESOURCE"))
+                {
+                    return true;
+                }
+
                 string tank = subtype.GetValue("tankType");
-                if (string.IsNullOrWhiteSpace(tank)) continue;
+                if (string.IsNullOrWhiteSpace(tank))
+                {
+                    continue;
+                }
+
                 var definitions = tankDefs.Where(d => d.GetValue("name") == tank).ToArray();
-                if (definitions.Length == 0 && tank == "Structural") continue;
-                if (definitions.Length != 1 || definitions[0].HasNode("RESOURCE")) return true;
+                if (definitions.Length == 0 && tank == "Structural")
+                {
+                    continue;
+                }
+
+                if (definitions.Length != 1 || definitions[0].HasNode("RESOURCE"))
+                {
+                    return true;
+                }
             }
             return false;
         }
 
-        static double Number(ConfigNode n, string key, double fallback)
+        private static double Number(ConfigNode n, string key, double fallback)
         {
             string v = n.GetValue(key);
             if (v == null)
+            {
                 return fallback;
+            }
+
             double d;
-            if (!double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsNaN(d) || double.IsInfinity(d)) throw new Exception("Invalid " + key + ": " + v);
-            return d;
+            return !double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out d) || double.IsNaN(d) || double.IsInfinity(d)
+                ? throw new Exception("Invalid " + key + ": " + v)
+                : d;
         }
-        static bool NonZero(ConfigNode n, string key)
+        private static bool NonZero(ConfigNode n, string key)
         {
             return Number(n, key, 0) != 0;
         }
-        static string[] Split(string s, char c)
+        private static string[] Split(string s, char c)
         {
             return (s ?? "").Split(c).Select(x => x.Trim()).ToArray();
         }
-        void ImportExisting()
+        private void ImportExisting()
         {
             // Read effective part definitions, not the currently selected fuel load.
             string path = Path.Combine(KSPUtil.ApplicationRootPath, "GameData/ModuleManager.ConfigCache");
             ConfigNode root = null;
             if (File.Exists(path))
             {
-                try { root = ConfigNode.Load(path); }
+                try
+                {
+                    root = ConfigNode.Load(path);
+                }
                 catch (Exception e) { Log.Warning("[FuelSwitchConfigurator] Cache read failed: " + e.Message); }
             }
             var all = root == null ? new ConfigNode[0] : root.GetNodes("UrlConfig");
@@ -1330,30 +1650,56 @@ namespace PartSculptor.FuelSwitchConfigurator
             if (parts.Length != 1)
             {
                 if (part.Modules.Cast<PartModule>().Any(m => IsSwitcher(m.moduleName)))
+                {
                     throw new Exception("Cannot uniquely identify effective part definition.");
+                }
+
                 return;
             }
             configPartName = parts[0].GetValue("name");
             originalPartMass = Number(parts[0], "mass", originalPartMass);
             originalPartCost = Number(parts[0], "cost", originalPartCost);
             var modules = parts[0].GetNodes("MODULE");
-            if (!sculptedMode && ExistingGeneratedPatch()) RestrictReplacement("Existing generated patch must be removed before replacement and KSP restarted");
+            if (!sculptedMode && ExistingGeneratedPatch())
+            {
+                RestrictReplacement("Existing generated patch must be removed before replacement and KSP restarted");
+            }
+
             var candidates = modules.Where(m => IsResourceSwitcher(m, tankDefs)).ToArray();
             originalConfig = ConfigEmitter.OriginalFuelConfig(parts[0], candidates, tankDefs);
             verifiedCosmeticB9 = root != null &&
                 modules.Any(m => m.GetValue("name") == "ModuleB9PartSwitch") &&
                 !candidates.Any(m => m.GetValue("name") == "ModuleB9PartSwitch");
             if (modules.Any(m => m.GetValue("name") == "ModuleB9PartSwitch" && m.GetValue("moduleID") == "FSCFuel" && !candidates.Contains(m)))
+            {
                 RestrictReplacement("Existing non-resource B9 module uses reserved FSCFuel moduleID.");
+            }
+
             if (candidates.Length == 0)
+            {
                 return;
-            if (candidates.Length > 1) RestrictReplacement("Multiple fuel switch modules; imported setups cannot safely replace independent modules");
-            if (root == null) RestrictReplacement("ModuleManager cache unavailable; effective replacement cannot be verified");
+            }
+
+            if (candidates.Length > 1)
+            {
+                RestrictReplacement("Multiple fuel switch modules; imported setups cannot safely replace independent modules");
+            }
+
+            if (root == null)
+            {
+                RestrictReplacement("ModuleManager cache unavailable; effective replacement cannot be verified");
+            }
+
             if (modules.Any(m => new[] { "FSmeshSwitch", "FStextureSwitch", "FStextureSwitch2", "InterstellarMeshSwitch", "InterstellarTextureSwitch", "InterstellarTextureSwitch2" }.Contains(m.GetValue("name"))))
             {
                 if (candidates.Length == 1 && candidates[0].GetValue("name") == "ModuleB9PartSwitch")
+                {
                     RestrictConversion("Potential linked mesh or texture switch");
-                else RestrictEditing("Potential linked mesh or texture switch");
+                }
+                else
+                {
+                    RestrictEditing("Potential linked mesh or texture switch");
+                }
             }
             b9 = fs = ifs = false;
             foreach (var candidate in candidates)
@@ -1372,17 +1718,28 @@ namespace PartSculptor.FuelSwitchConfigurator
                     Log.Warning("[FuelSwitchConfigurator] Import failed: " + type + ": " + e.Message);
                 }
             }
-            if (setups.Count == 0) throw new Exception(replacementProblems.Count == 0 ? "No importable configurations." : string.Join("\n", replacementProblems.ToArray()));
+            if (setups.Count == 0)
+            {
+                throw new Exception(replacementProblems.Count == 0 ? "No importable configurations." : string.Join("\n", replacementProblems.ToArray()));
+            }
+
             imported = candidates[0];
             sourceIndex = Array.IndexOf(modules.Where(m => m.GetValue("name") == imported.GetValue("name")).ToArray(), imported);
-            foreach (var f in setups.SelectMany(x => x.Fuels)) originalResources.Add(f.Name);
+            foreach (var f in setups.SelectMany(x => x.Fuels))
+            {
+                originalResources.Add(f.Name);
+            }
+
             for (int i = 0; i < setups.Count; i++)
             {
                 string n = setups[i].Name.Trim();
                 if (!SafeSetupName(n) || setups.Take(i).Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)))
                 {
                     int number = i + 1;
-                    do { n = "Tank" + number++; }
+                    do
+                    {
+                        n = "Tank" + number++;
+                    }
                     while (setups.Where((x, index) => index != i).Any(x => string.Equals(x.Name, n, StringComparison.OrdinalIgnoreCase)));
                 }
                 setups[i].Name = n;
@@ -1394,33 +1751,62 @@ namespace PartSculptor.FuelSwitchConfigurator
             SetStatus("Imported " + setups.Count + " configurations from " + candidates.Length + " fuel switch module(s).", false);
         }
 
-        static string ImportLabel(string label, string fallback)
+        private static string ImportLabel(string label, string fallback)
         {
-            if (string.IsNullOrWhiteSpace(label)) label = fallback;
-            if (label.StartsWith("#")) label = KSP.Localization.Localizer.Format(label);
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                label = fallback;
+            }
+
+            if (label.StartsWith("#"))
+            {
+                label = KSP.Localization.Localizer.Format(label);
+            }
+
             return label;
         }
 
-        void ImportModule(ConfigNode imported, ConfigNode[] modules, ConfigNode[] tankDefs)
+        private void ImportModule(ConfigNode imported, ConfigNode[] modules, ConfigNode[] tankDefs)
         {
             string name = imported.GetValue("name");
             if (name == "ModuleB9PartSwitch")
             {
-                if (string.Equals(imported.GetValue("switchInFlight"), "true", StringComparison.OrdinalIgnoreCase)) RestrictConversion("In-flight B9 switching requires manual conversion.");
+                if (string.Equals(imported.GetValue("switchInFlight"), "true", StringComparison.OrdinalIgnoreCase))
+                {
+                    RestrictConversion("In-flight B9 switching requires manual conversion.");
+                }
+
                 string id = imported.GetValue("moduleID");
                 foreach (ConfigNode child in imported.nodes)
-                    if (child.name != "SUBTYPE") RestrictEditing("B9 module " + id + ": unsupported node " + child.name);
+                {
+                    if (child.name != "SUBTYPE")
+                    {
+                        RestrictEditing("B9 module " + id + ": unsupported node " + child.name);
+                    }
+                }
+
                 foreach (ConfigNode.Value value in imported.values)
+                {
                     if (!new[] { "name", "moduleID", "baseVolume", "switcherDescription", "switcherDescriptionPlural", "uiGroupName", "uiGroupDisplayName", "switchInFlight", "parentID", "affectDragCubes", "affectFARVoxels", "advancedTweakablesOnly", "currentSubtype" }.Contains(value.name))
+                    {
                         RestrictEditing("B9 module " + id + ": unsupported setting " + value.name);
+                    }
+                }
+
                 if (!string.IsNullOrEmpty(id) && modules.Count(m => m.GetValue("name") == "ModuleB9PartSwitch" && m.GetValue("moduleID") == id) != 1)
+                {
                     RestrictReplacement("Duplicate B9 moduleID prevents safe editing.");
-                var children = modules.Where(m => m.GetValue("name") == "ModuleB9PartSwitch" &&
+                }
+
+                string[] children = modules.Where(m => m.GetValue("name") == "ModuleB9PartSwitch" &&
                     !string.IsNullOrEmpty(id) && m.GetValue("parentID") == id).Select(m => m.GetValue("moduleID") ?? "(unnamed)").ToArray();
                 if (children.Length > 0 || imported.HasValue("parentID"))
+                {
                     RestrictConversion("B9 fuel switcher " + id + " is linked to " +
                         string.Join(", ", children.Concat(imported.HasValue("parentID") ? new[] { imported.GetValue("parentID") } : new string[0]).ToArray()) +
                         " (linked volume adjustments are preserved in B9-only output).");
+                }
+
                 int subtypeIndex = 0;
                 foreach (var t in imported.GetNodes("SUBTYPE"))
                 {
@@ -1429,17 +1815,34 @@ namespace PartSculptor.FuelSwitchConfigurator
                     try
                     {
                         foreach (ConfigNode child in t.nodes)
+                        {
                             RestrictEditing(context + "unsupported node " + child.name);
+                        }
+
                         foreach (ConfigNode.Value value in t.values)
+                        {
                             if (!new[] { "name", "title", "tankType", "volumeAdded", "volumeMultiplier", "descriptionSummary", "descriptionDetail", "primaryColor", "secondaryColor", "addedMass", "addedCost", "percentFilled", "resourcesTweakable", "upgradeRequired", "defaultSubtypePriority" }.Contains(value.name))
+                            {
                                 RestrictEditing(context + "unsupported setting " + value.name);
+                            }
+                        }
+
                         foreach (string key in new[] { "addedMass", "addedCost", "upgradeRequired", "resourcesTweakable" })
+                        {
                             if (t.HasValue(key) && key != "addedMass" && key != "addedCost")
+                            {
                                 RestrictConversion(context + key + " cannot be preserved in another switcher.");
-                        if (t.HasNode("RESOURCE")) throw new Exception("B9 subtype resource overrides require a dedicated importer.");
+                            }
+                        }
+
+                        if (t.HasNode("RESOURCE"))
+                        {
+                            throw new Exception("B9 subtype resource overrides require a dedicated importer.");
+                        }
+
                         string tank = t.GetValue("tankType") ?? "Structural";
                         var defs = tankDefs.Where(x => x.GetValue("name") == tank).ToArray();
-                        var setup = new Setup
+                        Setup setup = new Setup
                         {
                             Name = ImportLabel(t.GetValue("title") ?? t.GetValue("name"), "Tank"),
                             OriginalSubtype = t,
@@ -1449,29 +1852,58 @@ namespace PartSculptor.FuelSwitchConfigurator
                         };
                         if (tank != "Structural")
                         {
-                            if (defs.Length != 1) throw new Exception("Missing or ambiguous B9 tank type: " + tank);
+                            if (defs.Length != 1)
+                            {
+                                throw new Exception("Missing or ambiguous B9 tank type: " + tank);
+                            }
+
                             var d = defs[0];
                             setup.OriginalTank = d;
                             foreach (ConfigNode.Value value in d.values)
+                            {
                                 if (!new[] { "name", "tankMass", "tankCost" }.Contains(value.name))
+                                {
                                     RestrictEditing("B9 tank " + tank + ": unsupported setting " + value.name);
+                                }
+                            }
+
                             foreach (ConfigNode child in d.nodes)
-                                if (child.name != "RESOURCE") RestrictEditing("B9 tank " + tank + ": unsupported node " + child.name);
+                            {
+                                if (child.name != "RESOURCE")
+                                {
+                                    RestrictEditing("B9 tank " + tank + ": unsupported node " + child.name);
+                                }
+                            }
                             // Tank-type mass/cost coefficients are converted at nominal B9 volume.
                             double volume = setup.B9Volume;
-                            if (!(volume > 0)) throw new Exception("B9 tank has no positive base volume.");
+                            if (!(volume > 0))
+                            {
+                                throw new Exception("B9 tank has no positive base volume.");
+                            }
+
                             foreach (var r in d.GetNodes("RESOURCE"))
                             {
                                 string resourceName = r.GetValue("name");
                                 foreach (ConfigNode.Value value in r.values)
+                                {
                                     if (!new[] { "name", "unitsPerVolume", "percentFilled" }.Contains(value.name))
+                                    {
                                         RestrictEditing("B9 tank " + tank + " resource " + resourceName + ": unsupported setting " + value.name);
+                                    }
+                                }
+
                                 foreach (ConfigNode child in r.nodes)
+                                {
                                     RestrictEditing("B9 tank " + tank + " resource " + resourceName + ": unsupported node " + child.name);
+                                }
+
                                 double capacity = volume * Number(r, "unitsPerVolume", 0);
                                 double fill = Number(r, "percentFilled", Number(t, "percentFilled", Number(d, "percentFilled", 100)));
                                 if (string.IsNullOrEmpty(resourceName) || capacity <= 0 || double.IsInfinity(capacity) || fill < 0 || fill > 100)
+                                {
                                     throw new Exception("Invalid B9 resource definition: " + resourceName);
+                                }
+
                                 setup.Fuels.Add(new Fuel(resourceName, Fmt(capacity), Fmt(fill)));
                             }
                         }
@@ -1483,39 +1915,78 @@ namespace PartSculptor.FuelSwitchConfigurator
             else
             {
                 if (string.Equals(imported.GetValue("availableInFlight"), "true", StringComparison.OrdinalIgnoreCase))
+                {
                     RestrictEditing(name + ": in-flight switching must be preserved.");
+                }
+
                 foreach (ConfigNode child in imported.nodes)
+                {
                     RestrictEditing(name + ": unsupported node " + child.name);
+                }
+
                 foreach (ConfigNode.Value value in imported.values)
+                {
                     if (!new[] { "name", "resourceNames", "resourceAmounts", "tankSwitchNames", "tankGuiNames", "availableInEditor", "availableInFlight", "displayCurrentTankCost", "displayTankCost", "tankMass", "tankCost", "tankResourceMassDivider", "initialResourceAmounts", "basePartMass", "resourceMassDivider", "tankTechReq", "tankTechReqs" }.Contains(value.name))
+                    {
                         RestrictEditing(name + ": unsupported setting " + value.name);
+                    }
+                }
+
                 foreach (string key in new[] { "resourceNames", "resourceAmounts", "initialResourceAmounts", "tankSwitchNames", "tankGuiNames" })
-                    if (imported.GetValues(key).Length > 1) RestrictReplacement(name + ": repeated " + key + " fields cannot safely be patched.");
-                var names = Split(imported.GetValue("resourceNames"), ';');
-                var amounts = Split(imported.GetValue("resourceAmounts"), ';');
-                var initial = imported.HasValue("initialResourceAmounts") ? Split(imported.GetValue("initialResourceAmounts"), ';') : null;
-                if (initial != null && initial.Length != names.Length) RestrictReplacement(name + ": initial resource configuration counts do not match.");
-                var labels = Split(imported.GetValue("tankSwitchNames") ?? imported.GetValue("tankGuiNames"), ';');
-                if (names.Length != amounts.Length) RestrictReplacement(name + ": resource configuration counts do not match.");
+                {
+                    if (imported.GetValues(key).Length > 1)
+                    {
+                        RestrictReplacement(name + ": repeated " + key + " fields cannot safely be patched.");
+                    }
+                }
+
+                string[] names = Split(imported.GetValue("resourceNames"), ';');
+                string[] amounts = Split(imported.GetValue("resourceAmounts"), ';');
+                string[] initial = imported.HasValue("initialResourceAmounts") ? Split(imported.GetValue("initialResourceAmounts"), ';') : null;
+                if (initial != null && initial.Length != names.Length)
+                {
+                    RestrictReplacement(name + ": initial resource configuration counts do not match.");
+                }
+
+                string[] labels = Split(imported.GetValue("tankSwitchNames") ?? imported.GetValue("tankGuiNames"), ';');
+                if (names.Length != amounts.Length)
+                {
+                    RestrictReplacement(name + ": resource configuration counts do not match.");
+                }
+
                 foreach (string key in new[]
                 {
                     "tankResourceMassDivider","resourceMassDivider","tankTechReq","tankTechReqs"
-                }) if (imported.HasValue(key) && Split(imported.GetValue(key), ';').Any(v => v != "0" && v != "0.0" && v != "")) RestrictEditing(name + ": unsupported fuel switch setting: " + key);
+                })
+                {
+                    if (imported.HasValue(key) && Split(imported.GetValue(key), ';').Any(v => v != "0" && v != "0.0" && v != ""))
+                    {
+                        RestrictEditing(name + ": unsupported fuel switch setting: " + key);
+                    }
+                }
+
                 for (int i = 0; i < names.Length; i++)
                 {
                     try
                     {
-                        var setup = new Setup
+                        Setup setup = new Setup
                         {
                             Name = ImportLabel(labels.Length == names.Length ? labels[i] : null, string.Join(" + ", Split(names[i], ','))),
                             OriginalIndex = i,
                             MetadataIndex = i
                         };
                         if (i >= amounts.Length || (initial != null && i >= initial.Length))
+                        {
                             throw new Exception("Missing capacity or initial amount list.");
-                        var rs = Split(names[i], ',');
-                        var vs = Split(amounts[i], ',');
-                        if (rs.Length != vs.Length) throw new Exception("Resource and capacity counts do not match.");
+                        }
+
+                        string[] rs = Split(names[i], ',');
+                        string[] vs = Split(amounts[i], ',');
+                        if (rs.Length != vs.Length)
+                        {
+                            throw new Exception("Resource and capacity counts do not match.");
+                        }
+
                         for (int j = 0; j < rs.Length; j++)
                         {
                             if (rs[j] == "Structural" || rs[j] == "" && vs[j] == "0")
@@ -1524,10 +1995,18 @@ namespace PartSculptor.FuelSwitchConfigurator
                                 continue;
                             }
                             double capacity = Parse(vs[j]);
-                            var fills = initial == null ? vs : Split(initial[i], ',');
-                            if (fills.Length != rs.Length) throw new Exception("Initial resource counts do not match.");
+                            string[] fills = initial == null ? vs : Split(initial[i], ',');
+                            if (fills.Length != rs.Length)
+                            {
+                                throw new Exception("Initial resource counts do not match.");
+                            }
+
                             double amount = Parse(fills[j]);
-                            if (capacity <= 0 || amount < 0 || amount > capacity) throw new Exception("Invalid imported resource amounts.");
+                            if (capacity <= 0 || amount < 0 || amount > capacity)
+                            {
+                                throw new Exception("Invalid imported resource amounts.");
+                            }
+
                             setup.Fuels.Add(new Fuel(rs[j], vs[j], Fmt((amount / capacity) * 100)));
                         }
                         setups.Add(setup);
@@ -1536,33 +2015,44 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
             }
         }
-        void SetStatus(string message, bool warning)
+        private void SetStatus(string message, bool warning)
         {
             error = message;
             statusIsWarning = warning;
         }
 
-        bool HasConfiguration { get { return part != null || externalImport || loadedGeneratedPath != null; } }
+        private bool HasConfiguration => part != null || externalImport || loadedGeneratedPath != null;
 
-        void CopySetupResources(Setup source, Setup target)
+        private void CopySetupResources(Setup source, Setup target)
         {
             try
             {
-                if (source == target) return;
+                if (source == target)
+                {
+                    return;
+                }
                 // Restricted imports may change values, never the resource identities/order.
                 if (RestrictedEdit && !target.Fuels.Select(f => f.Name).SequenceEqual(source.Fuels.Select(f => f.Name)))
+                {
                     throw new Exception("Restricted editing requires identical resource names and order.");
-                var proposed = new Setup();
+                }
+
+                Setup proposed = new Setup();
                 foreach (var fuel in source.Fuels)
                 {
                     double capacity = Parse(fuel.Capacity), fill = Parse(fuel.Fill);
                     if (capacity <= 0 || fill < 0 || fill > 100 || PartResourceLibrary.Instance.GetDefinition(fuel.Name) == null)
+                    {
                         throw new Exception("Invalid source resource: " + fuel.Name);
+                    }
+
                     proposed.Fuels.Add(new Fuel(fuel.Name, fuel.Capacity, fuel.Fill));
                 }
                 double limit = Volume.SetupLimit(target);
                 if (proposed.Fuels.Count > 0 && (!(limit > 0) || Volume.UsedVolume(proposed) > limit + Math.Max(1e-9, limit * 1e-10)))
+                {
                     throw new Exception("Source resources exceed the destination tank capacity.");
+                }
                 // Commit atomically; retain the target's name, mass/cost, original tank and subtype metadata.
                 target.Fuels = proposed.Fuels;
                 GUI.FocusControl(null);
@@ -1572,12 +2062,31 @@ namespace PartSculptor.FuelSwitchConfigurator
         }
 
         // Presets are portable resource ratios, not snapshots of part-specific switcher metadata.
-        [Serializable] class PresetFuel { public string name; public double weight, fill; }
-        [Serializable] class PresetSetup { public string name; public PresetFuel[] fuels; }
-        [Serializable] class FuelPreset { public string name, category; public bool group; public PresetSetup[] setups; }
-        [Serializable] class PresetDocument { public int version; public FuelPreset[] presets; }
-        static bool PositiveFinite(double x) { return x > 0 && !double.IsInfinity(x) && !double.IsNaN(x); }
-        void ImportExternal(bool clipboard)
+        [Serializable]
+        private class PresetFuel
+        {
+            public string name; public double weight, fill;
+        }
+        [Serializable]
+        private class PresetSetup
+        {
+            public string name; public PresetFuel[] fuels;
+        }
+        [Serializable]
+        private class FuelPreset
+        {
+            public string name, category; public bool group; public PresetSetup[] setups;
+        }
+        [Serializable]
+        private class PresetDocument
+        {
+            public int version; public FuelPreset[] presets;
+        }
+        private static bool PositiveFinite(double x)
+        {
+            return x > 0 && !double.IsInfinity(x) && !double.IsNaN(x);
+        }
+        private void ImportExternal(bool clipboard)
         {
             string temp = null;
             try
@@ -1585,77 +2094,154 @@ namespace PartSculptor.FuelSwitchConfigurator
                 string path = importPath.Trim().Trim('"');
                 if (clipboard)
                 {
-                    temp = Path.GetTempFileName(); File.WriteAllText(temp, GUIUtility.systemCopyBuffer); path = temp;
+                    temp = Path.GetTempFileName();
+                    File.WriteAllText(temp, GUIUtility.systemCopyBuffer);
+                    path = temp;
                 }
-                ConfigNode root = ConfigNode.Load(path);
-                if (root == null) throw new Exception("Cannot read configuration.");
+                var root = ConfigNode.Load(path) ?? throw new Exception("Cannot read configuration.");
+
                 var parts = root.nodes.Cast<ConfigNode>().Where(n => n.name == "PART" || n.name.StartsWith("PART:NEEDS[", StringComparison.Ordinal)).ToArray();
-                if (parts.Length > 1) throw new Exception("Import one PART at a time.");
-                ConfigNode definition = parts.Length == 1 ? parts[0] : root;
+                if (parts.Length > 1)
+                {
+                    throw new Exception("Import one PART at a time.");
+                }
+
+                var definition = parts.Length == 1 ? parts[0] : root;
                 var modules = definition.nodes.Cast<ConfigNode>().Where(n => n.name == "MODULE" || n.name.StartsWith("MODULE:NEEDS[", StringComparison.Ordinal)).ToArray();
                 var localTanks = root.nodes.Cast<ConfigNode>().Where(n => n.name == "B9_TANK_TYPE" || n.name.StartsWith("B9_TANK_TYPE:NEEDS[", StringComparison.Ordinal)).ToArray();
                 var tanks = localTanks.Concat(GameDatabase.Instance.GetConfigNodes("B9_TANK_TYPE").Where(n => !localTanks.Any(t => t.GetValue("name") == n.GetValue("name")))).ToArray();
                 var candidates = modules.Where(n => IsResourceSwitcher(n, tanks)).ToArray();
-                if (candidates.Length > 1) throw new Exception("Provide a plain CFG with only one resource-switching MODULE.");
+                if (candidates.Length > 1)
+                {
+                    throw new Exception("Provide a plain CFG with only one resource-switching MODULE.");
+                }
+
                 if (root.nodes.Cast<ConfigNode>().Any(n => n.name.StartsWith("@", StringComparison.Ordinal) || n.name.StartsWith("%", StringComparison.Ordinal)))
+                {
                     throw new Exception("ModuleManager patch operations are not imported; provide a resolved PART or plain MODULE.");
-                if (candidates.Length == 0 && !definition.HasNode("RESOURCE")) throw new Exception("No supported fuel module or stock resources found.");
+                }
+
+                if (candidates.Length == 0 && !definition.HasNode("RESOURCE"))
+                {
+                    throw new Exception("No supported fuel module or stock resources found.");
+                }
                 // Parse transactionally. External imports are independent of installed parts.
                 var old = CaptureEdit();
                 try
                 {
-                    setups.Clear(); replacementProblems.Clear(); restrictedProblems.Clear(); conversionProblems.Clear(); importProblem = "";
+                    setups.Clear();
+                    replacementProblems.Clear();
+                    restrictedProblems.Clear();
+                    conversionProblems.Clear();
+                    importProblem = "";
                     imported = candidates.FirstOrDefault();
                     sourceIndex = imported == null ? -1 : Array.IndexOf(modules.Where(n => n.GetValue("name") == imported.GetValue("name")).ToArray(), imported);
                     configPartName = parts.Length == 1 ? definition.GetValue("name") : (part != null ? part.partInfo.name : "ExternalTank");
-                    if (!Safe(configPartName)) throw new Exception("Invalid or missing PART name.");
+                    if (!Safe(configPartName))
+                    {
+                        throw new Exception("Invalid or missing PART name.");
+                    }
+
                     originalPartMass = Number(definition, "mass", part != null ? old.OriginalMass : double.NaN);
                     originalPartCost = Number(definition, "cost", part != null ? old.OriginalCost : double.NaN);
                     Volume.LoadResourceVolumes();
-                    if (imported != null) ImportModule(imported, modules, tanks);
+                    if (imported != null)
+                    {
+                        ImportModule(imported, modules, tanks);
+                    }
                     else
                     {
-                        var setup = new Setup { Name = "Original" };
-                        foreach (ConfigNode node in definition.GetNodes("RESOURCE"))
+                        Setup setup = new Setup { Name = "Original" };
+                        foreach (var node in definition.GetNodes("RESOURCE"))
                         {
-                            string resource = node.GetValue("name"); double cap = Number(node, "maxAmount", 0), amount = Number(node, "amount", cap);
-                            if (!Safe(resource) || !(cap > 0) || amount < 0 || amount > cap) throw new Exception("Invalid stock resource: " + resource);
+                            string resource = node.GetValue("name");
+                            double cap = Number(node, "maxAmount", 0), amount = Number(node, "amount", cap);
+                            if (!Safe(resource) || !(cap > 0) || amount < 0 || amount > cap)
+                            {
+                                throw new Exception("Invalid stock resource: " + resource);
+                            }
+
                             setup.Fuels.Add(new Fuel(resource, Fmt(cap), Fmt(100 * amount / cap)));
                         }
                         setups.Add(setup);
                     }
-                    if (setups.Count == 0 || replacementProblems.Count > 0) throw new Exception(string.Join("; ", replacementProblems.ToArray()) + " No complete import available.");
-                    var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (setups.Count == 0 || replacementProblems.Count > 0)
+                    {
+                        throw new Exception(string.Join("; ", replacementProblems.ToArray()) + " No complete import available.");
+                    }
+
+                    HashSet<string> usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     for (int i = 0; i < setups.Count; i++)
                     {
-                        var x = setups[i]; string name = x.Name; int suffix = 1;
-                        while (!SafeSetupName(name) || !usedNames.Add(name)) name = "Tank" + (i + 1) + "_" + suffix++;
-                        x.Name = x.ImportedDisplayName = name; x.OriginalResourceNames = x.Fuels.Select(f => f.Name).ToArray();
+                        var x = setups[i];
+                        string name = x.Name;
+                        int suffix = 1;
+                        while (!SafeSetupName(name) || !usedNames.Add(name))
+                        {
+                            name = "Tank" + (i + 1) + "_" + suffix++;
+                        }
+
+                        x.Name = x.ImportedDisplayName = name;
+                        x.OriginalResourceNames = x.Fuels.Select(f => f.Name).ToArray();
                         x.OriginalCapacityLiters = Volume.UsedVolume(x);
                     }
-                    originalSetupCount = setups.Count; LoadMassCost();
-                    if (replacementProblems.Count > 0) throw new Exception(string.Join("; ", replacementProblems.ToArray()));
-                    originalResources.Clear(); foreach (var f in setups.SelectMany(x => x.Fuels)) originalResources.Add(f.Name);
+                    originalSetupCount = setups.Count;
+                    LoadMassCost();
+                    if (replacementProblems.Count > 0)
+                    {
+                        throw new Exception(string.Join("; ", replacementProblems.ToArray()));
+                    }
+
+                    originalResources.Clear();
+                    foreach (var f in setups.SelectMany(x => x.Fuels))
+                    {
+                        originalResources.Add(f.Name);
+                    }
+
                     ResetVolumeOptions();
-                    tankVolumeLiters = setups.Max(x => x.OriginalCapacityLiters); partVolumeLiters = 0;
+                    tankVolumeLiters = setups.Max(x => x.OriginalCapacityLiters);
+                    partVolumeLiters = 0;
                     volumeProblem = "External import: capacity inferred from the largest supplied setup (no model measurement).";
                     originalConfig = ConfigEmitter.OriginalFuelConfig(definition, candidates, tanks);
                     loadedGeneratedPath = loadedGeneratedOriginal = null;
-                    tab = 0; defaultChanged = false; externalImport = true; dropInConfig = true; ignoreUnsupported = false;
-                    verifiedCosmeticB9 = false; stock = imported == null; b9 = imported != null && imported.GetValue("name") == "ModuleB9PartSwitch";
-                    fs = imported != null && imported.GetValue("name") == "FSfuelSwitch"; ifs = imported != null && imported.GetValue("name") == "InterstellarFuelSwitch";
-                    patchName = configPartName + "-external-fuelSwitchPatch"; replaceExisting = false;
-                    preview = ""; previewSections.Clear();
+                    tab = 0;
+                    defaultChanged = false;
+                    externalImport = true;
+                    dropInConfig = true;
+                    ignoreUnsupported = false;
+                    verifiedCosmeticB9 = false;
+                    stock = imported == null;
+                    b9 = imported != null && imported.GetValue("name") == "ModuleB9PartSwitch";
+                    fs = imported != null && imported.GetValue("name") == "FSfuelSwitch";
+                    ifs = imported != null && imported.GetValue("name") == "InterstellarFuelSwitch";
+                    patchName = configPartName + "-external-fuelSwitchPatch";
+                    replaceExisting = false;
+                    preview = "";
+                    previewSections.Clear();
                     SetStatus("Imported " + setups.Count + " setups from external configuration.", false);
                 }
                 catch { RestoreEdit(old); throw; }
             }
             catch (Exception e) { SetStatus("Import failed: " + e.Message, true); }
-            finally { if (temp != null) try { File.Delete(temp); } catch (IOException) { } }
+            finally
+            {
+                if (temp != null)
+                {
+                    try
+                    {
+                        File.Delete(temp);
+                    }
+                    catch (IOException) { }
+                }
+            }
         }
-        void ApplyTankRatio()
+        private void ApplyTankRatio()
         {
-            if (RestrictedEdit || selectedRatio == null || !setups.Contains(ratioSetup) || !(Volume.SetupLimit(ratioSetup) > 0)) return;
+            if (RestrictedEdit || selectedRatio == null || !setups.Contains(ratioSetup) || !(Volume.SetupLimit(ratioSetup) > 0))
+            {
+                return;
+            }
+
             try
             {
                 // Replace the entire resource list, regardless of previous allocation.
@@ -1667,12 +2253,20 @@ namespace PartSculptor.FuelSwitchConfigurator
             catch (Exception e) { SetStatus(e.Message, true); }
         }
 
-        void OpenResourcePicker(Setup setup)
+        private void OpenResourcePicker(Setup setup)
         {
-            if (RestrictedEdit) return;
+            if (RestrictedEdit)
+            {
+                return;
+            }
+
             pickerSetup = setup;
             selectedResources.Clear();
-            foreach (var fuel in setup.Fuels) selectedResources.Add(fuel.Name);
+            foreach (var fuel in setup.Fuels)
+            {
+                selectedResources.Add(fuel.Name);
+            }
+
             availableResources = PartResourceLibrary.Instance.resourceDefinitions
                 .Cast<PartResourceDefinition>().Select(x => x.name)
                 .Concat(selectedResources).Distinct().OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -1681,85 +2275,172 @@ namespace PartSculptor.FuelSwitchConfigurator
             pickingResources = true;
         }
 
-        static double Parse(string value)
+        private static double Parse(string value)
         {
             double result;
-            if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) ||
-                double.IsNaN(result) || double.IsInfinity(result)) throw new Exception("Invalid number: " + value);
-            return result;
+            return !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result) ||
+                double.IsNaN(result) || double.IsInfinity(result)
+                ? throw new Exception("Invalid number: " + value)
+                : result;
         }
 
-        static string Fmt(double v)
+        private static string Fmt(double v)
         {
             return v.ToString("G17", CultureInfo.InvariantCulture);
         }
-        static bool Safe(string s)
+        private static bool Safe(string s)
         {
             return !string.IsNullOrEmpty(s) && s.All(c => char.IsLetterOrDigit(c) || c == '_' || c == '-' || c == '.');
         }
-        static bool SafeSetupName(string name)
+        private static bool SafeSetupName(string name)
         {
             return !string.IsNullOrWhiteSpace(name) && name.All(c => char.IsLetterOrDigit(c) || c == ' ' || c == '_' || c == '-' || c == '.' || c == '/');
         }
 
-        void Validate(bool save, bool independentPart = false)
+        private void Validate(bool save, bool independentPart = false)
         {
-            if (externalImport && !dropInConfig) throw new Exception("External imports are drop-in only; select the installed part again to generate a replacement patch.");
-            if (importProblem != "") throw new Exception(importProblem);
-            var blockingProblems = replacementProblems.Where(x => !independentPart || x != "Existing generated patch must be removed before replacement and KSP restarted").ToArray();
-            if (blockingProblems.Length > 0) throw new Exception(string.Join("\n", blockingProblems));
+            if (externalImport && !dropInConfig)
+            {
+                throw new Exception("External imports are drop-in only; select the installed part again to generate a replacement patch.");
+            }
+
+            if (importProblem != "")
+            {
+                throw new Exception(importProblem);
+            }
+
+            string[] blockingProblems = replacementProblems.Where(x => !independentPart || x != "Existing generated patch must be removed before replacement and KSP restarted").ToArray();
+            if (blockingProblems.Length > 0)
+            {
+                throw new Exception(string.Join("\n", blockingProblems));
+            }
+
             if (RestrictedEdit && imported != null && (setups.Count != originalSetupCount ||
                 setups.Where((setup, index) => setup.OriginalIndex != index || setup.OriginalResourceNames == null ||
                     !setup.OriginalResourceNames.SequenceEqual(setup.Fuels.Select(f => f.Name))).Any()))
+            {
                 throw new Exception("Imported setup structure has changed. Re-select the part or enable Ignore unsupported settings.");
+            }
+
             if (RestrictedOutput)
             {
                 string type = imported.GetValue("name");
                 if (stock || b9 != (type == "ModuleB9PartSwitch") || fs != (type == "FSfuelSwitch") || ifs != (type == "InterstellarFuelSwitch"))
+                {
                     throw new Exception("Restricted editing requires selecting only the original fuel switcher.");
+                }
             }
             if (EditB9 && Number(imported, "baseVolume", 0) <= 0 && setups.Any(x => x.OriginalSubtype == null && x.Fuels.Count > 0))
+            {
                 throw new Exception("Cannot add a subtype to a B9 module with no positive baseVolume.");
-            if (save && !dropInConfig && imported != null && !replaceExisting) throw new Exception("Confirm replacement of the imported fuel switcher.");
-            if (!externalImport && part != null && part.Modules.Cast<PartModule>().Any(m => m.moduleName == "ModuleFuelTanks")) throw new Exception("Modular Fuel Tanks is not supported.");
-            if (!externalImport && part != null && imported == null && part.Modules.Cast<PartModule>().Any(m => IsSwitcher(m.moduleName) && !(verifiedCosmeticB9 && m.moduleName == "ModuleB9PartSwitch"))) throw new Exception("Existing switcher could not be safely imported.");
-            if (stock && !b9 && !fs && !ifs && (HasAdjustment(true) || HasAdjustment(false))) throw new Exception("Stock-only output cannot represent switcher mass/cost adjustments. Clear adjustments or select a switcher.");
-            if (!stock && !b9 && !fs && !ifs) throw new Exception("Select at least one output format.");
-            if ((!externalImport && loadedGeneratedPath == null && (part == null || !Safe(part.partInfo.name))) || !Safe(configPartName)) throw new Exception("Unsupported part name.");
-            if (setups.Count == 0) throw new Exception("Add at least one setup.");
+            }
+
+            if (save && !dropInConfig && imported != null && !replaceExisting)
+            {
+                throw new Exception("Confirm replacement of the imported fuel switcher.");
+            }
+
+            if (!externalImport && part != null && part.Modules.Cast<PartModule>().Any(m => m.moduleName == "ModuleFuelTanks"))
+            {
+                throw new Exception("Modular Fuel Tanks is not supported.");
+            }
+
+            if (!externalImport && part != null && imported == null && part.Modules.Cast<PartModule>().Any(m => IsSwitcher(m.moduleName) && !(verifiedCosmeticB9 && m.moduleName == "ModuleB9PartSwitch")))
+            {
+                throw new Exception("Existing switcher could not be safely imported.");
+            }
+
+            if (stock && !b9 && !fs && !ifs && (HasAdjustment(true) || HasAdjustment(false)))
+            {
+                throw new Exception("Stock-only output cannot represent switcher mass/cost adjustments. Clear adjustments or select a switcher.");
+            }
+
+            if (!stock && !b9 && !fs && !ifs)
+            {
+                throw new Exception("Select at least one output format.");
+            }
+
+            if ((!externalImport && loadedGeneratedPath == null && (part == null || !Safe(part.partInfo.name))) || !Safe(configPartName))
+            {
+                throw new Exception("Unsupported part name.");
+            }
+
+            if (setups.Count == 0)
+            {
+                throw new Exception("Add at least one setup.");
+            }
+
             if (part != null && !externalImport && loadedGeneratedPath == null && imported == null && manualVolume <= 0 &&
-                volumeProblem == VolumeMath.MeasuringMessage) throw new Exception("Wait for the shared model volume calculation to finish.");
-            if (!(Volume.EffectiveTankVolume > 0)) throw new Exception("Cannot determine available part volume: " + volumeProblem);
-            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                volumeProblem == VolumeMath.MeasuringMessage)
+            {
+                throw new Exception("Wait for the shared model volume calculation to finish.");
+            }
+
+            if (!(Volume.EffectiveTankVolume > 0))
+            {
+                throw new Exception("Cannot determine available part volume: " + volumeProblem);
+            }
+
+            HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var s in setups)
             {
                 s.Name = s.Name.Trim();
-                if (!string.IsNullOrWhiteSpace(s.MassAdjustment)) Parse(s.MassAdjustment);
-                if (!string.IsNullOrWhiteSpace(s.CostAdjustment)) Parse(s.CostAdjustment);
+                if (!string.IsNullOrWhiteSpace(s.MassAdjustment))
+                {
+                    Parse(s.MassAdjustment);
+                }
+
+                if (!string.IsNullOrWhiteSpace(s.CostAdjustment))
+                {
+                    Parse(s.CostAdjustment);
+                }
+
                 if (!SafeSetupName(s.Name) || !names.Add(s.Name))
+                {
                     throw new Exception("Setup names must be nonempty and unique; use letters, numbers, spaces, underscores, hyphens or periods.");
-                if (s.Fuels.Count == 0 && (fs || ifs)) throw new Exception("Empty configurations currently supported only by B9.");
+                }
+
+                if (s.Fuels.Count == 0 && (fs || ifs))
+                {
+                    throw new Exception("Empty configurations currently supported only by B9.");
+                }
+
                 if (Volume.UsedVolume(s) > Volume.SetupLimit(s) + Math.Max(1e-9, Volume.SetupLimit(s) * 1e-10))
+                {
                     throw new Exception("Setup " + s.Name + " exceeds available tank volume.");
-                var resources = new HashSet<string>();
+                }
+
+                HashSet<string> resources = new HashSet<string>();
                 foreach (var f in s.Fuels)
                 {
                     double v;
-                    if (!Safe(f.Name) || PartResourceLibrary.Instance.GetDefinition(f.Name) == null || !resources.Add(f.Name)) throw new Exception("Unknown or repeated resource: " + f.Name);
-                    if (!double.TryParse(f.Capacity, NumberStyles.Float, CultureInfo.InvariantCulture, out v) || double.IsNaN(v) || double.IsInfinity(v) || v <= 0) throw new Exception("Invalid capacity: " + f.Capacity);
+                    if (!Safe(f.Name) || PartResourceLibrary.Instance.GetDefinition(f.Name) == null || !resources.Add(f.Name))
+                    {
+                        throw new Exception("Unknown or repeated resource: " + f.Name);
+                    }
+
+                    if (!double.TryParse(f.Capacity, NumberStyles.Float, CultureInfo.InvariantCulture, out v) || double.IsNaN(v) || double.IsInfinity(v) || v <= 0)
+                    {
+                        throw new Exception("Invalid capacity: " + f.Capacity);
+                    }
+
                     double fill = Parse(f.Fill);
-                    if (fill < 0 || fill > 100) throw new Exception("Fill percentage must be between 0 and 100: " + f.Name);
+                    if (fill < 0 || fill > 100)
+                    {
+                        throw new Exception("Fill percentage must be between 0 and 100: " + f.Name);
+                    }
+
                     f.Capacity = Fmt(v);
                     f.Fill = Fmt(fill);
                 }
             }
         }
-        const string FuelTemplateName = "PSFuelConfigTemplate";
-        const string FuelTemplatePrefix = "FSC_" + FuelTemplateName + "_";
+        private const string FuelTemplateName = "PSFuelConfigTemplate";
+        private const string FuelTemplatePrefix = "FSC_" + FuelTemplateName + "_";
 
         // Generate drop-in blocks using an export-name placeholder, so each new PART
         // receives its own B9 tank definitions instead of sharing global tank names.
-        string BuildIndependentFuelBlocks()
+        private string BuildIndependentFuelBlocks()
         {
             bool previousDropIn = dropInConfig;
             string previousName = configPartName;
@@ -1769,14 +2450,18 @@ namespace PartSculptor.FuelSwitchConfigurator
                 Validate(false, true);
                 configPartName = FuelTemplateName;
                 string text = Emitter.Generate();
-                ConfigNode root = ConfigNode.Parse(text);
-                if (root == null) throw new InvalidOperationException("Cannot parse generated fuel configuration.");
+                var root = ConfigNode.Parse(text) ?? throw new InvalidOperationException("Cannot parse generated fuel configuration.");
+
                 if (root.nodes.Count == 0 && (!stock || b9 || fs || ifs || setups[0].Fuels.Count != 0))
+                {
                     throw new InvalidOperationException("No fuel configuration was generated.");
-                ConfigNode metadata = root.AddNode("FSC_MANAGED");
+                }
+
+                var metadata = root.AddNode("FSC_MANAGED");
                 // Keep the exact validated alternatives in the private save block.
                 // ApplyIndependentFuelBlocks never emits this metadata into PART.
                 if (weldedMode)
+                {
                     foreach (var setup in setups)
                     {
                         var saved = metadata.AddNode("WELD_SETUP");
@@ -1790,26 +2475,38 @@ namespace PartSculptor.FuelSwitchConfigurator
                             resource.AddValue("amount", (Parse(fuel.Capacity) * Parse(fuel.Fill) / 100).ToString("R", CultureInfo.InvariantCulture));
                         }
                     }
+                }
+
                 foreach (string name in originalResources.Concat(setups.SelectMany(x => x.Fuels).Select(x => x.Name)).Distinct())
+                {
                     metadata.AddValue("resource", name);
+                }
+
                 if (imported != null)
                 {
                     metadata.AddValue("module", imported.GetValue("name"));
                     metadata.AddValue("index", sourceIndex);
-                    if (imported.HasValue("moduleID")) metadata.AddValue("moduleID", imported.GetValue("moduleID"));
+                    if (imported.HasValue("moduleID"))
+                    {
+                        metadata.AddValue("moduleID", imported.GetValue("moduleID"));
+                    }
                 }
                 return string.Join("\n", root.nodes.Cast<ConfigNode>().Select(ConfigEmitter.NodeText).ToArray());
             }
             finally { dropInConfig = previousDropIn; configPartName = previousName; previewSections.Clear(); }
         }
 
-        void SaveForSculptedPart()
+        private void SaveForSculptedPart()
         {
             try
             {
-                if (!sculptedMode || !IsCraftPart(part)) throw new InvalidOperationException("Select a sculpted craft part first.");
-                var owner = part.FindModuleImplementing<ModulePartSculptor>();
-                if (owner == null) throw new InvalidOperationException("The part has no PartSculptor module.");
+                if (!sculptedMode || !IsCraftPart(part))
+                {
+                    throw new InvalidOperationException("Select a sculpted craft part first.");
+                }
+
+                var owner = part.FindModuleImplementing<ModulePartSculptor>() ?? throw new InvalidOperationException("The part has no PartSculptor module.");
+
                 string blocks = BuildIndependentFuelBlocks();
                 string snapshot = SnapshotSerializer.EncodeSnapshot(CaptureEdit());
                 EditorUndoSupport.RecordBeforeChange();
@@ -1822,20 +2519,28 @@ namespace PartSculptor.FuelSwitchConfigurator
             catch (Exception e) { SetStatus("Save failed: " + e.Message, true); Log.Warning("[FuelSwitchConfigurator] " + e); }
         }
 
-        bool HasSavedSculptedFuel
+        private bool HasSavedSculptedFuel
         {
             get
             {
-                var owner = part == null ? null : part.FindModuleImplementing<ModulePartSculptor>();
+                var owner = part?.FindModuleImplementing<ModulePartSculptor>();
                 return owner != null && !string.IsNullOrEmpty(owner.sculptedFuelBlocks);
             }
         }
 
-        void ClearSavedSculptedFuel()
+        private void ClearSavedSculptedFuel()
         {
-            if (!sculptedMode || !IsCraftPart(part)) return;
+            if (!sculptedMode || !IsCraftPart(part))
+            {
+                return;
+            }
+
             var owner = part.FindModuleImplementing<ModulePartSculptor>();
-            if (owner == null || !HasSavedSculptedFuel) return;
+            if (owner == null || !HasSavedSculptedFuel)
+            {
+                return;
+            }
+
             EditorUndoSupport.RecordBeforeChange();
             owner.sculptedFuelSnapshot = owner.sculptedFuelBlocks = "";
             cleanFingerprint = null;
@@ -1843,12 +2548,15 @@ namespace PartSculptor.FuelSwitchConfigurator
             SetStatus("Removed the saved fuel configuration from this craft part. Current edits remain in the window.", false);
         }
 
-        void ExportCompletePart()
+        private void ExportCompletePart()
         {
             try
             {
                 if (sculptedMode || externalImport || loadedGeneratedPath != null || !IsCraftPart(part))
+                {
                     throw new InvalidOperationException("Select an installed craft part to export a complete PART configuration.");
+                }
+
                 string blocks = BuildIndependentFuelBlocks();
                 string path = MorphedPartExporter.ExportFuelConfiguredPart(part, blocks);
                 MarkConfigurationClean();
@@ -1859,12 +2567,12 @@ namespace PartSculptor.FuelSwitchConfigurator
 
         internal static List<WeldFuelSetup> ReadWeldSetups(ConfigNode metadata, bool switched)
         {
-            var volume = new VolumeMath(instance);
+            VolumeMath volume = new VolumeMath(instance);
             volume.LoadResourceVolumes();
-            var result = new List<WeldFuelSetup>();
+            List<WeldFuelSetup> result = new List<WeldFuelSetup>();
             foreach (var saved in metadata.GetNodes("WELD_SETUP"))
             {
-                var setup = new WeldFuelSetup
+                WeldFuelSetup setup = new WeldFuelSetup
                 {
                     Name = saved.GetValue("name"),
                     AvailableLiters = PartExportUtilities.ConfigNumber(saved, "limit", -1)
@@ -1872,32 +2580,40 @@ namespace PartSculptor.FuelSwitchConfigurator
                 foreach (var resource in WeldedPartExporter.ReadWeldResources(saved))
                 {
                     if (PartResourceLibrary.Instance.GetDefinition(resource.ResourceName) == null)
+                    {
                         throw new InvalidOperationException("Unknown resource in welded setup: " + resource.ResourceName);
+                    }
+
                     resource.ManagedByFuelSwitcher = switched;
                     setup.UsedLiters += resource.MaxAmount * volume.ResourceVolume(resource.ResourceName);
                     setup.Resources.Add(resource);
                 }
                 if (setup.AvailableLiters <= 0 || setup.UsedLiters > setup.AvailableLiters + Math.Max(1e-9, setup.AvailableLiters * 1e-10))
+                {
                     throw new InvalidOperationException("Setup " + setup.Name + " exceeds available welded tank volume.");
+                }
+
                 result.Add(setup);
             }
-            if (result.Count == 0)
-                throw new InvalidOperationException("Reopen Fuel Switch Configurator and save the welded setup to validate its capacity.");
-            return result;
+            return result.Count == 0
+                ? throw new InvalidOperationException("Reopen Fuel Switch Configurator and save the welded setup to validate its capacity.")
+                : result;
         }
 
         internal static void ValidateWeldFuelEdits(ConfigNode metadata, IEnumerable<WeldResourcePlan> resources)
         {
             // Only the first alternative has a stock fallback. Do not count
             // other resources such as batteries against the edited tank.
-            var names = new HashSet<string>(metadata.GetValues("resource"), StringComparer.Ordinal);
-            var volume = new VolumeMath(instance);
+            HashSet<string> names = new HashSet<string>(metadata.GetValues("resource"), StringComparer.Ordinal);
+            VolumeMath volume = new VolumeMath(instance);
             volume.LoadResourceVolumes();
             double limit = PartExportUtilities.ConfigNumber(metadata.GetNode("WELD_SETUP"), "limit", -1);
             double used = resources.Where(r => names.Contains(r.ResourceName))
                 .Sum(r => r.MaxAmount * volume.ResourceVolume(r.ResourceName));
             if (limit <= 0 || used > limit + Math.Max(1e-9, limit * 1e-10))
+            {
                 throw new InvalidOperationException("Edited resources exceed available welded tank volume.");
+            }
         }
 
         // Only fuel resources and the specific imported resource switcher are
@@ -1905,51 +2621,83 @@ namespace PartSculptor.FuelSwitchConfigurator
         internal static ConfigNode[] ApplyIndependentFuelBlocks(ConfigNode cfg, string serialized, string exportName)
         {
             ConfigNode root = ConfigNode.Parse(serialized);
-            ConfigNode metadata = root == null ? null : root.GetNode("FSC_MANAGED");
-            if (metadata == null) throw new InvalidOperationException("Missing saved fuel configuration metadata.");
-            var resources = new HashSet<string>(metadata.GetValues("resource"), StringComparer.Ordinal);
-            foreach (ConfigNode node in cfg.nodes.Cast<ConfigNode>().ToArray())
-                if ((node.name == "RESOURCE" || node.name.StartsWith("RESOURCE:", StringComparison.Ordinal)) && resources.Contains(node.GetValue("name"))) cfg.RemoveNode(node);
+            var metadata = (root?.GetNode("FSC_MANAGED")) ?? throw new InvalidOperationException("Missing saved fuel configuration metadata.");
+
+            HashSet<string> resources = new HashSet<string>(metadata.GetValues("resource"), StringComparer.Ordinal);
+            foreach (var node in cfg.nodes.Cast<ConfigNode>().ToArray())
+            {
+                if ((node.name == "RESOURCE" || node.name.StartsWith("RESOURCE:", StringComparison.Ordinal)) && resources.Contains(node.GetValue("name")))
+                {
+                    cfg.RemoveNode(node);
+                }
+            }
+
             string type = metadata.GetValue("module");
             if (!string.IsNullOrEmpty(type))
             {
                 var matching = cfg.nodes.Cast<ConfigNode>().Where(n => (n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal)) && n.GetValue("name") == type).ToArray();
                 string id = metadata.GetValue("moduleID");
-                if (!string.IsNullOrEmpty(id)) matching = matching.Where(n => n.GetValue("moduleID") == id).ToArray();
-                if (matching.Length > 1) throw new InvalidOperationException("Ambiguous fuel switch module in exported part: " + type);
-                if (matching.Length == 1) cfg.RemoveNode(matching[0]);
+                if (!string.IsNullOrEmpty(id))
+                {
+                    matching = matching.Where(n => n.GetValue("moduleID") == id).ToArray();
+                }
+
+                if (matching.Length > 1)
+                {
+                    throw new InvalidOperationException("Ambiguous fuel switch module in exported part: " + type);
+                }
+
+                if (matching.Length == 1)
+                {
+                    cfg.RemoveNode(matching[0]);
+                }
             }
             string prefix = "FSC_" + exportName.Replace("_", "_u").Replace("-", "_h").Replace(".", "_d") + "_";
-            var tanks = new List<ConfigNode>();
+            List<ConfigNode> tanks = new List<ConfigNode>();
             foreach (ConfigNode node in root.nodes)
             {
-                if (node.name == "FSC_MANAGED") continue;
+                if (node.name == "FSC_MANAGED")
+                {
+                    continue;
+                }
+
                 if (node.name == "B9_TANK_TYPE" || node.name.StartsWith("B9_TANK_TYPE:", StringComparison.Ordinal))
                 {
                     string tank = node.GetValue("name");
                     if (string.IsNullOrEmpty(tank) || !tank.StartsWith(FuelTemplatePrefix, StringComparison.Ordinal))
+                    {
                         throw new InvalidOperationException("Invalid generated B9 tank name.");
+                    }
+
                     node.SetValue("name", prefix + tank.Substring(FuelTemplatePrefix.Length), true);
                     tanks.Add(node);
                 }
                 else if (node.name == "MODULE" || node.name.StartsWith("MODULE:", StringComparison.Ordinal))
                 {
-                    foreach (ConfigNode subtype in node.GetNodes("SUBTYPE"))
+                    foreach (var subtype in node.GetNodes("SUBTYPE"))
                     {
                         string tank = subtype.GetValue("tankType");
                         if (!string.IsNullOrEmpty(tank) && tank.StartsWith(FuelTemplatePrefix, StringComparison.Ordinal))
+                        {
                             subtype.SetValue("tankType", prefix + tank.Substring(FuelTemplatePrefix.Length), true);
+                        }
                     }
                     cfg.AddNode(node);
                 }
-                else if (node.name == "RESOURCE" || node.name.StartsWith("RESOURCE:", StringComparison.Ordinal)) cfg.AddNode(node);
-                else throw new InvalidOperationException("Unexpected fuel configuration node: " + node.name);
+                else if (node.name == "RESOURCE" || node.name.StartsWith("RESOURCE:", StringComparison.Ordinal))
+                {
+                    cfg.AddNode(node);
+                }
+                else
+                {
+                    throw new InvalidOperationException("Unexpected fuel configuration node: " + node.name);
+                }
             }
             return tanks.ToArray();
         }
 
-        bool generatedThisEvent;
-        void Run(bool save)
+        private bool generatedThisEvent;
+        private void Run(bool save)
         {
             try
             {
@@ -1958,11 +2706,19 @@ namespace PartSculptor.FuelSwitchConfigurator
                 Validate(save, sculptedMode);
                 preview = Emitter.Generate();
                 generatedThisEvent = true;
-                if (string.IsNullOrWhiteSpace(preview)) throw new Exception("No patch was generated. Check the selected output formats.");
+                if (string.IsNullOrWhiteSpace(preview))
+                {
+                    throw new Exception("No patch was generated. Check the selected output formats.");
+                }
+
                 SetStatus("Preview generated.", false);
                 if (save)
                 {
-                    if (sculptedMode) throw new InvalidOperationException("Use Save for Sculpted part in this mode.");
+                    if (sculptedMode)
+                    {
+                        throw new InvalidOperationException("Use Save for Sculpted part in this mode.");
+                    }
+
                     string dir = dropInConfig ? ExportsDirectory() : GeneratedDirectory();
                     Directory.CreateDirectory(dir);
                     string path = Path.Combine(dir, PatchFileName());
@@ -1974,55 +2730,84 @@ namespace PartSculptor.FuelSwitchConfigurator
                     if (loadedGeneratedPath != null)
                     {
                         if (!string.Equals(Path.GetFullPath(path), loadedGeneratedPath, StringComparison.OrdinalIgnoreCase))
+                        {
                             throw new IOException("A loaded patch must be saved under its original filename.");
+                        }
+
                         string contents = SnapshotSerializer.BuildSavedPatch(preview, CaptureEdit());
                         RequestOverwrite(path, () =>
                         {
                             ReplaceGeneratedFile(loadedGeneratedPath, loadedGeneratedOriginal, contents);
                             loadedGeneratedOriginal = contents;
-                            foreach (EditState state in undo.Concat(redo))
-                                if (state.GeneratedPath == loadedGeneratedPath) state.GeneratedOriginal = contents;
+                            foreach (var state in undo.Concat(redo))
+                            {
+                                if (state.GeneratedPath == loadedGeneratedPath)
+                                {
+                                    state.GeneratedOriginal = contents;
+                                }
+                            }
+
                             MarkConfigurationClean();
                             SetStatus("Saved: " + path + ". Restart KSP to apply changes.", false);
                         });
                         return;
                     }
                     if (File.Exists(path) && !File.ReadLines(path).Any(line => line.TrimStart().StartsWith("@PART[" + configPartName + "]:", StringComparison.Ordinal)))
+                    {
                         throw new Exception("Patch filename is already used by another configuration.");
+                    }
+
                     if (Directory.EnumerateFiles(dir, "*.cfg").Any(file =>
                         !string.Equals(file, path, StringComparison.OrdinalIgnoreCase) &&
                         File.ReadLines(file).Any(line => line.TrimStart().StartsWith("@PART[" + configPartName + "]:", StringComparison.Ordinal))))
+                    {
                         throw new Exception("A patch for this part already exists under another name. Move or remove it before saving.");
+                    }
+
                     SaveNewOrConfirm(path, SnapshotSerializer.BuildSavedPatch(preview, CaptureEdit()), () => { MarkConfigurationClean(); SetStatus("Saved: " + path, false); });
                 }
             }
             catch (Exception e)
             {
-                if (!save) preview = "";
+                if (!save)
+                {
+                    preview = "";
+                }
+
                 SetStatus((save ? "Save failed: " : "Preview failed: ") + e.Message, true);
                 Log.Warning("[FuelSwitchConfigurator] " + error + "\n" + e);
             }
         }
         // Imported list fields are indexed by original setup, not by display order/name.
-        double? ImportedListNumber(Setup setup, string field)
+        private double? ImportedListNumber(Setup setup, string field)
         {
-            if (!HasListMassCost || setup.OriginalIndex < 0 || !imported.HasValue(field)) return null;
-            if (imported.GetValues(field).Length != 1) throw new Exception("Repeated imported " + field + " cannot be converted safely.");
+            if (!HasListMassCost || setup.OriginalIndex < 0 || !imported.HasValue(field))
+            {
+                return null;
+            }
+
+            if (imported.GetValues(field).Length != 1)
+            {
+                throw new Exception("Repeated imported " + field + " cannot be converted safely.");
+            }
+
             string[] values = Split(imported.GetValue(field), ';');
             if (values.Length != originalSetupCount && values.Length != 1)
+            {
                 throw new Exception("Imported " + field + " count does not match the original setups.");
+            }
+
             string value = values[values.Length == 1 ? 0 : setup.OriginalIndex];
             return Parse(value);
         }
 
-        double ConversionBaseMass()
+        private double ConversionBaseMass()
         {
             double value = imported == null ? originalPartMass : Number(imported, "basePartMass", originalPartMass);
-            if (double.IsNaN(value) || double.IsInfinity(value)) throw new Exception("Original part mass is unavailable.");
-            return value;
+            return double.IsNaN(value) || double.IsInfinity(value) ? throw new Exception("Original part mass is unavailable.") : value;
         }
 
-        void LoadMassCost()
+        private void LoadMassCost()
         {
             foreach (var setup in setups)
             {
@@ -2030,16 +2815,31 @@ namespace PartSculptor.FuelSwitchConfigurator
                 {
                     if (setup.OriginalSubtype != null)
                     {
-                        if (setup.OriginalSubtype.HasValue("addedMass")) setup.MassAdjustment = Fmt(Number(setup.OriginalSubtype, "addedMass", 0));
-                        if (setup.OriginalSubtype.HasValue("addedCost")) setup.CostAdjustment = Fmt(Number(setup.OriginalSubtype, "addedCost", 0));
+                        if (setup.OriginalSubtype.HasValue("addedMass"))
+                        {
+                            setup.MassAdjustment = Fmt(Number(setup.OriginalSubtype, "addedMass", 0));
+                        }
+
+                        if (setup.OriginalSubtype.HasValue("addedCost"))
+                        {
+                            setup.CostAdjustment = Fmt(Number(setup.OriginalSubtype, "addedCost", 0));
+                        }
                     }
                     else
                     {
                         double? m = ImportedListNumber(setup, "tankMass"), c = ImportedListNumber(setup, "tankCost");
-                        if (m.HasValue) setup.MassAdjustment = Fmt(m.Value - ConversionBaseMass());
+                        if (m.HasValue)
+                        {
+                            setup.MassAdjustment = Fmt(m.Value - ConversionBaseMass());
+                        }
+
                         if (c.HasValue)
                         {
-                            if (double.IsNaN(originalPartCost)) throw new Exception("Original cost unavailable.");
+                            if (double.IsNaN(originalPartCost))
+                            {
+                                throw new Exception("Original cost unavailable.");
+                            }
+
                             setup.CostAdjustment = Fmt(c.Value - originalPartCost);
                         }
                     }
@@ -2047,18 +2847,22 @@ namespace PartSculptor.FuelSwitchConfigurator
                 catch (Exception e) { RestrictReplacement("Mass/cost for " + setup.Name + ": " + e.Message); }
             }
         }
-        double ListAdjustment(Setup x, bool mass)
+        private double ListAdjustment(Setup x, bool mass)
         {
             string v = mass ? x.MassAdjustment : x.CostAdjustment;
             double delta = string.IsNullOrWhiteSpace(v) ? 0 : Parse(v);
             // B9 tank types also contribute per-volume mass/cost.
             if (x.OriginalTank != null)
+            {
                 delta += Number(x.OriginalTank, mass ? "tankMass" : "tankCost", 0) * x.B9Volume;
+            }
+
             double baseline = mass ? ConversionBaseMass() : originalPartCost;
-            if (double.IsNaN(baseline) || double.IsInfinity(baseline)) throw new Exception("Original part mass/cost unavailable.");
-            return baseline + delta;
+            return double.IsNaN(baseline) || double.IsInfinity(baseline)
+                ? throw new Exception("Original part mass/cost unavailable.")
+                : baseline + delta;
         }
-        bool HasAdjustment(bool mass)
+        private bool HasAdjustment(bool mass)
         {
             return setups.Any(x => !string.IsNullOrWhiteSpace(mass ? x.MassAdjustment : x.CostAdjustment) ||
                 (x.OriginalTank != null && Number(x.OriginalTank, mass ? "tankMass" : "tankCost", 0) != 0));

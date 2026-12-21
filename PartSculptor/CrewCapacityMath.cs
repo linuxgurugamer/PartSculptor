@@ -17,7 +17,7 @@ namespace PartSculptor
         internal static Result Calculate(int nativeCapacity, double volumeFactor,
             double exponent, int availableIvaSeats, int occupied, int currentCapacity)
         {
-            var result = new Result();
+            Result result = new Result();
             nativeCapacity = Math.Max(0, nativeCapacity);
             occupied = Math.Max(0, occupied);
             // Never turn an originally uncrewed part into a crewed part.
@@ -31,12 +31,19 @@ namespace PartSculptor
             // Keep at least one seat in an originally crewed part. Round down
             // with a small tolerance for float-derived geometry ratios near integers.
             if (double.IsNaN(volumeFactor) || double.IsInfinity(volumeFactor) || volumeFactor <= 0d)
+            {
                 volumeFactor = 1d;
+            }
+
             bool shrinking = volumeFactor < 1d - 1e-6d;
             double multiplier = shrinking ? volumeFactor :
                 Math.Pow(volumeFactor < 1d + 1e-6d ? 1d : volumeFactor, exponent / 3d);
             double proposed = nativeCapacity * multiplier;
-            if (double.IsNaN(proposed) || double.IsInfinity(proposed)) proposed = nativeCapacity;
+            if (double.IsNaN(proposed) || double.IsInfinity(proposed))
+            {
+                proposed = nativeCapacity;
+            }
+
             result.Requested = (int)Math.Max(1d, Math.Min(128d,
                 Math.Floor(proposed + (shrinking ? 1e-6d * nativeCapacity : 0.5d))));
 

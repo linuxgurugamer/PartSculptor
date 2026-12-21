@@ -12,8 +12,12 @@ namespace PartSculptor
         internal MorphStep(double width, double depth, double tiltX, double tiltZ,
             double offsetX, double offsetZ)
         {
-            Width = width; Depth = depth; TiltX = tiltX; TiltZ = tiltZ;
-            OffsetX = offsetX; OffsetZ = offsetZ;
+            Width = width;
+            Depth = depth;
+            TiltX = tiltX;
+            TiltZ = tiltZ;
+            OffsetX = offsetX;
+            OffsetZ = offsetZ;
         }
         internal static MorphStep Subtract(MorphStep end, MorphStep start)
         {
@@ -32,8 +36,7 @@ namespace PartSculptor
         // remains independent of KSP settings and can be tested offline.
         internal static bool Valid(MorphStep s, double maxFaceTilt)
         {
-            if (!Finite(maxFaceTilt) || maxFaceTilt <= 0d) return false;
-            return Finite(s.Width) && Finite(s.Depth) && Finite(s.TiltX) &&
+            return Finite(maxFaceTilt) && maxFaceTilt > 0d && Finite(s.Width) && Finite(s.Depth) && Finite(s.TiltX) &&
                 Finite(s.TiltZ) && Finite(s.OffsetX) && Finite(s.OffsetZ) &&
                 s.Width >= .25d && s.Width <= 4d &&
                 s.Depth >= .25d && s.Depth <= 4d &&
@@ -41,7 +44,9 @@ namespace PartSculptor
                 Math.Abs(s.OffsetX) <= 4d && Math.Abs(s.OffsetZ) <= 4d;
         }
         private static bool Finite(double x)
-        { return !double.IsNaN(x) && !double.IsInfinity(x); }
+        {
+            return !double.IsNaN(x) && !double.IsInfinity(x);
+        }
     }
 
     internal static class FaceMorphStepCore
@@ -70,7 +75,9 @@ namespace PartSculptor
                 !ValidScales(sourceAfter, sourceScaleX, sourceScaleY, sourceScaleZ) ||
                 !ValidScales(receiverBefore, receiverScaleX, receiverScaleY, receiverScaleZ) ||
                 !ValidScales(receiverProposed, receiverScaleX, receiverScaleY, receiverScaleZ))
+            {
                 return false;
+            }
 
             double sourceXDelta =
                 SlopeX(sourceAfter, sourceScaleX, sourceScaleY) -
@@ -82,7 +89,10 @@ namespace PartSculptor
             if (!TryMapMirrored(new MorphStep(0d, 0d, sourceXDelta, sourceZDelta, 0d, 0d),
                 recipientXSourceX, recipientXSourceZ,
                 recipientZSourceX, recipientZSourceZ, recipientYSourceY,
-                out mirroredSlopes)) return false;
+                out mirroredSlopes))
+            {
+                return false;
+            }
 
             double newSlopeX = SlopeX(receiverBefore, receiverScaleX, receiverScaleY) +
                 mirroredSlopes.TiltX;
@@ -96,10 +106,14 @@ namespace PartSculptor
         }
 
         private static double SlopeX(MorphStep face, double sx, double sy)
-        { return face.TiltX * sy / (face.Width * sx); }
+        {
+            return face.TiltX * sy / (face.Width * sx);
+        }
 
         private static double SlopeZ(MorphStep face, double sz, double sy)
-        { return face.TiltZ * sy / (face.Depth * sz); }
+        {
+            return face.TiltZ * sy / (face.Depth * sz);
+        }
 
         private static bool ValidScales(MorphStep face, double sx, double sy, double sz)
         {
@@ -126,7 +140,11 @@ namespace PartSculptor
             MorphStep mapped;
             if (!TryMap(delta, recipientXSourceX, recipientXSourceZ,
                 recipientZSourceX, recipientZSourceZ,
-                recipientYSourceY, out mapped)) return false;
+                recipientYSourceY, out mapped))
+            {
+                return false;
+            }
+
             mirrored = new MorphStep(mapped.Width, mapped.Depth,
                 -mapped.TiltX, -mapped.TiltZ,
                 mapped.OffsetX, mapped.OffsetZ);
@@ -150,17 +168,28 @@ namespace PartSculptor
             if (!Finite(recipientXSourceX) || !Finite(recipientXSourceZ) ||
                 !Finite(recipientZSourceX) || !Finite(recipientZSourceZ) ||
                 !Finite(recipientYSourceY) ||
-                Math.Abs(recipientYSourceY) < .70d) return false;
+                Math.Abs(recipientYSourceY) < .70d)
+            {
+                return false;
+            }
+
             bool xFromX = Math.Abs(recipientXSourceX) >= Math.Abs(recipientXSourceZ);
             bool zFromX = Math.Abs(recipientZSourceX) >= Math.Abs(recipientZSourceZ);
-            if (xFromX == zFromX) return false; // Both mapping to one axis
+            if (xFromX == zFromX)
+            {
+                return false; // Both mapping to one axis
+            }
+
             double xMain = xFromX ? recipientXSourceX : recipientXSourceZ;
             double xOther = xFromX ? recipientXSourceZ : recipientXSourceX;
             double zMain = zFromX ? recipientZSourceX : recipientZSourceZ;
             double zOther = zFromX ? recipientZSourceZ : recipientZSourceX;
             if (Math.Abs(xMain) < .72d || Math.Abs(zMain) < .72d ||
                 Math.Abs(xOther) > .65d || Math.Abs(zOther) > .65d)
+            {
                 return false;
+            }
+
             double xSign = Math.Sign(xMain), zSign = Math.Sign(zMain);
             double ySign = Math.Sign(recipientYSourceY);
             result = new MorphStep(
@@ -175,6 +204,8 @@ namespace PartSculptor
                 Finite(result.OffsetX) && Finite(result.OffsetZ);
         }
         private static bool Finite(double x)
-        { return !double.IsNaN(x) && !double.IsInfinity(x); }
+        {
+            return !double.IsNaN(x) && !double.IsInfinity(x);
+        }
     }
 }

@@ -12,8 +12,12 @@ namespace PartSculptor
         internal AttachmentFaceShape(double width, double depth, double tiltX,
             double tiltZ, double offsetX, double offsetZ)
         {
-            Width = width; Depth = depth; TiltX = tiltX; TiltZ = tiltZ;
-            OffsetX = offsetX; OffsetZ = offsetZ;
+            Width = width;
+            Depth = depth;
+            TiltX = tiltX;
+            TiltZ = tiltZ;
+            OffsetX = offsetX;
+            OffsetZ = offsetZ;
         }
     }
 
@@ -29,7 +33,9 @@ namespace PartSculptor
         }
 
         private static bool Finite(double x)
-        { return !double.IsNaN(x) && !double.IsInfinity(x); }
+        {
+            return !double.IsNaN(x) && !double.IsInfinity(x);
+        }
 
         private static double Distance(MorphPoint a, MorphPoint b)
         {
@@ -56,19 +62,35 @@ namespace PartSculptor
             bestError = double.MaxValue;
             if (targetRelative == null || targetRelative.Length != 4 ||
                 (connectingFace != 0 && connectingFace != 1) ||
-                !Finite(maxFaceTilt) || maxFaceTilt <= 0d || maxFaceTilt > 4d) return false;
+                !Finite(maxFaceTilt) || maxFaceTilt <= 0d || maxFaceTilt > 4d)
+            {
+                return false;
+            }
+
             double dx = max.X - min.X, dz = max.Z - min.Z;
             double dy = max.Y - min.Y;
             if (!Finite(dx) || !Finite(dy) || !Finite(dz) ||
-                dx < 0.02d || dz < 0.02d || dy < 0.02d) return false;
+                dx < 0.02d || dz < 0.02d || dy < 0.02d)
+            {
+                return false;
+            }
+
             for (int i = 0; i < 4; ++i)
+            {
                 if (!Finite(targetRelative[i].X) ||
                     !Finite(targetRelative[i].Y) || !Finite(targetRelative[i].Z))
+                {
                     return false;
+                }
+            }
 
             double faceY = connectingFace == 0 ? min.Y : max.Y;
             // Only exterior stack faces, not interior/side attachment nodes.
-            if (Math.Abs(nativeNode.Y - faceY) > dy * 0.20d) return false;
+            if (Math.Abs(nativeNode.Y - faceY) > dy * 0.20d)
+            {
+                return false;
+            }
+
             double cornerTolerance = Math.Max(0.005d,
                 0.015d * Math.Min(dx, dz));
             // A tilted parent node may rotate the child's local frame by a
@@ -90,54 +112,72 @@ namespace PartSculptor
                 }
                 double targetSpan = Math.Min(maxX - minX, maxZ - minZ);
                 if (Finite(targetSpan) && targetSpan > 0d)
+                {
                     cornerTolerance = Math.Max(cornerTolerance, 0.075d * targetSpan);
+                }
             }
             bool found = false;
             for (int a = 0; a < 4; ++a)
-            for (int b = 0; b < 4; ++b)
-            for (int c = 0; c < 4; ++c)
-            for (int d = 0; d < 4; ++d)
             {
-                if (a == b || a == c || a == d || b == c || b == d || c == d)
-                    continue;
-                MorphPoint p0 = targetRelative[a], p1 = targetRelative[b];
-                MorphPoint p2 = targetRelative[c], p3 = targetRelative[d];
-                double width = ((p1.X + p3.X) - (p0.X + p2.X)) / (2d * dx);
-                double depth = ((p2.Z + p3.Z) - (p0.Z + p1.Z)) / (2d * dz);
-                double tiltX = ((p1.Y + p3.Y) - (p0.Y + p2.Y)) / (2d * dx);
-                double tiltZ = ((p2.Y + p3.Y) - (p0.Y + p1.Y)) / (2d * dz);
-                if (!Finite(width) || !Finite(depth) ||
-                    !Finite(tiltX) || !Finite(tiltZ) ||
-                    width < 0.25d || width > 4d ||
-                    depth < 0.25d || depth > 4d ||
-                    Math.Abs(tiltX) > maxFaceTilt || Math.Abs(tiltZ) > maxFaceTilt)
-                    continue;
-                AttachmentFaceShape candidate = new AttachmentFaceShape(width,
+                for (int b = 0; b < 4; ++b)
+                {
+                    for (int c = 0; c < 4; ++c)
+                    {
+                        for (int d = 0; d < 4; ++d)
+                        {
+                            if (a == b || a == c || a == d || b == c || b == d || c == d)
+                            {
+                                continue;
+                            }
+
+                            MorphPoint p0 = targetRelative[a], p1 = targetRelative[b];
+                            MorphPoint p2 = targetRelative[c], p3 = targetRelative[d];
+                            double width = ((p1.X + p3.X) - (p0.X + p2.X)) / (2d * dx);
+                            double depth = ((p2.Z + p3.Z) - (p0.Z + p1.Z)) / (2d * dz);
+                            double tiltX = ((p1.Y + p3.Y) - (p0.Y + p2.Y)) / (2d * dx);
+                            double tiltZ = ((p2.Y + p3.Y) - (p0.Y + p1.Y)) / (2d * dz);
+                            if (!Finite(width) || !Finite(depth) ||
+                                !Finite(tiltX) || !Finite(tiltZ) ||
+                                width < 0.25d || width > 4d ||
+                                depth < 0.25d || depth > 4d ||
+                                Math.Abs(tiltX) > maxFaceTilt || Math.Abs(tiltZ) > maxFaceTilt)
+                            {
+                                continue;
+                            }
+
+                            AttachmentFaceShape candidate = new AttachmentFaceShape(width,
                     depth, tiltX, tiltZ, fitted.OffsetX, fitted.OffsetZ);
-                AttachmentFaceShape low = connectingFace == 0 ? candidate : bottom;
-                AttachmentFaceShape high = connectingFace == 1 ? candidate : top;
-                MorphPoint anchor = Transform(nativeNode, min, max, low, high);
-                int[] permutation = { a, b, c, d };
-                double worst = 0d;
-                for (int corner = 0; corner < 4; ++corner)
-                {
-                    MorphPoint baseCorner = new MorphPoint(
-                        (corner & 1) == 0 ? min.X : max.X,
-                        faceY, (corner & 2) == 0 ? min.Z : max.Z);
-                    MorphPoint actual = Transform(baseCorner, min, max, low, high);
-                    MorphPoint relative = new MorphPoint(actual.X - anchor.X,
-                        actual.Y - anchor.Y, actual.Z - anchor.Z);
-                    worst = Math.Max(worst, Distance(relative,
-                        targetRelative[permutation[corner]]));
-                    if (worst >= bestError) break;
-                }
-                if (worst < bestError)
-                {
-                    bestError = worst;
-                    fitted = candidate;
-                    found = true;
+                            var low = connectingFace == 0 ? candidate : bottom;
+                            var high = connectingFace == 1 ? candidate : top;
+                            var anchor = Transform(nativeNode, min, max, low, high);
+                            int[] permutation = { a, b, c, d };
+                            double worst = 0d;
+                            for (int corner = 0; corner < 4; ++corner)
+                            {
+                                MorphPoint baseCorner = new MorphPoint(
+                                    (corner & 1) == 0 ? min.X : max.X,
+                                    faceY, (corner & 2) == 0 ? min.Z : max.Z);
+                                var actual = Transform(baseCorner, min, max, low, high);
+                                MorphPoint relative = new MorphPoint(actual.X - anchor.X,
+                                    actual.Y - anchor.Y, actual.Z - anchor.Z);
+                                worst = Math.Max(worst, Distance(relative,
+                                    targetRelative[permutation[corner]]));
+                                if (worst >= bestError)
+                                {
+                                    break;
+                                }
+                            }
+                            if (worst < bestError)
+                            {
+                                bestError = worst;
+                                fitted = candidate;
+                                found = true;
+                            }
+                        }
+                    }
                 }
             }
+
             return found && bestError <= cornerTolerance;
         }
     }

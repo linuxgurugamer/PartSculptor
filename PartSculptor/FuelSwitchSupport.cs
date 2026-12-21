@@ -4,7 +4,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.Reflection;
 
 using static PartSculptor.RegisterToolbar;
 
@@ -12,34 +11,55 @@ namespace PartSculptor
 {
     internal sealed class FuelSwitchSupport
     {
-        enum ProviderKind { ModularFuelTanks, Firespitter, InterstellarFuelSwitch }
-        sealed class Provider
+        private enum ProviderKind
+        {
+            ModularFuelTanks, Firespitter, InterstellarFuelSwitch
+        }
+        private sealed class Provider
         {
             internal PartModule Module;
             internal ProviderKind Kind;
             internal int Index;
         }
 
-        readonly List<Provider> providers = new List<Provider>();
-        bool queryingMass;
-        bool queryingCost;
+        private readonly List<Provider> providers = new List<Provider>();
+        private bool queryingMass;
+        private bool queryingCost;
 
-        FuelSwitchSupport(Part part)
+        private FuelSwitchSupport(Part part)
         {
-            if (part == null || part.Modules == null) return;
-            int index = 0;
-            foreach (PartModule module in part.Modules)
+            if (part == null || part.Modules == null)
             {
-                if (module == null) { ++index; continue; }
+                return;
+            }
+
+            int index = 0;
+            foreach (var module in part.Modules)
+            {
+                if (module == null)
+                {
+                    ++index;
+                    continue;
+                }
                 string name = module.moduleName ?? module.GetType().Name;
                 ProviderKind kind;
                 if (string.Equals(name, "ModuleFuelTanks", StringComparison.OrdinalIgnoreCase))
+                {
                     kind = ProviderKind.ModularFuelTanks;
+                }
                 else if (string.Equals(name, "FSfuelSwitch", StringComparison.OrdinalIgnoreCase))
+                {
                     kind = ProviderKind.Firespitter;
+                }
                 else if (string.Equals(name, "InterstellarFuelSwitch", StringComparison.OrdinalIgnoreCase))
+                {
                     kind = ProviderKind.InterstellarFuelSwitch;
-                else { ++index; continue; }
+                }
+                else
+                {
+                    ++index;
+                    continue;
+                }
                 providers.Add(new Provider { Module = module, Kind = kind, Index = index });
                 ++index;
             }
@@ -51,19 +71,23 @@ namespace PartSculptor
             return result.providers.Count > 0 ? result : null;
         }
 
-        static string Read(PartModule module, string name)
+        private static string Read(PartModule module, string name)
         {
             try
             {
-                MemberInfo m = ExponentBinding.FindMember(module.GetType(), name);
-                if (m == null) return "";
+                var m = ExponentBinding.FindMember(module.GetType(), name);
+                if (m == null)
+                {
+                    return "";
+                }
+
                 object v = ExponentBinding.Read(m, module);
                 return v == null ? "" : Convert.ToString(v, CultureInfo.InvariantCulture);
             }
             catch { return ""; }
         }
 
-        static string Mode(Provider p)
+        private static string Mode(Provider p)
         {
             switch (p.Kind)
             {
@@ -83,8 +107,8 @@ namespace PartSculptor
         {
             get
             {
-                var items = new List<string>();
-                foreach (Provider p in providers)
+                List<string> items = new List<string>();
+                foreach (var p in providers)
                 {
                     string mode = Mode(p) ?? "";
                     items.Add(p.Index.ToString(CultureInfo.InvariantCulture) + ":" +
@@ -98,9 +122,12 @@ namespace PartSculptor
         {
             get
             {
-                var items = new List<string>();
-                foreach (Provider p in providers)
+                List<string> items = new List<string>();
+                foreach (var p in providers)
+                {
                     items.Add(p.Kind + " (" + Mode(p) + ")");
+                }
+
                 return string.Join(", ", items.ToArray());
             }
         }
@@ -110,16 +137,27 @@ namespace PartSculptor
         // can provide the EXTRA stretch delta, as for B9PartSwitch.
         internal float NativeMass(float native, ModifierStagingSituation sit)
         {
-            if (queryingMass) return 0;
+            if (queryingMass)
+            {
+                return 0;
+            }
+
             queryingMass = true;
             try
             {
                 float total = 0;
-                foreach (Provider p in providers)
+                foreach (var p in providers)
                 {
                     IPartMassModifier modifier = p.Module as IPartMassModifier;
-                    if (modifier == null || !p.Module.isEnabled) continue;
-                    try { total += modifier.GetModuleMass(native, sit); }
+                    if (modifier == null || !p.Module.isEnabled)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        total += modifier.GetModuleMass(native, sit);
+                    }
                     catch (Exception e)
                     {
                         Log.Warning(p.Kind +
@@ -133,16 +171,27 @@ namespace PartSculptor
 
         internal float NativeCost(float native, ModifierStagingSituation sit)
         {
-            if (queryingCost) return 0;
+            if (queryingCost)
+            {
+                return 0;
+            }
+
             queryingCost = true;
             try
             {
                 float total = 0;
-                foreach (Provider p in providers)
+                foreach (var p in providers)
                 {
                     IPartCostModifier modifier = p.Module as IPartCostModifier;
-                    if (modifier == null || !p.Module.isEnabled) continue;
-                    try { total += modifier.GetModuleCost(native, sit); }
+                    if (modifier == null || !p.Module.isEnabled)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        total += modifier.GetModuleCost(native, sit);
+                    }
                     catch (Exception e)
                     {
                         Log.Warning(p.Kind +

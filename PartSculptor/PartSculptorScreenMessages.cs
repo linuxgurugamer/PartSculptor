@@ -1,7 +1,7 @@
 // Consistent KSP screen messages with unconditional, searchable part provenance.
 // Screen messages are transient; their full context is always retained in KSP.log.
 using System;
-using UnityEngine;
+
 using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
@@ -29,7 +29,11 @@ namespace PartSculptor
                         // AvailablePart.partUrl carries the original config's
                         // relative GameData source path, identifying the mod.
                         string config = part.partInfo.configFileFullName;
-                        if (!string.IsNullOrEmpty(config)) configFile = config;
+                        if (!string.IsNullOrEmpty(config))
+                        {
+                            configFile = config;
+                        }
+
                         string url = part.partInfo.partUrl;
                         if (!string.IsNullOrEmpty(url))
                         {

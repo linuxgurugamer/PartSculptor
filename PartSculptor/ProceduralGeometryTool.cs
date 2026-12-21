@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -43,7 +44,9 @@ namespace PartSculptor
         {
             if (Event.current.type == EventType.Repaint && !IsDragging &&
                 panel.Contains(Event.current.mousePosition) && !string.IsNullOrEmpty(tooltip))
+            {
                 FaceMorphGizmo.DrawHoverTooltip(tooltip, Event.current.mousePosition);
+            }
         }
         private bool vertexMode, addingVertex, addingEdgeVertex;
         private int selectedVertex = -1, draggingVertex = -1;
@@ -73,29 +76,46 @@ namespace PartSculptor
         private Vector2 vertexDragStart, vertexScreenX, vertexScreenY, vertexScreenZ;
 
         private static bool AltHeld()
-        { return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt); }
+        {
+            return Input.GetKey(KeyCode.LeftAlt) || Input.GetKey(KeyCode.RightAlt);
+        }
 
         private static bool ShiftHeld()
-        { return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift); }
+        {
+            return Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
+        }
 
-        internal static bool IsDragging { get { return instance.dragging >= 0 || instance.draggingVertex >= 0; } }
+        internal static bool IsDragging => instance.dragging >= 0 || instance.draggingVertex >= 0;
         internal static bool UpdateHandles(ModulePartSculptor module)
-        { return instance.UpdateHandlesInternal(module); }
+        {
+            return instance.UpdateHandlesInternal(module);
+        }
 
         private void CancelDrag()
         {
-            dragging = -1; draggingVertex = -1;
-            dragEdits = null; dragSelection = null; dragTransforms = null; dragWeights = null;
+            dragging = -1;
+            draggingVertex = -1;
+            dragEdits = null;
+            dragSelection = null;
+            dragTransforms = null;
+            dragWeights = null;
             vertexGroupDelta = Vector3.zero;
-            dragMirrorWeights = null; dragMirrorSigns = null; dragMirrorAxis = -1;
+            dragMirrorWeights = null;
+            dragMirrorSigns = null;
+            dragMirrorAxis = -1;
         }
 
 
         internal static void Clear()
         {
-            instance.CancelDrag(); instance.selectedModule = null; instance.status = "";
-            instance.panel = new Rect(); instance.vertexMode = false;
-            instance.addingVertex = false; instance.ResetVertexSelection(); instance.mirrorAxis = -1;
+            instance.CancelDrag();
+            instance.selectedModule = null;
+            instance.status = "";
+            instance.panel = new Rect();
+            instance.vertexMode = false;
+            instance.addingVertex = false;
+            instance.ResetVertexSelection();
+            instance.mirrorAxis = -1;
         }
 
         internal static bool IsPointerOverPanel(Vector3 pointer)
@@ -106,11 +126,16 @@ namespace PartSculptor
 
         private void Select(ModulePartSculptor module)
         {
-            if (selectedModule == module) return;
+            if (selectedModule == module)
+            {
+                return;
+            }
+
             CancelDrag();
             selectedModule = module;
             selectedRing = 0;
-            ResetVertexSelection(); addingVertex = false;
+            ResetVertexSelection();
+            addingVertex = false;
             status = module == null ? "Click a part to edit its geometry" : "";
             SyncFields();
         }
@@ -118,9 +143,14 @@ namespace PartSculptor
         private void SyncFields()
         {
             if (selectedModule == null || selectedModule.ProceduralRings.Count == 0)
-            { heightText = "50"; widthText = "1"; depthText = "1"; return; }
+            {
+                heightText = "50";
+                widthText = "1";
+                depthText = "1";
+                return;
+            }
             selectedRing = Mathf.Clamp(selectedRing, 0, selectedModule.ProceduralRings.Count - 1);
-            ProceduralRing r = selectedModule.ProceduralRings[selectedRing];
+            var r = selectedModule.ProceduralRings[selectedRing];
             heightText = (r.Height * 100f).ToString("0.###", CultureInfo.InvariantCulture);
             widthText = r.Width.ToString("0.###", CultureInfo.InvariantCulture);
             depthText = r.Depth.ToString("0.###", CultureInfo.InvariantCulture);
@@ -128,7 +158,11 @@ namespace PartSculptor
 
         private void Commit(List<ProceduralRing> rings)
         {
-            if (selectedModule == null) return;
+            if (selectedModule == null)
+            {
+                return;
+            }
+
             string error;
             if (!selectedModule.TrySetProceduralRings(rings, out error))
             {
@@ -138,15 +172,26 @@ namespace PartSculptor
                 PartSculptorScreenMessages.Post(selectedModule.part, status,
                     Settings.screenMessageTime, ScreenMessageStyle.UPPER_CENTER, "ProceduralGeometryTool.Commit");
             }
-            else { status = "Geometry updated"; SyncFields(); }
+            else
+            {
+                status = "Geometry updated";
+                SyncFields();
+            }
         }
 
         private void AddRing()
         {
-            if (selectedModule == null) return;
-            var rings = new List<ProceduralRing>(selectedModule.ProceduralRings);
+            if (selectedModule == null)
+            {
+                return;
+            }
+
+            List<ProceduralRing> rings = new List<ProceduralRing>(selectedModule.ProceduralRings);
             if (rings.Count >= ProceduralMeshBuilder.MaxRings)
-            { status = "Maximum of six cross-sections"; return; }
+            {
+                status = "Maximum of six cross-sections";
+                return;
+            }
             // Choose the largest gap between existing rings and the fixed end
             // faces; insertion does not depend on the last ring's position.
             float start = 0f, bestStart = 0f, bestGap = 0f;
@@ -154,7 +199,10 @@ namespace PartSculptor
             {
                 float end = i == rings.Count ? 1f : rings[i].Height;
                 if (end - start > bestGap)
-                { bestGap = end - start; bestStart = start; }
+                {
+                    bestGap = end - start;
+                    bestStart = start;
+                }
                 start = end;
             }
             float at = bestStart + bestGap * 0.5f;
@@ -170,7 +218,11 @@ namespace PartSculptor
 
         private void ApplyRing()
         {
-            if (selectedModule == null || selectedModule.ProceduralRings.Count == 0) return;
+            if (selectedModule == null || selectedModule.ProceduralRings.Count == 0)
+            {
+                return;
+            }
+
             float height, width, depth;
             if (!float.TryParse(heightText, NumberStyles.Float, CultureInfo.InvariantCulture,
                     out height) ||
@@ -178,9 +230,12 @@ namespace PartSculptor
                     out width) ||
                 !float.TryParse(depthText, NumberStyles.Float, CultureInfo.InvariantCulture,
                     out depth))
-            { status = "Enter numeric height, X scale and Z scale"; return; }
-            var rings = new List<ProceduralRing>(selectedModule.ProceduralRings);
-            ProceduralRing existing = rings[selectedRing];
+            {
+                status = "Enter numeric height, X scale and Z scale";
+                return;
+            }
+            List<ProceduralRing> rings = new List<ProceduralRing>(selectedModule.ProceduralRings);
+            var existing = rings[selectedRing];
             rings[selectedRing] = new ProceduralRing(height * 0.01f, width, depth,
                 existing.TiltX, existing.TiltZ);
             rings.Sort((a, b) => a.Height.CompareTo(b.Height));
@@ -206,7 +261,7 @@ namespace PartSculptor
         // mesh/collider reconstruction on every mouse movement.
         private static void DrawLine(Vector2 a, Vector2 b)
         {
-            Matrix4x4 previous = GUI.matrix;
+            var previous = GUI.matrix;
             float angle = Mathf.Atan2(b.y - a.y, b.x - a.x) * Mathf.Rad2Deg;
             GUIUtility.RotateAroundPivot(angle, a);
             GUI.DrawTexture(new Rect(a.x, a.y, (b - a).magnitude, 2.5f),
@@ -216,15 +271,15 @@ namespace PartSculptor
 
         private static Camera EditorCamera()
         {
-            Camera camera = EditorLogic.fetch != null ? EditorLogic.fetch.editorCamera : null;
-            return camera != null ? camera : Camera.main;
+            var camera = EditorLogic.fetch?.editorCamera;
+            return camera ?? Camera.main;
         }
 
         private static bool Project(ModulePartSculptor module, Camera camera,
             ProceduralRing ring, float x, float z, out Vector2 screen)
         {
             Vector3 low = module.FaceMorph.Min, high = module.FaceMorph.Max;
-            Vector2 range = module.FaceMorph.PreviewRingYRange;
+            var range = module.FaceMorph.PreviewRingYRange;
             float halfX = (high.x - low.x) * 0.5f;
             float halfZ = (high.z - low.z) * 0.5f;
             Vector3 point = new Vector3(
@@ -234,7 +289,7 @@ namespace PartSculptor
                 (low.z + high.z) * 0.5f + halfZ * z * ring.Depth);
             point = FaceMorphMath.Transform(point, low, high,
                 module.GetMorphFace(0), module.GetMorphFace(1));
-            Vector3 projected = camera.WorldToScreenPoint(module.part.transform.TransformPoint(point));
+            var projected = camera.WorldToScreenPoint(module.part.transform.TransformPoint(point));
             screen = new Vector2(projected.x, Screen.height - projected.y);
             return projected.z > 0f;
         }
@@ -256,9 +311,19 @@ namespace PartSculptor
 
         private static ProceduralRing OffsetRing(ProceduralRing ring, int handle, float delta)
         {
-            if (handle < 2) ring.Width += delta;
-            else if (handle < 4) ring.Depth += delta;
-            else if (handle == 4) ring.Height += delta;
+            if (handle < 2)
+            {
+                ring.Width += delta;
+            }
+            else if (handle < 4)
+            {
+                ring.Depth += delta;
+            }
+            else if (handle == 4)
+            {
+                ring.Height += delta;
+            }
+
             return ring;
         }
 
@@ -282,9 +347,15 @@ namespace PartSculptor
             float zSign = handle == 2 ? -1f : handle == 3 ? 1f :
                 handle >= 5 ? (((handle - 5) & 2) == 0 ? -1f : 1f) : 0f;
             if (Mathf.Abs(xSign) > 0f)
+            {
                 ring.TiltX += delta * xSign / Mathf.Max(0.01f, halfX) * 0.5f;
+            }
+
             if (Mathf.Abs(zSign) > 0f)
+            {
                 ring.TiltZ += delta * zSign / Mathf.Max(0.01f, halfZ) * 0.5f;
+            }
+
             return ring;
         }
 
@@ -310,7 +381,11 @@ namespace PartSculptor
         {
             ring = default(ProceduralRing);
             if (module == null || module.part == null || module.FaceMorph == null ||
-                module.ProceduralRings.Count == 0) return false;
+                module.ProceduralRings.Count == 0)
+            {
+                return false;
+            }
+
             selectedRing = Mathf.Clamp(selectedRing, 0, module.ProceduralRings.Count - 1);
             ring = dragging >= 0 ? previewRing : module.ProceduralRings[selectedRing];
             return true;
@@ -319,7 +394,11 @@ namespace PartSculptor
         private bool CommitVertices(List<ProceduralVertex> edits)
         {
             string error;
-            if (selectedModule == null) return false;
+            if (selectedModule == null)
+            {
+                return false;
+            }
+
             if (!selectedModule.TrySetProceduralVertices(edits, out error))
             {
                 status = "Cannot modify geometry: " + error;
@@ -328,22 +407,28 @@ namespace PartSculptor
                     "ProceduralGeometryTool.CommitVertices");
                 return false;
             }
-            status = "Geometry updated"; return true;
+            status = "Geometry updated";
+            return true;
         }
 
         private static bool WorldScreen(Camera camera, Vector3 world, out Vector2 screen, out float depth)
         {
-            Vector3 p = camera.WorldToScreenPoint(world);
-            screen = new Vector2(p.x, Screen.height - p.y); depth = p.z;
+            var p = camera.WorldToScreenPoint(world);
+            screen = new Vector2(p.x, Screen.height - p.y);
+            depth = p.z;
             return p.z > 0f;
         }
 
         private void SelectVertex(IList<ProceduralVertex> edits, int index)
         {
             bool valid = index >= 0 && index < edits.Count;
-            ProceduralVertex edit = valid ? edits[index] : default(ProceduralVertex);
+            var edit = valid ? edits[index] : default(ProceduralVertex);
             if (selectedVertex == index && displayedRadius == edit.InfluenceRadius &&
-                displayedMeshKey == edit.MeshKey && displayedAnchor == edit.Anchor) return;
+                displayedMeshKey == edit.MeshKey && displayedAnchor == edit.Anchor)
+            {
+                return;
+            }
+
             selectedVertex = index;
             displayedRadius = edit.InfluenceRadius;
             displayedMeshKey = edit.MeshKey;
@@ -355,33 +440,54 @@ namespace PartSculptor
         }
 
         private static bool CtrlHeld()
-        { return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl); }
+        {
+            return Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+        }
 
         private void ResetVertexSelection()
         {
-            selectedVertices.Clear(); selectionIdentity.Clear();
-            selectedVertex = -1; displayedRadius = -1f; displayedMeshKey = null;
+            selectedVertices.Clear();
+            selectionIdentity.Clear();
+            selectedVertex = -1;
+            displayedRadius = -1f;
+            displayedMeshKey = null;
         }
 
         private static bool SameVertexIdentity(ProceduralVertex a, ProceduralVertex b)
-        { return a.MeshKey == b.MeshKey && a.Submesh == b.Submesh && a.Anchor.Equals(b.Anchor); }
+        {
+            return a.MeshKey == b.MeshKey && a.Submesh == b.Submesh && a.Anchor.Equals(b.Anchor);
+        }
 
         private static bool SameVertexList(IList<ProceduralVertex> a, IList<ProceduralVertex> b, bool values)
         {
-            if (a == null || b == null || a.Count != b.Count) return false;
+            if (a == null || b == null || a.Count != b.Count)
+            {
+                return false;
+            }
+
             for (int i = 0; i < a.Count; ++i)
+            {
                 if (!SameVertexIdentity(a[i], b[i]) || (values &&
-                    (!a[i].Offset.Equals(b[i].Offset) || a[i].InfluenceRadius != b[i].InfluenceRadius))) return false;
+                    (!a[i].Offset.Equals(b[i].Offset) || a[i].InfluenceRadius != b[i].InfluenceRadius)))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
         private void SyncSelection(ModulePartSculptor module, IList<ProceduralVertex> edits)
         {
             if (!SameVertexList(selectionIdentity, edits, false))
-            { ResetVertexSelection(); selectionIdentity = new List<ProceduralVertex>(edits); }
+            {
+                ResetVertexSelection();
+                selectionIdentity = new List<ProceduralVertex>(edits);
+            }
             selectedVertices.RemoveAll(i =>
             {
-                Vector3 world; Transform mesh;
+                Vector3 world;
+                Transform mesh;
                 return !module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh);
             });
             SelectVertex(edits, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
@@ -389,11 +495,21 @@ namespace PartSculptor
 
         private void ChooseVertex(IList<ProceduralVertex> edits, int index, bool toggle)
         {
-            if (!toggle) selectedVertices.Clear();
+            if (!toggle)
+            {
+                selectedVertices.Clear();
+            }
+
             if (index >= 0 && index < edits.Count)
             {
-                if (toggle && selectedVertices.Contains(index)) selectedVertices.Remove(index);
-                else selectedVertices.Add(index);
+                if (toggle && selectedVertices.Contains(index))
+                {
+                    selectedVertices.Remove(index);
+                }
+                else
+                {
+                    selectedVertices.Add(index);
+                }
             }
             selectionIdentity = new List<ProceduralVertex>(edits);
             SelectVertex(edits, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
@@ -402,11 +518,20 @@ namespace PartSculptor
         private bool TryGroupCenter(ModulePartSculptor module, out Vector3 center)
         {
             center = Vector3.zero;
-            if (selectedVertices.Count == 0) return false;
+            if (selectedVertices.Count == 0)
+            {
+                return false;
+            }
+
             foreach (int i in selectedVertices)
             {
-                Vector3 world; Transform mesh;
-                if (!module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh)) return false;
+                Vector3 world;
+                Transform mesh;
+                if (!module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh))
+                {
+                    return false;
+                }
+
                 center += world;
             }
             center /= selectedVertices.Count;
@@ -419,7 +544,11 @@ namespace PartSculptor
             Vector3 world, out Vector2 center)
         {
             float ignored;
-            if (!WorldScreen(camera, world, out center, out ignored)) return null;
+            if (!WorldScreen(camera, world, out center, out ignored))
+            {
+                return null;
+            }
+
             Vector3[] local = { Vector3.right, Vector3.up, Vector3.forward };
             Vector2[] axes = new Vector2[3];
             const float probe = 0.01f;
@@ -427,7 +556,10 @@ namespace PartSculptor
             {
                 Vector2 endpoint;
                 if (WorldScreen(camera, world + module.part.transform.TransformVector(local[i]) * probe,
-                    out endpoint, out ignored)) axes[i] = (endpoint - center) / probe;
+                    out endpoint, out ignored))
+                {
+                    axes[i] = (endpoint - center) / probe;
+                }
             }
             return axes;
         }
@@ -436,14 +568,26 @@ namespace PartSculptor
         {
             int nearest = -1;
             float best = 7f * 7f;
-            if (axes == null || (pointer - center).sqrMagnitude < 11f * 11f) return -1;
+            if (axes == null || (pointer - center).sqrMagnitude < 11f * 11f)
+            {
+                return -1;
+            }
+
             for (int i = 0; i < 3; ++i)
             {
-                if (axes[i].sqrMagnitude < 16f) continue;
-                Vector2 direction = axes[i].normalized;
+                if (axes[i].sqrMagnitude < 16f)
+                {
+                    continue;
+                }
+
+                var direction = axes[i].normalized;
                 float along = Mathf.Clamp(Vector2.Dot(pointer - center, direction), 12f, VertexGizmoLength);
                 float distance = (pointer - center - direction * along).sqrMagnitude;
-                if (distance <= best) { best = distance; nearest = i; }
+                if (distance <= best)
+                {
+                    best = distance;
+                    nearest = i;
+                }
             }
             return nearest;
         }
@@ -454,71 +598,136 @@ namespace PartSculptor
         private bool TryMirrorTargets(ModulePartSculptor module, out List<int> targets,
             out List<float> signs)
         {
-            targets = new List<int>(); signs = new List<float>();
-            IList<ProceduralVertex> edits = module.ProceduralVertices;
+            targets = new List<int>();
+            signs = new List<float>();
+            var edits = module.ProceduralVertices;
             for (int k = selectedVertices.Count - 1; k >= 0; --k)
             {
                 int index = selectedVertices[k];
-                if (targets.Contains(index)) continue;
-                if (mirrorAxis < 0) { targets.Add(index); signs.Add(1f); continue; }
-                int partner; ProceduralVertex mirrored; string error;
+                if (targets.Contains(index))
+                {
+                    continue;
+                }
+
+                if (mirrorAxis < 0)
+                {
+                    targets.Add(index);
+                    signs.Add(1f);
+                    continue;
+                }
+                int partner;
+                ProceduralVertex mirrored;
+                string error;
                 if (!module.FaceMorph.TryMirrorVertex(edits[index], edits, mirrorAxis,
                     out partner, out mirrored, out error) || partner < 0)
                 {
                     status = partner < 0 && string.IsNullOrEmpty(error) ?
-                    "Missing counterpart: use Create missing mirrors first" : error; return false;
+                    "Missing counterpart: use Create missing mirrors first" : error;
+                    return false;
                 }
                 if (targets.Contains(partner))
-                { status = "Ambiguous mirror pairing"; return false; }
-                targets.Add(index); signs.Add(partner == index ? 0f : 1f);
-                if (partner != index) { targets.Add(partner); signs.Add(-1f); }
+                {
+                    status = "Ambiguous mirror pairing";
+                    return false;
+                }
+                targets.Add(index);
+                signs.Add(partner == index ? 0f : 1f);
+                if (partner != index)
+                {
+                    targets.Add(partner);
+                    signs.Add(-1f);
+                }
             }
             return targets.Count > 0;
         }
 
         private bool AddMirror(ModulePartSculptor module, List<ProceduralVertex> updated, int index)
         {
-            int partner; ProceduralVertex mirrored; string error;
+            int partner;
+            ProceduralVertex mirrored;
+            string error;
             if (!module.FaceMorph.TryMirrorVertex(updated[index], updated, mirrorAxis,
-                out partner, out mirrored, out error)) { status = error; return false; }
-            if (partner >= 0) return true;
+                out partner, out mirrored, out error))
+            {
+                status = error;
+                return false;
+            }
+            if (partner >= 0)
+            {
+                return true;
+            }
+
             if (updated.Count >= ProceduralMeshBuilder.MaxIndividualVertices)
-            { status = "Not enough room for the mirrored vertex (64 maximum)"; return false; }
-            updated.Add(mirrored); return true;
+            {
+                status = "Not enough room for the mirrored vertex (64 maximum)";
+                return false;
+            }
+            updated.Add(mirrored);
+            return true;
         }
 
         private void CreateMissingMirrors(ModulePartSculptor module)
         {
-            var updated = new List<ProceduralVertex>(module.ProceduralVertices);
+            List<ProceduralVertex> updated = new List<ProceduralVertex>(module.ProceduralVertices);
             foreach (int index in selectedVertices)
-                if (!AddMirror(module, updated, index)) return;
+            {
+                if (!AddMirror(module, updated, index))
+                {
+                    return;
+                }
+            }
+
             if (updated.Count == module.ProceduralVertices.Count)
-            { status = "All selected vertices already have mirrors"; return; }
+            {
+                status = "All selected vertices already have mirrors";
+                return;
+            }
             if (CommitVertices(updated))
+            {
                 selectionIdentity = new List<ProceduralVertex>(updated);
+            }
         }
 
         private Vector3 MirrorPreview(ModulePartSculptor module, int index)
         {
-            if (dragSelection == null) return Vector3.zero;
+            if (dragSelection == null)
+            {
+                return Vector3.zero;
+            }
+
             int i = Array.IndexOf(dragSelection, index);
-            if (i < 0) return Vector3.zero;
-            Vector3 local = module.part.transform.InverseTransformVector(vertexGroupDelta);
-            if (dragMirrorAxis >= 0) local[dragMirrorAxis] *= dragMirrorSigns[i];
+            if (i < 0)
+            {
+                return Vector3.zero;
+            }
+
+            var local = module.part.transform.InverseTransformVector(vertexGroupDelta);
+            if (dragMirrorAxis >= 0)
+            {
+                local[dragMirrorAxis] *= dragMirrorSigns[i];
+            }
+
             return module.part.transform.TransformVector(local);
         }
 
         private bool UpdateVertexHandles(ModulePartSculptor module)
         {
             if (module == null || module.FaceMorph == null || !module.FaceMorph.Valid)
-            { CancelDrag(); addingVertex = false; return false; }
-            IList<ProceduralVertex> edits = module.ProceduralVertices;
-            Vector3 mouse = Input.mousePosition;
+            {
+                CancelDrag();
+                addingVertex = false;
+                return false;
+            }
+            var edits = module.ProceduralVertices;
+            var mouse = Input.mousePosition;
             Vector2 pointer = new Vector2(mouse.x, Screen.height - mouse.y);
             if (draggingVertex >= 0)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1))
-                { CancelDrag(); return true; }
+                {
+                    CancelDrag();
+                    return true;
+                }
                 if (!Application.isFocused || !SameVertexList(dragEdits, edits, true))
                 {
                     status = !Application.isFocused ? "Vertex drag cancelled: editor lost focus" :
@@ -530,7 +739,8 @@ namespace PartSculptor
                 }
                 for (int i = 0; i < dragSelection.Length; ++i)
                 {
-                    Vector3 world; Transform mesh;
+                    Vector3 world;
+                    Transform mesh;
                     if (dragTransforms[i] == null ||
                         !module.FaceMorph.TryGetProceduralVertexWorld(dragSelection[i], out world, out mesh) ||
                         mesh != dragTransforms[i])
@@ -542,19 +752,21 @@ namespace PartSculptor
                         return true;
                     }
                 }
-                Vector2 displacement = pointer - vertexDragStart;
+                var displacement = pointer - vertexDragStart;
                 Vector3 localDelta;
                 if (vertexDragAxis >= 0)
                 {
-                    Vector2 axis = vertexDragAxis == 0 ? vertexScreenX :
+                    var axis = vertexDragAxis == 0 ? vertexScreenX :
                         vertexDragAxis == 1 ? vertexScreenY : vertexScreenZ;
-                    Vector3 local = vertexDragAxis == 0 ? Vector3.right :
+                    var local = vertexDragAxis == 0 ? Vector3.right :
                         vertexDragAxis == 1 ? Vector3.up : Vector3.forward;
                     localDelta = local * (Vector2.Dot(displacement, axis) / axis.sqrMagnitude);
                 }
                 else if (vertexVertical)
+                {
                     localDelta = Vector3.up *
                         (Vector2.Dot(displacement, vertexScreenY) / vertexScreenY.sqrMagnitude);
+                }
                 else
                 {
                     float determinant = Cross(vertexScreenX, vertexScreenZ);
@@ -564,17 +776,19 @@ namespace PartSculptor
                 vertexGroupDelta = module.part.transform.TransformVector(localDelta);
                 if (!Input.GetMouseButton(0))
                 {
-                    var updated = new List<ProceduralVertex>(dragEdits);
+                    List<ProceduralVertex> updated = new List<ProceduralVertex>(dragEdits);
                     bool changed = false;
                     for (int i = 0; i < dragSelection.Length; ++i)
                     {
                         int index = dragSelection[i];
-                        ProceduralVertex edit = updated[index];
+                        var edit = updated[index];
                         if (dragMirrorAxis < 0)
+                        {
                             edit.Offset += dragTransforms[i].InverseTransformVector(vertexGroupDelta) * (float)dragWeights[i];
+                        }
                         else
                         {
-                            Vector3 compensated = localDelta * (float)dragWeights[i];
+                            var compensated = localDelta * (float)dragWeights[i];
                             compensated[dragMirrorAxis] = localDelta[dragMirrorAxis] * (float)dragMirrorWeights[i];
                             edit.Offset += dragTransforms[i].InverseTransformVector(module.part.transform.TransformVector(compensated));
                         }
@@ -582,93 +796,181 @@ namespace PartSculptor
                         updated[index] = edit;
                     }
                     CancelDrag();
-                    if (changed) CommitVertices(updated);
+                    if (changed)
+                    {
+                        CommitVertices(updated);
+                    }
                 }
                 return true;
             }
             SyncSelection(module, edits);
             if (!addingVertex && selectedVertices.Count > 0 && Input.GetKeyDown(KeyCode.Escape))
-            { ChooseVertex(edits, -1, false); return true; }
+            {
+                ChooseVertex(edits, -1, false);
+                return true;
+            }
             if (addingVertex && (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1)))
-            { addingVertex = false; status = "Insertion cancelled"; return true; }
+            {
+                addingVertex = false;
+                status = "Insertion cancelled";
+                return true;
+            }
             if (!Input.GetMouseButtonDown(0) || IsPointerOverPanel(mouse) ||
                 mouse.x < 0f || mouse.y < 0f || mouse.x >= Screen.width || mouse.y >= Screen.height ||
                 (UnityEngine.EventSystems.EventSystem.current != null &&
-                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())) return false;
-            Camera camera = EditorCamera();
-            if (camera == null) return false;
+                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))
+            {
+                return false;
+            }
+
+            var camera = EditorCamera();
+            if (camera == null)
+            {
+                return false;
+            }
+
             if (addingVertex)
             {
                 if (edits.Count >= ProceduralMeshBuilder.MaxIndividualVertices)
-                { status = "Maximum of 64 individual vertices"; addingVertex = false; return true; }
-                ProceduralVertex vertex; string error;
+                {
+                    status = "Maximum of 64 individual vertices";
+                    addingVertex = false;
+                    return true;
+                }
+                ProceduralVertex vertex;
+                string error;
                 if (!module.FaceMorph.TryPickProceduralVertex(camera.ScreenPointToRay(mouse), out vertex, out error, camera, addingEdgeVertex))
-                { status = error; return true; }
-                var updated = new List<ProceduralVertex>(edits) { vertex };
+                {
+                    status = error;
+                    return true;
+                }
+                List<ProceduralVertex> updated = new List<ProceduralVertex>(edits) { vertex };
                 int inserted = updated.Count - 1;
-                if (mirrorAxis >= 0 && !AddMirror(module, updated, inserted)) return true;
+                if (mirrorAxis >= 0 && !AddMirror(module, updated, inserted))
+                {
+                    return true;
+                }
+
                 if (CommitVertices(updated))
-                { ChooseVertex(updated, inserted, false); addingVertex = false; }
+                {
+                    ChooseVertex(updated, inserted, false);
+                    addingVertex = false;
+                }
                 return true;
             }
-            int nearest = -1; float best = HandleRadius * HandleRadius, bestDepth = float.MaxValue;
-            Vector3 chosenWorld = Vector3.zero;
+            int nearest = -1;
+            float best = HandleRadius * HandleRadius, bestDepth = float.MaxValue;
+            var chosenWorld = Vector3.zero;
             bool toggle = CtrlHeld();
             int axisHit = -1;
             // Hit-test the handles first, so Ctrl-click cannot accidentally drag an arrow.
             for (int i = 0; i < edits.Count; ++i)
             {
-                Vector3 world; Transform mesh; Vector2 screen; float depth;
+                Vector3 world;
+                Transform mesh;
+                Vector2 screen;
+                float depth;
                 if (!module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh) ||
-                    !WorldScreen(camera, world, out screen, out depth)) continue;
+                    !WorldScreen(camera, world, out screen, out depth))
+                {
+                    continue;
+                }
+
                 float d = (pointer - screen).sqrMagnitude;
-                if (d > best || (d == best && depth >= bestDepth)) continue;
-                nearest = i; best = d; bestDepth = depth; chosenWorld = world;
+                if (d > best || (d == best && depth >= bestDepth))
+                {
+                    continue;
+                }
+
+                nearest = i;
+                best = d;
+                bestDepth = depth;
+                chosenWorld = world;
             }
             if (toggle)
             {
-                if (nearest < 0) return false;
+                if (nearest < 0)
+                {
+                    return false;
+                }
+
                 ChooseVertex(edits, nearest, true);
                 return true;
             }
             if (nearest < 0)
             {
                 Vector3 group;
-                if (!TryGroupCenter(module, out group)) return false;
+                if (!TryGroupCenter(module, out group))
+                {
+                    return false;
+                }
+
                 Vector2 center;
-                Vector2[] axes = VertexAxes(module, camera, group, out center);
+                var axes = VertexAxes(module, camera, group, out center);
                 axisHit = PickVertexAxis(pointer, center, axes);
                 if (axes == null || (axisHit < 0 && (pointer - center).sqrMagnitude > HandleRadius * HandleRadius))
+                {
                     return false;
-                nearest = selectedVertex; chosenWorld = group;
+                }
+
+                nearest = selectedVertex;
+                chosenWorld = group;
             }
-            else if (!selectedVertices.Contains(nearest)) ChooseVertex(edits, nearest, false);
+            else if (!selectedVertices.Contains(nearest))
+            {
+                ChooseVertex(edits, nearest, false);
+            }
+
             vertexDragAxis = axisHit;
             vertexVertical = AltHeld();
             Vector2 vertexCenter;
-            Vector2[] directions = VertexAxes(module, camera, chosenWorld, out vertexCenter);
-            if (directions == null) return true;
-            vertexScreenX = directions[0]; vertexScreenY = directions[1]; vertexScreenZ = directions[2];
+            var directions = VertexAxes(module, camera, chosenWorld, out vertexCenter);
+            if (directions == null)
+            {
+                return true;
+            }
+
+            vertexScreenX = directions[0];
+            vertexScreenY = directions[1];
+            vertexScreenZ = directions[2];
             bool usable = vertexDragAxis >= 0 ? directions[vertexDragAxis].sqrMagnitude >= 16f :
                 vertexVertical ? vertexScreenY.sqrMagnitude >= 16f :
                 CornerAxesUsable(vertexScreenX, vertexScreenZ);
             if (!usable)
-            { status = "Rotate the camera to expose the drag axes"; return true; }
-            List<int> targets; List<float> signs;
-            if (!TryMirrorTargets(module, out targets, out signs)) return true;
+            {
+                status = "Rotate the camera to expose the drag axes";
+                return true;
+            }
+            List<int> targets;
+            List<float> signs;
+            if (!TryMirrorTargets(module, out targets, out signs))
+            {
+                return true;
+            }
+
             double[] weights, reflected = null;
             if (!module.FaceMorph.TryGetVertexGroupWeights(targets, out weights) ||
                 (mirrorAxis >= 0 && !module.FaceMorph.TryGetVertexGroupWeights(targets, out reflected, signs)))
-            { status = "Cannot move this group: reduce overlapping influence radii or select fewer vertices"; return true; }
-            var transforms = new Transform[targets.Count];
+            {
+                status = "Cannot move this group: reduce overlapping influence radii or select fewer vertices";
+                return true;
+            }
+            Transform[] transforms = new Transform[targets.Count];
             for (int i = 0; i < targets.Count; ++i)
             {
                 Vector3 world;
-                if (!module.FaceMorph.TryGetProceduralVertexWorld(targets[i], out world, out transforms[i])) return true;
+                if (!module.FaceMorph.TryGetProceduralVertexWorld(targets[i], out world, out transforms[i]))
+                {
+                    return true;
+                }
             }
             dragEdits = new List<ProceduralVertex>(edits);
-            dragSelection = targets.ToArray(); dragTransforms = transforms; dragWeights = weights;
-            dragMirrorAxis = mirrorAxis; dragMirrorWeights = reflected; dragMirrorSigns = signs.ToArray();
+            dragSelection = targets.ToArray();
+            dragTransforms = transforms;
+            dragWeights = weights;
+            dragMirrorAxis = mirrorAxis;
+            dragMirrorWeights = reflected;
+            dragMirrorSigns = signs.ToArray();
             vertexGroupDelta = Vector3.zero;
             vertexDragStart = pointer;
             draggingVertex = nearest;
@@ -677,18 +979,41 @@ namespace PartSculptor
 
         private void DrawVertexHandles(ModulePartSculptor module)
         {
-            if (Event.current.type != EventType.Repaint || module == null || module.FaceMorph == null) return;
-            Camera camera = EditorCamera();
-            if (camera == null) return;
-            Color previous = GUI.color;
+            if (Event.current.type != EventType.Repaint || module == null || module.FaceMorph == null)
+            {
+                return;
+            }
+
+            var camera = EditorCamera();
+            if (camera == null)
+            {
+                return;
+            }
+
+            var previous = GUI.color;
             try
             {
                 for (int i = 0; i < module.ProceduralVertices.Count; ++i)
                 {
-                    Vector3 world; Transform mesh; Vector2 screen; float depth;
-                    if (!module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh)) continue;
-                    if (draggingVertex >= 0) world += MirrorPreview(module, i);
-                    if (!WorldScreen(camera, world, out screen, out depth)) continue;
+                    Vector3 world;
+                    Transform mesh;
+                    Vector2 screen;
+                    float depth;
+                    if (!module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh))
+                    {
+                        continue;
+                    }
+
+                    if (draggingVertex >= 0)
+                    {
+                        world += MirrorPreview(module, i);
+                    }
+
+                    if (!WorldScreen(camera, world, out screen, out depth))
+                    {
+                        continue;
+                    }
+
                     if (selectedVertices.Contains(i))
                     {
                         GUI.color = Color.white;
@@ -704,12 +1029,16 @@ namespace PartSculptor
                     {
                         if (draggingVertex >= 0)
                         {
-                            Vector3 preview = Vector3.zero;
-                            foreach (int index in selectedVertices) preview += MirrorPreview(module, index);
+                            var preview = Vector3.zero;
+                            foreach (int index in selectedVertices)
+                            {
+                                preview += MirrorPreview(module, index);
+                            }
+
                             world += preview / selectedVertices.Count;
                         }
                         Vector2 center;
-                        Vector2[] axes = VertexAxes(module, camera, world, out center);
+                        var axes = VertexAxes(module, camera, world, out center);
                         if (axes != null && selectedVertices.Count > 1)
                         {
                             GUI.color = Color.white;
@@ -718,9 +1047,14 @@ namespace PartSculptor
                             GUI.DrawTexture(new Rect(center.x - 5f, center.y - 5f, 10f, 10f), Texture2D.whiteTexture);
                         }
                         if (axes != null)
+                        {
                             for (int i = 0; i < 3; ++i)
                             {
-                                if (axes[i].sqrMagnitude < 16f) continue;
+                                if (axes[i].sqrMagnitude < 16f)
+                                {
+                                    continue;
+                                }
+
                                 Vector2 d = axes[i].normalized, tip = center + d * VertexGizmoLength;
                                 Vector2 side = new Vector2(-d.y, d.x);
                                 GUI.color = draggingVertex >= 0 && vertexDragAxis == i ? Color.white : VertexAxisColors[i];
@@ -730,6 +1064,7 @@ namespace PartSculptor
                                 GUI.Label(new Rect(tip.x + side.x * 8f - 5f, tip.y + side.y * 8f - 9f, 20f, 20f),
                                     i == 0 ? "X" : i == 1 ? "Y" : "Z");
                             }
+                        }
                     }
                 }
             }
@@ -738,15 +1073,30 @@ namespace PartSculptor
 
         private void DeleteSelectedVertex(ModulePartSculptor module)
         {
-            if (selectedVertex < 0 || selectedVertex >= module.ProceduralVertices.Count) return;
-            var updated = new List<ProceduralVertex>(module.ProceduralVertices);
-            List<int> descending; List<float> signs;
-            if (!TryMirrorTargets(module, out descending, out signs)) return;
+            if (selectedVertex < 0 || selectedVertex >= module.ProceduralVertices.Count)
+            {
+                return;
+            }
+
+            List<ProceduralVertex> updated = new List<ProceduralVertex>(module.ProceduralVertices);
+            List<int> descending;
+            List<float> signs;
+            if (!TryMirrorTargets(module, out descending, out signs))
+            {
+                return;
+            }
+
             descending.Sort((a, b) => b.CompareTo(a));
-            foreach (int index in descending) updated.RemoveAt(index);
+            foreach (int index in descending)
+            {
+                updated.RemoveAt(index);
+            }
             // Rebuild from native topology, retaining ring cuts and other edits.
             if (CommitVertices(updated))
-            { ChooseVertex(updated, -1, false); status = "Selected vertices deleted; topology rebuilt"; }
+            {
+                ChooseVertex(updated, -1, false);
+                status = "Selected vertices deleted; topology rebuilt";
+            }
         }
 
         private static float RoundRadius(float radius)
@@ -767,12 +1117,16 @@ namespace PartSculptor
             for (int i = 0; i < text.Length; ++i)
             {
                 char c = text[i];
-                if (c == '.' && point < 0) point = i;
-                else if (c < '0' || c > '9') return previous;
+                if (c == '.' && point < 0)
+                {
+                    point = i;
+                }
+                else if (c < '0' || c > '9')
+                {
+                    return previous;
+                }
             }
-            if (point >= 0 && text.Length - point - 1 > 3)
-                return text.Substring(0, point + 4);
-            return text;
+            return point >= 0 && text.Length - point - 1 > 3 ? text.Substring(0, point + 4) : text;
         }
 
         private void DrawVertexPanel(ModulePartSculptor module)
@@ -789,33 +1143,59 @@ namespace PartSculptor
                 HelpContent("Z", "Mirror vertex insertion, movement, radius and deletion across the local X/Y plane.")
             }) - 1;
             GUI.enabled = enabled && !addingVertex && mirrorAxis >= 0 && selectedVertices.Count > 0;
-            if (GUILayout.Button("Create missing mirrors")) CreateMissingMirrors(module);
+            if (GUILayout.Button("Create missing mirrors"))
+            {
+                CreateMissingMirrors(module);
+            }
+
             count = module.ProceduralVertices.Count;
             GUI.enabled = enabled;
-            if (mirrorAxis >= 0) GUILayout.Label("Reflect insert, move, radius and delete across the selected plane. Last-selected member drives a pair.",
+            if (mirrorAxis >= 0)
+            {
+                GUILayout.Label("Reflect insert, move, radius and delete across the selected plane. Last-selected member drives a pair.",
                  Styles.labelWrap);
+            }
+
             GUI.enabled = enabled && (addingVertex || count < ProceduralMeshBuilder.MaxIndividualVertices);
             if (addingVertex)
             {
                 if (GUILayout.Button("Cancel insertion"))
-                { addingVertex = false; status = "Insertion cancelled"; }
+                {
+                    addingVertex = false;
+                    status = "Insertion cancelled";
+                }
             }
             else
             {
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Add vertex"))
-                { addingVertex = true; addingEdgeVertex = false; status = "Click a visible surface triangle"; }
+                {
+                    addingVertex = true;
+                    addingEdgeVertex = false;
+                    status = "Click a visible surface triangle";
+                }
                 if (GUILayout.Button("Add edge/ring vertex"))
-                { addingVertex = true; addingEdgeVertex = true; status = "Click near a visible triangle or ring edge"; }
+                {
+                    addingVertex = true;
+                    addingEdgeVertex = true;
+                    status = "Click near a visible triangle or ring edge";
+                }
                 GUILayout.EndHorizontal();
             }
             GUI.enabled = enabled && count > 0 && !addingVertex;
             GUILayout.BeginHorizontal();
             GUI.enabled = enabled && selectedVertex >= 0 && selectedVertex < count && !addingVertex;
-            if (GUILayout.Button("Delete selected")) DeleteSelectedVertex(module);
+            if (GUILayout.Button("Delete selected"))
+            {
+                DeleteSelectedVertex(module);
+            }
+
             GUI.enabled = enabled && count > 0 && !addingVertex;
             if (GUILayout.Button("Clear vertices") && CommitVertices(new List<ProceduralVertex>()))
-            { ChooseVertex(module.ProceduralVertices, -1, false); status = "Original ring-only topology restored"; }
+            {
+                ChooseVertex(module.ProceduralVertices, -1, false);
+                status = "Original ring-only topology restored";
+            }
             GUILayout.EndHorizontal();
             GUI.enabled = enabled && !addingVertex && count > 0;
             GUILayout.BeginHorizontal();
@@ -824,13 +1204,21 @@ namespace PartSculptor
                 selectedVertices.Clear();
                 for (int i = 0; i < count; ++i)
                 {
-                    Vector3 world; Transform mesh;
-                    if (module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh)) selectedVertices.Add(i);
+                    Vector3 world;
+                    Transform mesh;
+                    if (module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh))
+                    {
+                        selectedVertices.Add(i);
+                    }
                 }
                 selectionIdentity = new List<ProceduralVertex>(module.ProceduralVertices);
                 SelectVertex(module.ProceduralVertices, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
             }
-            if (GUILayout.Button("Deselect all")) ChooseVertex(module.ProceduralVertices, -1, false);
+            if (GUILayout.Button("Deselect all"))
+            {
+                ChooseVertex(module.ProceduralVertices, -1, false);
+            }
+
             GUILayout.EndHorizontal();
             GUI.enabled = enabled;
             if (selectedVertex >= 0 && selectedVertex < count)
@@ -841,8 +1229,11 @@ namespace PartSculptor
                     "Move surrounding vertices with a smooth falloff. Disable or use a zero radius for hard selection. Apply to commit."));
                 GUI.enabled = enabled && !addingVertex && softSelection;
                 if (module.FaceMorph != null)
+                {
                     radiusSliderLimit = Mathf.Max(radiusSliderLimit,
                         (module.FaceMorph.Max - module.FaceMorph.Min).magnitude);
+                }
+
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(HelpContent("Radius (m)", "Influence distance in part-local metres. Zero affects only the selected vertex."),
                     GUILayout.ExpandWidth(false));
@@ -872,7 +1263,7 @@ namespace PartSculptor
                 float radius = 0f;
                 bool validRadius = !softSelection || (float.TryParse(radiusText, NumberStyles.Float,
                     CultureInfo.InvariantCulture, out radius) && ProceduralMeshBuilder.ValidInfluenceRadius(radius));
-                ProceduralVertex current = module.ProceduralVertices[selectedVertex];
+                var current = module.ProceduralVertices[selectedVertex];
                 bool mixed = false, different = false;
                 foreach (int index in selectedVertices)
                 {
@@ -883,8 +1274,9 @@ namespace PartSculptor
                 GUI.enabled = GUI.enabled && validRadius && (different || mirrorAxis >= 0);
                 if (GUILayout.Button("Apply influence radius"))
                 {
-                    var updated = new List<ProceduralVertex>(module.ProceduralVertices);
-                    List<int> targets; List<float> signs;
+                    List<ProceduralVertex> updated = new List<ProceduralVertex>(module.ProceduralVertices);
+                    List<int> targets;
+                    List<float> signs;
                     if (TryMirrorTargets(module, out targets, out signs))
                     {
                         bool changed = false;
@@ -895,12 +1287,18 @@ namespace PartSculptor
                             current.InfluenceRadius = radius;
                             updated[index] = current;
                         }
-                        if (changed && CommitVertices(updated)) SelectVertex(updated, selectedVertex);
+                        if (changed && CommitVertices(updated))
+                        {
+                            SelectVertex(updated, selectedVertex);
+                        }
                     }
                 }
                 GUI.enabled = enabled;
                 GUILayout.Label(mixed ? "Applied radius: mixed" : "Applied radius: " + current.InfluenceRadius.ToString("0.###", CultureInfo.InvariantCulture) + " m");
-                if (!validRadius) GUILayout.Label("Enter a nonnegative finite radius.");
+                if (!validRadius)
+                {
+                    GUILayout.Label("Enter a nonnegative finite radius.");
+                }
             }
             GUI.enabled = enabled && !addingVertex;
             bool fallback = Settings.GenerateVertexCollisionFallback;
@@ -911,9 +1309,9 @@ namespace PartSculptor
             if (requestedFallback != fallback)
             {
                 string error;
-                if (ScaleSettingsWindow.SetCollisionFallbackFromPG(requestedFallback, out error))
-                    status = "Vertex collision fallback " + (requestedFallback ? "enabled" : "disabled");
-                else status = error;
+                status = ScaleSettingsWindow.SetCollisionFallbackFromPG(requestedFallback, out error)
+                    ? "Vertex collision fallback " + (requestedFallback ? "enabled" : "disabled")
+                    : error;
             }
             GUI.enabled = enabled;
             GUILayout.Label("Edge/ring insertion snaps to a nearby visible mesh edge. Delete rebuilds topology and retains other edits.", Styles.labelWrap);
@@ -924,23 +1322,39 @@ namespace PartSculptor
         private bool UpdateHandlesInternal(ModulePartSculptor module)
         {
             Select(module);
-            if (module == null || !(vertexMode ? module.CanEditVertices : module.CanEditGeometry)) { CancelDrag(); return false; }
-            if (vertexMode) return UpdateVertexHandles(module);
+            if (module == null || !(vertexMode ? module.CanEditVertices : module.CanEditGeometry))
+            {
+                CancelDrag();
+                return false;
+            }
+            if (vertexMode)
+            {
+                return UpdateVertexHandles(module);
+            }
+
             ProceduralRing ring;
-            if (!TryGetRing(module, out ring)) { CancelDrag(); return false; }
-            Vector3 mouse = Input.mousePosition;
+            if (!TryGetRing(module, out ring))
+            {
+                CancelDrag();
+                return false;
+            }
+            var mouse = Input.mousePosition;
             Vector2 pointer = new Vector2(mouse.x, Screen.height - mouse.y);
             if (dragging >= 0)
             {
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetMouseButtonDown(1) ||
                     !Application.isFocused || dragRingIndex >= module.ProceduralRings.Count)
-                { CancelDrag(); SyncFields(); return true; }
+                {
+                    CancelDrag();
+                    SyncFields();
+                    return true;
+                }
                 // Freeze the projected direction at mouse-down; use absolute
                 // displacement rather than compounding incremental deltas.
                 if (dragTilt)
                 {
                     float delta = Vector2.Dot(pointer - dragStart, dragAxis) / dragAxis.sqrMagnitude;
-                    Vector3 size = module.FaceMorph.Max - module.FaceMorph.Min;
+                    var size = module.FaceMorph.Max - module.FaceMorph.Min;
                     previewRing = OffsetRingTilt(originalRing, dragging, delta,
                         Mathf.Abs(size.x) * 0.5f, Mathf.Abs(size.z) * 0.5f);
                 }
@@ -951,7 +1365,7 @@ namespace PartSculptor
                 }
                 else if (!dragVertical && dragging >= 5)
                 {
-                    Vector2 displacement = pointer - dragStart;
+                    var displacement = pointer - dragStart;
                     float determinant = Cross(dragAxis, dragDepthAxis);
                     previewRing = originalRing;
                     previewRing.Width += Cross(displacement, dragDepthAxis) / determinant;
@@ -976,12 +1390,19 @@ namespace PartSculptor
                         Mathf.Max(max, originalRing.Height));
                     // Snap only at the actual end when within floating-point
                     // drag tolerance. Numeric height entry remains exact.
-                    if (min == 0f && previewRing.Height < 0.00001f) previewRing.Height = 0f;
-                    if (max == 1f && previewRing.Height > 0.99999f) previewRing.Height = 1f;
+                    if (min == 0f && previewRing.Height < 0.00001f)
+                    {
+                        previewRing.Height = 0f;
+                    }
+
+                    if (max == 1f && previewRing.Height > 0.99999f)
+                    {
+                        previewRing.Height = 1f;
+                    }
                 }
                 if (!Input.GetMouseButton(0))
                 {
-                    var rings = new List<ProceduralRing>(module.ProceduralRings);
+                    List<ProceduralRing> rings = new List<ProceduralRing>(module.ProceduralRings);
                     rings[dragRingIndex] = previewRing;
                     bool changed = Mathf.Abs(previewRing.Height - originalRing.Height) > 0.00001f ||
                         (previewRing.Height != originalRing.Height &&
@@ -992,16 +1413,28 @@ namespace PartSculptor
                         Mathf.Abs(previewRing.TiltX - originalRing.TiltX) > 0.00001f ||
                         Mathf.Abs(previewRing.TiltZ - originalRing.TiltZ) > 0.00001f;
                     CancelDrag();
-                    if (changed) Commit(rings); // one native undo checkpoint
+                    if (changed)
+                    {
+                        Commit(rings); // one native undo checkpoint
+                    }
+
                     SyncFields();
                 }
                 return true;
             }
             if (!Input.GetMouseButtonDown(0) || IsPointerOverPanel(mouse) ||
                 (UnityEngine.EventSystems.EventSystem.current != null &&
-                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject())) return false;
-            Camera camera = EditorCamera();
-            if (camera == null) return false;
+                 UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject()))
+            {
+                return false;
+            }
+
+            var camera = EditorCamera();
+            if (camera == null)
+            {
+                return false;
+            }
+
             bool vertical = AltHeld();
             bool uniform = ShiftHeld() && !vertical;
             int nearest = -1, nearestRing = -1;
@@ -1014,34 +1447,59 @@ namespace PartSculptor
                 {
                     Vector2 pos, shifted;
                     const float step = 0.01f;
-                    if (!ProjectHandle(module, camera, ring, i, out pos)) continue;
+                    if (!ProjectHandle(module, camera, ring, i, out pos))
+                    {
+                        continue;
+                    }
+
                     Vector2 direction, depthDirection = Vector2.zero;
                     if (vertical && i != 4)
                     {
-                        Vector3 size = module.FaceMorph.Max - module.FaceMorph.Min;
+                        var size = module.FaceMorph.Max - module.FaceMorph.Min;
                         if (!ProjectHandle(module, camera,
                                 OffsetRingTilt(ring, i, step, Mathf.Abs(size.x) * 0.5f, Mathf.Abs(size.z) * 0.5f),
-                                i, out shifted)) continue;
+                                i, out shifted))
+                        {
+                            continue;
+                        }
+
                         direction = (shifted - pos) / step;
-                        if (direction.sqrMagnitude < 16f) continue;
+                        if (direction.sqrMagnitude < 16f)
+                        {
+                            continue;
+                        }
                     }
                     else if (vertical)
                     {
                         // The green center handle still moves the entire ring in Y.
-                        if (!ProjectHandle(module, camera, OffsetRing(ring, 4, step), i, out shifted)) continue;
+                        if (!ProjectHandle(module, camera, OffsetRing(ring, 4, step), i, out shifted))
+                        {
+                            continue;
+                        }
+
                         direction = (shifted - pos) / step;
-                        if (direction.sqrMagnitude < 16f) continue;
+                        if (direction.sqrMagnitude < 16f)
+                        {
+                            continue;
+                        }
                     }
                     else if (uniform && i != 4)
                     {
                         // Project a small *unclamped* proportional expansion so
                         // dragging inward still works at the maximum size.
-                        ProceduralRing expanded = ring;
+                        var expanded = ring;
                         expanded.Width *= 1f + step;
                         expanded.Depth *= 1f + step;
-                        if (!ProjectHandle(module, camera, expanded, i, out shifted)) continue;
+                        if (!ProjectHandle(module, camera, expanded, i, out shifted))
+                        {
+                            continue;
+                        }
+
                         direction = (shifted - pos) / step;
-                        if (direction.sqrMagnitude < 16f) continue;
+                        if (direction.sqrMagnitude < 16f)
+                        {
+                            continue;
+                        }
                     }
                     else if (i >= 5)
                     {
@@ -1050,24 +1508,48 @@ namespace PartSculptor
                         zRing.Depth += step;
                         Vector2 shiftedDepth;
                         if (!ProjectHandle(module, camera, xRing, i, out shifted) ||
-                            !ProjectHandle(module, camera, zRing, i, out shiftedDepth)) continue;
+                            !ProjectHandle(module, camera, zRing, i, out shiftedDepth))
+                        {
+                            continue;
+                        }
+
                         direction = (shifted - pos) / step;
                         depthDirection = (shiftedDepth - pos) / step;
-                        if (!CornerAxesUsable(direction, depthDirection)) continue;
+                        if (!CornerAxesUsable(direction, depthDirection))
+                        {
+                            continue;
+                        }
                     }
                     else
                     {
-                        if (!ProjectHandle(module, camera, OffsetRing(ring, i, step), i, out shifted)) continue;
+                        if (!ProjectHandle(module, camera, OffsetRing(ring, i, step), i, out shifted))
+                        {
+                            continue;
+                        }
+
                         direction = (shifted - pos) / step;
-                        if (direction.sqrMagnitude < 16f) continue; // axis nearly end-on
+                        if (direction.sqrMagnitude < 16f)
+                        {
+                            continue; // axis nearly end-on
+                        }
                     }
                     float distance = (pointer - pos).sqrMagnitude;
                     if (distance < best || (distance == best &&
                         (nearest < 0 || ringIndex == selectedRing)))
-                    { best = distance; nearest = i; nearestRing = ringIndex; axis = direction; depthAxis = depthDirection; }
+                    {
+                        best = distance;
+                        nearest = i;
+                        nearestRing = ringIndex;
+                        axis = direction;
+                        depthAxis = depthDirection;
+                    }
                 }
             }
-            if (nearest < 0) return false;
+            if (nearest < 0)
+            {
+                return false;
+            }
+
             selectedRing = nearestRing;
             SyncFields();
             ring = module.ProceduralRings[selectedRing];
@@ -1086,14 +1568,26 @@ namespace PartSculptor
         private void DrawRingOutline(ModulePartSculptor module)
         {
             ProceduralRing ring;
-            if (Event.current.type != EventType.Repaint || !TryGetRing(module, out ring)) return;
-            Camera camera = EditorCamera();
-            if (camera == null) return;
+            if (Event.current.type != EventType.Repaint || !TryGetRing(module, out ring))
+            {
+                return;
+            }
+
+            var camera = EditorCamera();
+            if (camera == null)
+            {
+                return;
+            }
             // Draw inactive rings first and the selected ring last, so its
             // handles stay prominent even when rings overlap on screen.
             for (int i = 0; i < module.ProceduralRings.Count; ++i)
+            {
                 if (i != selectedRing)
+                {
                     DrawSingleRing(module, camera, module.ProceduralRings[i], false);
+                }
+            }
+
             DrawSingleRing(module, camera, ring, true);
         }
 
@@ -1102,9 +1596,15 @@ namespace PartSculptor
         {
             Vector2[] screen = new Vector2[4];
             for (int i = 0; i < 4; ++i)
+            {
                 if (!Project(module, camera, ring, (i & 1) == 0 ? -1f : 1f,
-                    (i & 2) == 0 ? -1f : 1f, out screen[i])) return;
-            Color oldColor = GUI.color;
+                    (i & 2) == 0 ? -1f : 1f, out screen[i]))
+                {
+                    return;
+                }
+            }
+
+            var oldColor = GUI.color;
             try
             {
                 GUI.color = active ? new Color(0.9f, 1f, 0.15f, 0.9f) :
@@ -1116,8 +1616,12 @@ namespace PartSculptor
                 for (int i = 0; i < HandleCount; ++i)
                 {
                     Vector2 pos;
-                    if (!ProjectHandle(module, camera, ring, i, out pos)) continue;
-                    Color color = active && i == dragging ? Color.white : i < 2 ? Color.red :
+                    if (!ProjectHandle(module, camera, ring, i, out pos))
+                    {
+                        continue;
+                    }
+
+                    var color = active && i == dragging ? Color.white : i < 2 ? Color.red :
                         i < 4 ? new Color(0.25f, 0.6f, 1f) : i == 4 ? Color.green : Color.yellow;
                     color.a = active ? 1f : 0.65f;
                     GUI.color = color;
@@ -1137,11 +1641,23 @@ namespace PartSculptor
         private void DrawInternal(Rect anchor, ModulePartSculptor module)
         {
             Select(module);
-            if (vertexMode) DrawVertexHandles(module); else DrawRingOutline(module);
+            if (vertexMode)
+            {
+                DrawVertexHandles(module);
+            }
+            else
+            {
+                DrawRingOutline(module);
+            }
+
             panel = new Rect(Mathf.Clamp(anchor.x, 0f, Mathf.Max(0f, Screen.width - 290f)),
                 anchor.y, Mathf.Min(290f, Screen.width),
                 Mathf.Min(vertexMode ? 460f : 375f, Mathf.Max(0f, Screen.height - anchor.y)));
-            if (panel.height < 60f) return;
+            if (panel.height < 60f)
+            {
+                return;
+            }
+
             FaceMorphGizmo.DrawHelpBackground(panel, FaceMorphGizmo.HelpLabelStyle());
             GUILayout.BeginArea(panel, Styles.WithoutHelpBackgroundBox); //  FaceMorphGizmo.WithoutHelpBackground(GUI.skin.box));
             GUILayout.Label("Procedural Geometry — cross-section rings");
@@ -1155,12 +1671,23 @@ namespace PartSculptor
             GUI.enabled = panelEnabled && !IsDragging && module.FaceMorph != null && module.FaceMorph.Valid;
             GUILayout.BeginHorizontal();
             if (GUILayout.Toggle(!vertexMode, HelpContent("Rings", "Edit cross-section rings with resize, Shift proportional resize, height and Alt-tilt handles."), GUI.skin.button) && vertexMode)
-            { vertexMode = false; addingVertex = false; status = ""; }
+            {
+                vertexMode = false;
+                addingVertex = false;
+                status = "";
+            }
             if (GUILayout.Toggle(vertexMode, HelpContent("Vertices", "Insert, select, move or delete individual vertices; use soft selection and mirroring."), GUI.skin.button) && !vertexMode)
-            { vertexMode = true; status = ""; }
+            {
+                vertexMode = true;
+                status = "";
+            }
             GUILayout.EndHorizontal();
             GUI.enabled = GUI.enabled && (vertexMode ? module.CanEditVertices : module.CanEditGeometry);
-            if (!(vertexMode ? module.CanEditVertices : module.CanEditGeometry)) GUILayout.Label("Operation locked by PartSculptor configuration");
+            if (!(vertexMode ? module.CanEditVertices : module.CanEditGeometry))
+            {
+                GUILayout.Label("Operation locked by PartSculptor configuration");
+            }
+
             string tooltip = HoveredHelpTooltip();
             if (vertexMode)
             {
@@ -1168,7 +1695,9 @@ namespace PartSculptor
                 DrawVertexPanel(module);
                 GUI.enabled = panelEnabled;
                 if (!string.IsNullOrEmpty(status))
-                    GUILayout.Label(status, Styles.labelWrap); 
+                {
+                    GUILayout.Label(status, Styles.labelWrap);
+                }
                 // Capture while inside the scroll view, then render outside its clipping region.
                 tooltip = HoveredHelpTooltip() ?? tooltip;
                 GUILayout.EndScrollView();
@@ -1181,16 +1710,24 @@ namespace PartSculptor
             GUILayout.Label("Rings: " + count + " / " + ProceduralMeshBuilder.MaxRings +
                 "     Added visual vertices: " + module.ProceduralAddedVertices);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Add ring")) AddRing();
+            if (GUILayout.Button("Add ring"))
+            {
+                AddRing();
+            }
+
             bool oldEnabled = GUI.enabled;
             GUI.enabled = oldEnabled && count > 0;
             if (GUILayout.Button("Remove ring"))
             {
-                var rings = new List<ProceduralRing>(module.ProceduralRings);
+                List<ProceduralRing> rings = new List<ProceduralRing>(module.ProceduralRings);
                 rings.RemoveAt(selectedRing);
                 Commit(rings);
             }
-            if (GUILayout.Button("Clear all")) Commit(new List<ProceduralRing>());
+            if (GUILayout.Button("Clear all"))
+            {
+                Commit(new List<ProceduralRing>());
+            }
+
             GUI.enabled = oldEnabled;
             GUILayout.EndHorizontal();
             count = module.ProceduralRings.Count;
@@ -1199,26 +1736,39 @@ namespace PartSculptor
                 GUILayout.BeginHorizontal();
                 GUI.enabled = oldEnabled && selectedRing > 0;
                 if (GUILayout.Button("<", GUILayout.Width(32f)))
-                { --selectedRing; SyncFields(); }
+                {
+                    --selectedRing;
+                    SyncFields();
+                }
                 GUI.enabled = oldEnabled;
                 GUILayout.Label("Ring " + (selectedRing + 1) + " of " + count);
                 GUI.enabled = oldEnabled && selectedRing < count - 1;
                 if (GUILayout.Button(">", GUILayout.Width(32f)))
-                { ++selectedRing; SyncFields(); }
+                {
+                    ++selectedRing;
+                    SyncFields();
+                }
                 GUI.enabled = oldEnabled;
                 GUILayout.EndHorizontal();
                 FieldRow("Height (%)", ref heightText);
                 FieldRow("X multiplier", ref widthText);
                 FieldRow("Z multiplier", ref depthText);
-                if (GUILayout.Button("Apply ring changes")) ApplyRing();
+                if (GUILayout.Button("Apply ring changes"))
+                {
+                    ApplyRing();
+                }
             }
             GUILayout.Label("All rings shown; drag any handle to select its ring.\nRed <color=#FF0000>X</color>, blue <color=#4099FF>Z</color>, green <color=#00FF00>Y</color>, yellow <color=#FFFF00>X/Z</color> corners.\nShift-drag side/corner handles to resize proportionally.\nAlt-drag to tilt the ring.\nGreen moves the whole ring in <color=#00FF00>Y</color>.\nEsc/right-click cancels.",
                 FaceMorphGizmo.HelpLabelStyle());
             GUI.enabled = panelEnabled;
-            if (dragging >= 0) GUILayout.Label(string.Format(CultureInfo.InvariantCulture,
+            if (dragging >= 0)
+            {
+                GUILayout.Label(string.Format(CultureInfo.InvariantCulture,
                 "Preview: Y {0:0.0}%   X {1:0.00}   Z {2:0.00}   TiltX {3:0.00}   TiltZ {4:0.00}",
                 previewRing.Height * 100f, previewRing.Width, previewRing.Depth,
                 previewRing.TiltX, previewRing.TiltZ));
+            }
+
             GUILayout.Label("Height 0% / 100% reshapes the actual end face; interior rings leave the ends unchanged.", Styles.internalOverwriteWordWrap);
             if (!string.IsNullOrEmpty(status))
             {
@@ -1229,7 +1779,10 @@ namespace PartSculptor
                 {
                     GUILayout.Label(status, Styles.errorStyle);
                 }
-                else GUILayout.Label(status);
+                else
+                {
+                    GUILayout.Label(status);
+                }
             }
             GUILayout.EndArea();
             DrawHelpTooltip(tooltip);

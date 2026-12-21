@@ -2,8 +2,10 @@
 // All edits invoke the existing ModulePartSculptor methods: no second scaling,
 // morphing, symmetry, attachment or undo implementation lives in this UI.
 using ClickThroughFix;
+
 using System;
 using System.Globalization;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -26,13 +28,17 @@ namespace PartSculptor
         private static string controlsLastTiltFace;
         private static string controlsStatus = "";
 
-        internal static bool ControlsWindowVisible { get { return controlsWindowVisible; } }
+        internal static bool ControlsWindowVisible => controlsWindowVisible;
 
         [KSPEvent(guiActiveEditor = true, guiName = "Show PartSculptor controls window",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ToggleControlsWindow()
         {
-            if (!initialized || !HighLogic.LoadedSceneIsEditor || part == null) return;
+            if (!initialized || !HighLogic.LoadedSceneIsEditor || part == null)
+            {
+                return;
+            }
+
             if (controlsWindowVisible && controlsWindowOwner == this)
             {
                 CloseControlsWindow();
@@ -53,7 +59,11 @@ namespace PartSculptor
         // of another window's Layout/Repaint pass.
         internal static void RequestControlsWindowPart(Part selected)
         {
-            if (!controlsWindowVisible) return;
+            if (!controlsWindowVisible)
+            {
+                return;
+            }
+
             queuedControlsPart = selected;
             controlsSelectionQueued = true;
             EditorPartSculptorControlsSelection.RememberPAWSelection();
@@ -63,69 +73,111 @@ namespace PartSculptor
         // window. A selected part without PartSculptor displays a placeholder.
         internal static void SelectControlsWindowPart(Part selected)
         {
-            if (!controlsWindowVisible || !HighLogic.LoadedSceneIsEditor) return;
+            if (!controlsWindowVisible || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (selected != null && EditorLogic.fetch != null &&
                 EditorLogic.fetch.ship != null &&
-                !EditorLogic.fetch.ship.parts.Contains(selected)) return;
-            ModulePartSculptor next = selected != null
-                ? selected.FindModuleImplementing<ModulePartSculptor>() : null;
-            if (next != null && (!next.initialized || PartSculptorWhiteBlacklist.Locked(selected, "lockPart"))) next = null;
-            if (selected == controlsWindowSelectedPart && next == controlsWindowOwner) return;
-            ModulePartSculptor previous = controlsWindowOwner;
+                !EditorLogic.fetch.ship.parts.Contains(selected))
+            {
+                return;
+            }
+
+            var next = selected?.FindModuleImplementing<ModulePartSculptor>();
+            if (next != null && (!next.initialized || PartSculptorWhiteBlacklist.Locked(selected, "lockPart")))
+            {
+                next = null;
+            }
+
+            if (selected == controlsWindowSelectedPart && next == controlsWindowOwner)
+            {
+                return;
+            }
+
+            var previous = controlsWindowOwner;
             controlsWindowOwner = next;
             controlsWindowSelectedPart = selected;
             controlsWindowScroll = Vector2.zero;
             controlsStatus = "";
-            for (int i = 0; i < 3; ++i) controlsScaleDirty[i] = false;
+            for (int i = 0; i < 3; ++i)
+            {
+                controlsScaleDirty[i] = false;
+            }
+
             controlsTiltDirty = false;
             controlsPresetDirty = false;
-            if (next != null) next.RefreshControlsWindowEdits(true);
-            if (previous != null) previous.UpdateControlsWindowPAWLabel();
-            if (next != null && next != previous) next.UpdateControlsWindowPAWLabel();
+            next?.RefreshControlsWindowEdits(true);
+
+            previous?.UpdateControlsWindowPAWLabel();
+
+            if (next != null && next != previous)
+            {
+                next.UpdateControlsWindowPAWLabel();
+            }
         }
 
         private void UpdateControlsWindowPAWLabel()
         {
             if (Events != null)
             {
-                BaseEvent action = Events["ToggleControlsWindow"];
+                var action = Events["ToggleControlsWindow"];
                 if (action != null)
+                {
                     action.guiName = controlsWindowVisible && controlsWindowOwner == this
                         ? "Hide PartSculptor controls window"
                         : "Show PartSculptor controls window";
+                }
             }
             MarkNumericTiltPAWDirty();
         }
 
         private static void CloseControlsWindow()
         {
-            ModulePartSculptor previous = controlsWindowOwner;
+            var previous = controlsWindowOwner;
             controlsWindowOwner = null;
             controlsWindowSelectedPart = null;
             controlsWindowVisible = false;
             controlsSelectionQueued = false;
             queuedControlsPart = null;
-            if (previous != null) previous.UpdateControlsWindowPAWLabel();
+            previous?.UpdateControlsWindowPAWLabel();
         }
 
         private static void CloseControlsWindowFor(ModulePartSculptor module)
         {
-            if (controlsWindowOwner != module) return;
+            if (controlsWindowOwner != module)
+            {
+                return;
+            }
+
             CloseControlsWindow();
         }
 
         internal static void CloseControlsWindowOnEditorExit()
         {
-            if (controlsWindowVisible) CloseControlsWindow();
+            if (controlsWindowVisible)
+            {
+                CloseControlsWindow();
+            }
         }
 
         private void RefreshControlsWindowEdits(bool force)
         {
-            if (controlsWindowOwner != this) return;
+            if (controlsWindowOwner != this)
+            {
+                return;
+            }
+
             float[] axes = { scaleX, scaleY, scaleZ };
             for (int i = 0; i < 3; ++i)
+            {
                 if (force || (!controlsScaleDirty[i] && !(ProportionsLocked && controlsScaleDriver >= 0 && controlsScaleDirty[controlsScaleDriver])))
+                {
                     controlsScaleText[i] = axes[i].ToString("0.###", CultureInfo.InvariantCulture);
+                }
+            }
+
             if (force)
             {
                 controlsScaleDriver = -1;
@@ -143,16 +195,17 @@ namespace PartSculptor
                 controlsTiltZText = numericTiltZDegrees.ToString("0.##", CultureInfo.InvariantCulture);
             }
             if (force || !controlsPresetDirty)
+            {
                 controlsSelectedPreset = scalePreset;
+            }
         }
 
         private static bool TryControlsFloat(string text, out float value)
         {
-            if (!float.TryParse(text, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out value) &&
-                !float.TryParse(text, NumberStyles.Float,
-                    CultureInfo.CurrentCulture, out value)) return false;
-            return !float.IsNaN(value) && !float.IsInfinity(value);
+            return (float.TryParse(text, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out value) ||
+                float.TryParse(text, NumberStyles.Float,
+                    CultureInfo.CurrentCulture, out value)) && !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static void DrawControlsLabel(string label, string value)
@@ -166,15 +219,19 @@ namespace PartSculptor
 
         private static void DrawControlsSection(string caption)
         {
-            GUIStyle header = Styles.boldLabel; 
+            var header = Styles.boldLabel;
             GUILayout.Label(caption, header);
         }
 
         private void ApplyControlsScale()
         {
-            if (!CanUseScaleGizmo) return;
-            Vector3 before = GizmoScale;
-            Vector3 requested = before;
+            if (!CanUseScaleGizmo)
+            {
+                return;
+            }
+
+            var before = GizmoScale;
+            var requested = before;
             int first = -1;
             int xz = -1;
             bool heightChanged = false;
@@ -182,7 +239,11 @@ namespace PartSculptor
             // fields retain their exact live values, not rounded display text.
             for (int axis = 0; axis < 3; ++axis)
             {
-                if (!controlsScaleDirty[axis]) continue;
+                if (!controlsScaleDirty[axis])
+                {
+                    continue;
+                }
+
                 float value;
                 if (!TryControlsFloat(controlsScaleText[axis], out value) ||
                     value < Settings.MinScale || value > Settings.MaxScale)
@@ -192,16 +253,34 @@ namespace PartSculptor
                     return;
                 }
                 if (controlsScaleText[axis] == before[axis].ToString("0.###", CultureInfo.InvariantCulture) ||
-                    Mathf.Abs(value - before[axis]) < 1e-5f) continue;
+                    Mathf.Abs(value - before[axis]) < 1e-5f)
+                {
+                    continue;
+                }
+
                 requested[axis] = value;
-                if (first < 0) first = axis;
-                if (axis == 1) heightChanged = true;
-                else if (xz < 0) xz = axis;
+                if (first < 0)
+                {
+                    first = axis;
+                }
+
+                if (axis == 1)
+                {
+                    heightChanged = true;
+                }
+                else if (xz < 0)
+                {
+                    xz = axis;
+                }
             }
             if (first < 0)
             {
                 controlsStatus = "Scale already has the requested values.";
-                for (int axis = 0; axis < 3; ++axis) controlsScaleDirty[axis] = false;
+                for (int axis = 0; axis < 3; ++axis)
+                {
+                    controlsScaleDirty[axis] = false;
+                }
+
                 RefreshControlsWindowEdits(true);
                 return;
             }
@@ -216,7 +295,11 @@ namespace PartSculptor
                 for (int axis = 0; axis < 3; ++axis)
                 {
                     if (axis == driver || (!ProportionsLocked && axis == 1) ||
-                        Mathf.Abs(requested[axis] - before[axis]) < 1e-5f) continue;
+                        Mathf.Abs(requested[axis] - before[axis]) < 1e-5f)
+                    {
+                        continue;
+                    }
+
                     if (Mathf.Abs(requested[axis] - before[axis] * factor) > 0.001f)
                     {
                         controlsStatus = "Scale entries conflict with " +
@@ -229,7 +312,9 @@ namespace PartSculptor
 
             EditorUndoSupport.RecordBeforeChange();
             if (ProportionsLocked)
+            {
                 SetGizmoAxis(first, requested[first]);
+            }
             else if (lockMorphXZ && xz >= 0)
             {
                 // The existing linked-X/Z safety path intentionally fixes Y.
@@ -237,21 +322,35 @@ namespace PartSculptor
                 // first to avoid needlessly hitting an intermediate volume cap.
                 bool heightFirst = heightChanged && (requested.y < before.y ||
                     requested[xz] > before[xz]);
-                if (heightFirst) SetGizmoAxis(1, requested.y);
+                if (heightFirst)
+                {
+                    SetGizmoAxis(1, requested.y);
+                }
+
                 SetGizmoAxis(xz, requested[xz]);
-                if (heightChanged && !heightFirst) SetGizmoAxis(1, requested.y);
+                if (heightChanged && !heightFirst)
+                {
+                    SetGizmoAxis(1, requested.y);
+                }
             }
             else
+            {
                 SetGizmoScale(requested);
+            }
 
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             bool constrained = false;
-            Vector3 actual = GizmoScale;
+            var actual = GizmoScale;
             for (int axis = 0; axis < 3; ++axis)
             {
                 if (Mathf.Abs(requested[axis] - before[axis]) >= 1e-5f &&
                     Mathf.Abs(actual[axis] - requested[axis]) >= 0.001f)
+                {
                     constrained = true;
+                }
+
                 controlsScaleDirty[axis] = false;
             }
             controlsStatus = constrained ? "Scale constrained by proportions or safety limits." : "Scale applied.";
@@ -261,37 +360,73 @@ namespace PartSculptor
 
         private void SetControlsPerPartLock(bool morph, bool enabled)
         {
-            if (!morph && WheelProportionsRequired) return;
-            if (morph ? lockMorphXZ == enabled : lockAxes == enabled) return;
+            if (!morph && WheelProportionsRequired)
+            {
+                return;
+            }
+
+            if (morph ? lockMorphXZ == enabled : lockAxes == enabled)
+            {
+                return;
+            }
+
             EditorUndoSupport.RecordBeforeChange();
-            if (morph) lockMorphXZ = enabled;
+            if (morph)
+            {
+                lockMorphXZ = enabled;
+            }
             else
             {
                 lockAxes = enabled;
                 if (enabled)
                 {
                     for (int i = 0; i < 3; ++i)
-                        if (controlsScaleDirty[i]) { StageControlsAxis(i, controlsScaleText[i]); break; }
+                    {
+                        if (controlsScaleDirty[i])
+                        {
+                            StageControlsAxis(i, controlsScaleText[i]);
+                            break;
+                        }
+                    }
                 }
                 else if (controlsScaleDriver >= 0)
                 {
                     // Keep the visible staged values when unlocking.
-                    for (int i = 0; i < 3; ++i) controlsScaleDirty[i] = true;
+                    for (int i = 0; i < 3; ++i)
+                    {
+                        controlsScaleDirty[i] = true;
+                    }
+
                     controlsScaleDriver = -1;
                 }
             }
             // Both lock PAW fields have affectSymCounterparts = Editor.
             if (part != null)
-                foreach (Part counterpart in part.symmetryCounterparts)
+            {
+                foreach (var counterpart in part.symmetryCounterparts)
                 {
-                    ModulePartSculptor other = counterpart != null
-                        ? counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                    if (other == null) continue;
-                    if (morph) other.lockMorphXZ = enabled;
-                    else other.lockAxes = enabled;
+                    var other = counterpart?.FindModuleImplementing<ModulePartSculptor>();
+                    if (other == null)
+                    {
+                        continue;
+                    }
+
+                    if (morph)
+                    {
+                        other.lockMorphXZ = enabled;
+                    }
+                    else
+                    {
+                        other.lockAxes = enabled;
+                    }
+
                     if (counterpart.PartActionWindow != null)
+                    {
                         counterpart.PartActionWindow.displayDirty = true;
+                    }
                 }
+            }
+
             MarkNumericTiltPAWDirty();
             FireEditorShipModified();
         }
@@ -346,40 +481,77 @@ namespace PartSculptor
         {
             controlsScaleText[axis] = text;
             controlsScaleDirty[axis] = true;
-            if (!ProportionsLocked) return;
+            if (!ProportionsLocked)
+            {
+                return;
+            }
+
             controlsScaleDriver = axis;
             for (int i = 0; i < 3; ++i)
-                if (i != axis) controlsScaleDirty[i] = false;
+            {
+                if (i != axis)
+                {
+                    controlsScaleDirty[i] = false;
+                }
+            }
+
             float value;
             if (!TryControlsFloat(text, out value) || value < Settings.MinScale ||
-                value > Settings.MaxScale) return;
-            Vector3 before = GizmoScale;
-            ScaleMath.Axes linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                value > Settings.MaxScale)
+            {
+                return;
+            }
+
+            var before = GizmoScale;
+            var linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                 axis, value, true, Settings.MinScale, Settings.MaxScale);
             double[] values = { linked.X, linked.Y, linked.Z };
             for (int i = 0; i < 3; ++i)
-                if (i != axis) controlsScaleText[i] = values[i].ToString("0.###", CultureInfo.InvariantCulture);
+            {
+                if (i != axis)
+                {
+                    controlsScaleText[i] = values[i].ToString("0.###", CultureInfo.InvariantCulture);
+                }
+            }
         }
 
         private bool HasControlsScaleChange()
         {
-            Vector3 before = GizmoScale;
+            var before = GizmoScale;
             bool changed = false;
             for (int i = 0; i < 3; ++i)
             {
-                if (!controlsScaleDirty[i]) continue;
+                if (!controlsScaleDirty[i])
+                {
+                    continue;
+                }
+
                 float value;
                 if (!TryControlsFloat(controlsScaleText[i], out value) ||
-                    value < Settings.MinScale || value > Settings.MaxScale) return false;
-                if (controlsScaleText[i] == before[i].ToString("0.###", CultureInfo.InvariantCulture)) continue;
+                    value < Settings.MinScale || value > Settings.MaxScale)
+                {
+                    return false;
+                }
+
+                if (controlsScaleText[i] == before[i].ToString("0.###", CultureInfo.InvariantCulture))
+                {
+                    continue;
+                }
+
                 if (ProportionsLocked)
                 {
-                    ScaleMath.Axes linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                    var linked = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                         i, value, true, Settings.MinScale, Settings.MaxScale);
                     if (Math.Abs(linked.X - before.x) >= 1e-5 || Math.Abs(linked.Y - before.y) >= 1e-5 ||
-                        Math.Abs(linked.Z - before.z) >= 1e-5) changed = true;
+                        Math.Abs(linked.Z - before.z) >= 1e-5)
+                    {
+                        changed = true;
+                    }
                 }
-                else if (Mathf.Abs(value - before[i]) >= 1e-5f) changed = true;
+                else if (Mathf.Abs(value - before[i]) >= 1e-5f)
+                {
+                    changed = true;
+                }
             }
             return changed;
         }
@@ -388,7 +560,9 @@ namespace PartSculptor
         {
             GUILayout.Label(caption, GUILayout.ExpandWidth(false));
             if (GUILayout.Button("-", GUILayout.Width(22f)))
+            {
                 StepControlsAxis(axis, -ControlsScaleStep);
+            }
             // Reserve approximately half the previous flexible field width.
             float fieldWidth = Mathf.Clamp((controlsWindowRect.width - 330f) / 6f, 18f, 58f);
             string changed = GUILayout.TextField(controlsScaleText[axis] ?? "", 24,
@@ -398,7 +572,9 @@ namespace PartSculptor
                 StageControlsAxis(axis, changed);
             }
             if (GUILayout.Button("+", GUILayout.Width(22f)))
+            {
                 StepControlsAxis(axis, ControlsScaleStep);
+            }
         }
 
         private void DrawControlsScaleRow()
@@ -417,12 +593,19 @@ namespace PartSculptor
                 bool choice = GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired
                     ? "Lock proportions (required for wheels)" : "Lock proportions");
                 GUI.enabled = lockEnabled;
-                if (!WheelProportionsRequired && choice != lockAxes) SetControlsPerPartLock(false, choice);
+                if (!WheelProportionsRequired && choice != lockAxes)
+                {
+                    SetControlsPerPartLock(false, choice);
+                }
+
                 GUILayout.FlexibleSpace();
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && HasControlsScaleChange();
                 if (GUILayout.Button("Apply", GUILayout.Width(66f)))
+                {
                     ApplyControlsScale();
+                }
+
                 GUI.enabled = enabled;
             }
             GUILayout.Space(10);
@@ -437,7 +620,11 @@ namespace PartSculptor
                 return;
             }
             int index = Array.IndexOf(choices, controlsSelectedPreset);
-            if (index < 0) index = 0;
+            if (index < 0)
+            {
+                index = 0;
+            }
+
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.Label("Scale preset", GUILayout.Width(160f));
@@ -446,7 +633,7 @@ namespace PartSculptor
                     index = (index + choices.Length - 1) % choices.Length;
                     controlsPresetDirty = true;
                 }
-                GUIStyle presetLabelStyle = Styles.centeredLabel; 
+                var presetLabelStyle = Styles.centeredLabel;
                 GUILayout.Label(controlsSelectedPreset ?? choices[index],
                     presetLabelStyle, GUILayout.Width(120f));
                 if (GUILayout.Button(">", GUILayout.Width(28f)))
@@ -470,7 +657,11 @@ namespace PartSculptor
             }
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Browse presets")) ShowPresets();
+                if (GUILayout.Button("Browse presets"))
+                {
+                    ShowPresets();
+                }
+
                 if (GUILayout.Button("Repeat preset"))
                 {
                     EditorUndoSupport.RecordBeforeChange();
@@ -500,7 +691,11 @@ namespace PartSculptor
 
         private static string TotalTiltText(string display)
         {
-            if (string.IsNullOrEmpty(display)) return "0.0°";
+            if (string.IsNullOrEmpty(display))
+            {
+                return "0.0°";
+            }
+
             int details = display.IndexOf(" (");
             return details < 0 ? display : display.Substring(0, details);
         }
@@ -513,16 +708,19 @@ namespace PartSculptor
             {
                 string bottom = "Bottom: " + TotalTiltText(displayBottomFaceTilt);
                 string top = "Top: " + TotalTiltText(displayTopFaceTilt);
-                GUIStyle tiltReadoutStyle = Styles.internalOverwriteWordWrap;
+                var tiltReadoutStyle = Styles.internalOverwriteWordWrap;
                 //{
-                    //alignment = TextAnchor.MiddleLeft,
-                    //wordWrap = true
+                //alignment = TextAnchor.MiddleLeft,
+                //wordWrap = true
                 //};
                 GUILayout.Label(new GUIContent("Face Tilt:" + "  " + bottom + "  " + top,
                     "Bottom: " + displayBottomFaceTilt + "\nTop: " + displayTopFaceTilt),
                     tiltReadoutStyle, GUILayout.Width(halfWidth));
                 bool choice = GUILayout.Toggle(lockMorphXZ, "Lock X/Z", GUILayout.Width(halfWidth));
-                if (choice != lockMorphXZ) SetControlsPerPartLock(true, choice);
+                if (choice != lockMorphXZ)
+                {
+                    SetControlsPerPartLock(true, choice);
+                }
             }
 
             // Size the selector independently of the available row width.
@@ -578,7 +776,9 @@ namespace PartSculptor
                     if (!TryControlsFloat(controlsTiltXText, out degreesX) ||
                         !TryControlsFloat(controlsTiltZText, out degreesZ) ||
                         Mathf.Abs(degreesX) >= 89f || Mathf.Abs(degreesZ) >= 89f)
+                    {
                         controlsStatus = "Enter finite X/Z angles between -89 and 89 degrees.";
+                    }
                     else
                     {
                         numericTiltXDegrees = degreesX;
@@ -603,21 +803,27 @@ namespace PartSculptor
             // A single size for all actions, capped at 250px at normal window sizes.
             float actionWidth = Mathf.Min(250f, Mathf.Max(60f,
                 (controlsWindowRect.width - 64f) * 0.5f));
-            GUIStyle actionStyle = Styles.buttonWrap;
+            var actionStyle = Styles.buttonWrap;
             float actionHeight = 24f;
             // Account for the active skin and wrapping on narrower windows.
             foreach (string caption in new[] { "Hide face morph handles", "Show face morph handles",
                 "Reset face morph", "Hide scaling gizmo", "Show scaling gizmo", "Show scaled values",
                 "Export morphed part...", "Fuel Switch Configs",
                 "Match face to parent now", "Revert to stock" })
+            {
                 actionHeight = Mathf.Max(actionHeight, actionStyle.CalcHeight(new GUIContent(caption), actionWidth));
+            }
+
             GUILayoutOption[] actionSize = { GUILayout.Width(actionWidth), GUILayout.Height(actionHeight) };
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(FaceMorphGizmo.IsFor(this)
                     ? "Hide face morph handles" : "Show face morph handles", actionStyle, actionSize))
+                {
                     ToggleFaceMorphGizmo();
+                }
+
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Reset face morph", actionStyle, actionSize))
                 {
@@ -631,18 +837,32 @@ namespace PartSculptor
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button(ScaleGizmo.IsFor(this)
                     ? "Hide scaling gizmo" : "Show scaling gizmo", actionStyle, actionSize))
+                {
                     ToggleScalingGizmo();
+                }
+
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Show scaled values", actionStyle, actionSize)) ShowScaledValues();
+                if (GUILayout.Button("Show scaled values", actionStyle, actionSize))
+                {
+                    ShowScaledValues();
+                }
+
                 GUILayout.FlexibleSpace();
             }
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Export morphed part...", actionStyle, actionSize)) ExportMorphedPart();
+                if (GUILayout.Button("Export morphed part...", actionStyle, actionSize))
+                {
+                    ExportMorphedPart();
+                }
+
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Fuel Switch Configs", actionStyle, actionSize))
+                {
                     FuelSwitchConfigurator.EditorWindow.OpenForSculptedPart(this);
+                }
+
                 GUILayout.FlexibleSpace();
             }
             using (new GUILayout.HorizontalScope())
@@ -656,7 +876,11 @@ namespace PartSculptor
                 GUILayout.FlexibleSpace();
                 bool revertEnabled = GUI.enabled;
                 GUI.enabled = revertEnabled && CanRevertToStock;
-                if (GUILayout.Button("Revert to stock", actionStyle, actionSize)) RevertToStock();
+                if (GUILayout.Button("Revert to stock", actionStyle, actionSize))
+                {
+                    RevertToStock();
+                }
+
                 GUI.enabled = revertEnabled;
                 GUILayout.FlexibleSpace();
             }
@@ -674,23 +898,25 @@ namespace PartSculptor
                 GUILayout.Label("Part:", GUILayout.ExpandWidth(false));
                 // Use the active skin so the highlighted part name remains
                 // legible with either of the PartSculptor window skins.
-                GUIStyle partNameStyle = Styles.boldLabel; 
+                var partNameStyle = Styles.boldLabel;
                 //{
-                    //fontStyle = FontStyle.Bold
+                //fontStyle = FontStyle.Bold
                 //};
                 GUILayout.Label(part.partInfo != null ? part.partInfo.title : part.name,
                     partNameStyle, GUILayout.ExpandWidth(true));
                 if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
+                {
                     CloseControlsWindowFor(this);
+                }
             }
             bool hidePAW = GUILayout.Toggle(Settings.HidePartSculptorPAWControls,
                 "Hide other PartSculptor PAW controls (keep window and weld buttons)");
             if (hidePAW != Settings.HidePartSculptorPAWControls)
             {
                 string preferenceError;
-                if (!ScaleUserSettings.SaveHidePAWOnly(hidePAW, out preferenceError))
-                    controlsStatus = preferenceError;
-                else controlsStatus = hidePAW
+                controlsStatus = !ScaleUserSettings.SaveHidePAWOnly(hidePAW, out preferenceError)
+                    ? preferenceError
+                    : hidePAW
                     ? "PartSculptor PAW controls hidden." : "PartSculptor PAW controls restored.";
             }
             // Keep the live calculated readouts pinned above the scroll area.
@@ -712,7 +938,10 @@ namespace PartSculptor
             {
                 DrawControlsSection("Scaling");
                 if (!mayScale && !string.IsNullOrEmpty(restrictedReason))
+                {
                     GUILayout.Label("Scaling restricted: " + restrictedReason);
+                }
+
                 GUI.enabled = enabled && mayScale;
                 DrawControlsPresets();
                 GUILayout.Space(10);
@@ -751,7 +980,7 @@ namespace PartSculptor
 
         private static void DrawControlsWindowForSelectedPart(int id)
         {
-            ModulePartSculptor module = controlsWindowOwner;
+            var module = controlsWindowOwner;
             if (module != null && module.part != null && !PartSculptorWhiteBlacklist.Locked(module.part, "lockPart"))
             {
                 module.RefreshControlsWindowEdits(false);
@@ -764,7 +993,10 @@ namespace PartSculptor
                 GUILayout.Label(controlsWindowSelectedPart == null
                     ? "Select a craft part to display its controls."
                     : "This part has no PartSculptor controls.", GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect)) CloseControlsWindow();
+                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
+                {
+                    CloseControlsWindow();
+                }
             }
             // Also allow whole-window dragging for the no-selection placeholder.
             GUI.DragWindow();
@@ -772,11 +1004,15 @@ namespace PartSculptor
 
         internal static void DrawControlsWindow()
         {
-            if (!controlsWindowVisible || !HighLogic.LoadedSceneIsEditor) return;
+            if (!controlsWindowVisible || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             controlsWindowRect.width = Mathf.Min(controlsWindowRect.width, Screen.width - 8f);
             controlsWindowRect.height = Mathf.Min(controlsWindowRect.height, Screen.height - 8f);
             InspectorWindowPosition.KeepPartiallyVisible(ref controlsWindowRect);
-            GUISkin previousSkin = GUI.skin;
+            var previousSkin = GUI.skin;
             try
             {
                 GUI.skin = ScaleUserSettings.WindowSkin(previousSkin);
@@ -808,8 +1044,11 @@ namespace PartSculptor
 
         internal static void RememberPAWSelection()
         {
-            if (instance != null) instance.lastNativeSelection = EditorLogic.fetch != null
+            if (instance != null)
+            {
+                instance.lastNativeSelection = EditorLogic.fetch != null
                 ? EditorLogic.SelectedPart : null;
+            }
         }
 
         private void OnPartActionUICreate(Part selected)
@@ -820,23 +1059,29 @@ namespace PartSculptor
 
         private void Update()
         {
-            if (!ModulePartSculptor.ControlsWindowVisible) return;
+            if (!ModulePartSculptor.ControlsWindowVisible)
+            {
+                return;
+            }
+
             if (ModulePartSculptor.controlsSelectionQueued)
             {
-                Part queued = ModulePartSculptor.queuedControlsPart;
+                var queued = ModulePartSculptor.queuedControlsPart;
                 ModulePartSculptor.controlsSelectionQueued = false;
                 ModulePartSculptor.queuedControlsPart = null;
                 ModulePartSculptor.SelectControlsWindowPart(queued);
                 return;
             }
-            Part selected = EditorLogic.fetch != null ? EditorLogic.SelectedPart : null;
+            var selected = EditorLogic.fetch != null ? EditorLogic.SelectedPart : null;
             if (selected != lastNativeSelection)
             {
                 lastNativeSelection = selected;
                 // Do not clear the last meaningful choice when KSP releases
                 // a part from the mouse. Retain that part until another choice.
                 if (selected != null)
+                {
                     ModulePartSculptor.SelectControlsWindowPart(selected);
+                }
             }
         }
 
@@ -848,7 +1093,11 @@ namespace PartSculptor
         private void OnDestroy()
         {
             GameEvents.onPartActionUICreate.Remove(OnPartActionUICreate);
-            if (instance == this) instance = null;
+            if (instance == this)
+            {
+                instance = null;
+            }
+
             ModulePartSculptor.CloseControlsWindowOnEditorExit();
         }
     }

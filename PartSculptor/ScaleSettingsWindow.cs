@@ -4,7 +4,9 @@
 using System;
 using System.IO;
 using System.Globalization;
+
 using ClickThroughFix;
+
 using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
@@ -13,34 +15,34 @@ namespace PartSculptor
 {
     internal static class ScaleUserSettings
     {
-        const string NodeName = "PARTSCULPTOR_USER_SETTINGS";
-        static bool loaded;
-        static bool? matchNodeSizesDefault;
-        static bool? matchAttachedFacesDefault;
-        static bool? copyAttachedMorphStepsDefault;
-        static bool? hidePartSculptorPAWControls;
-        static bool? generateVertexCollisionFallback;
-        static bool? scaleChildrenDefault;
-        static bool? lockProportionsDefault;
-        static bool? lockMorphXZDefault;
-        static float morphSnapIncrement = 0.05f;
-        static float morphTipOpacity = 1f;
-        static bool useAlternateSkin;
-        static bool editorButtonsBelow;
-        static bool hideWeldingInstructions;
-        internal static bool HideWeldingInstructions { get { return hideWeldingInstructions; } }
-        internal static bool EditorButtonsBelow { get { return editorButtonsBelow; } }
-        static string exportPartNamePrefix = "", weldPartNamePrefix = "";
-        internal static string ExportPartNamePrefix { get { return exportPartNamePrefix; } }
-        internal static string WeldPartNamePrefix { get { return weldPartNamePrefix; } }
+        private const string NodeName = "PARTSCULPTOR_USER_SETTINGS";
+        private static bool loaded;
+        private static bool? matchNodeSizesDefault;
+        private static bool? matchAttachedFacesDefault;
+        private static bool? copyAttachedMorphStepsDefault;
+        private static bool? hidePartSculptorPAWControls;
+        private static bool? generateVertexCollisionFallback;
+        private static bool? scaleChildrenDefault;
+        private static bool? lockProportionsDefault;
+        private static bool? lockMorphXZDefault;
+        private static float morphSnapIncrement = 0.05f;
+        private static float morphTipOpacity = 1f;
+        private static bool useAlternateSkin;
+        private static bool editorButtonsBelow;
+        private static bool hideWeldingInstructions;
+        internal static bool HideWeldingInstructions => hideWeldingInstructions;
+        internal static bool EditorButtonsBelow => editorButtonsBelow;
+        private static string exportPartNamePrefix = "", weldPartNamePrefix = "";
+        internal static string ExportPartNamePrefix => exportPartNamePrefix;
+        internal static string WeldPartNamePrefix => weldPartNamePrefix;
         internal static bool ValidPartNamePrefix(string value)
         {
             return value != null && value.Length <= 60 &&
                 System.Text.RegularExpressions.Regex.IsMatch(value, @"\A[A-Za-z0-9_-]*\z");
         }
         // Opacity applies only to gizmo help backgrounds; text stays fully readable.
-        internal static float MorphTipOpacity { get { return morphTipOpacity; } }
-        internal static bool UseAlternateSkin { get { return useAlternateSkin; } }
+        internal static float MorphTipOpacity => morphTipOpacity;
+        internal static bool UseAlternateSkin => useAlternateSkin;
         internal static bool IsValidMorphTipOpacity(float value)
         {
             return !float.IsNaN(value) && !float.IsInfinity(value) &&
@@ -52,20 +54,23 @@ namespace PartSculptor
         {
             return useAlternateSkin || HighLogic.Skin == null ? host : HighLogic.Skin;
         }
-        internal static float MorphSnapIncrement { get { return morphSnapIncrement; } }
+        internal static float MorphSnapIncrement => morphSnapIncrement;
         internal static readonly float[] MorphSnapChoices = { 0.01f, 0.05f, 0.10f, 0.25f };
         internal static bool IsValidMorphSnap(float value)
         {
             foreach (float choice in MorphSnapChoices)
-                if (Math.Abs(choice - value) < 0.00001f) return true;
+            {
+                if (Math.Abs(choice - value) < 0.00001f)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 
-        internal static string UserSettingsPath
-        {
-            get { return Path.Combine(KSPUtil.ApplicationRootPath,
-                "GameData/PartSculptor/PluginData/UserSettings.cfg"); }
-        }
+        internal static string UserSettingsPath => Path.Combine(KSPUtil.ApplicationRootPath,
+                "GameData/PartSculptor/PluginData/UserSettings.cfg");
 
         // The GameData option is the fallback, even when the file is absent or
         // malformed. Only a valid user preference can override it.
@@ -82,47 +87,94 @@ namespace PartSculptor
                         ConfigNode root = ConfigNode.Load(UserSettingsPath);
                         if (root != null)
                         {
-                            ConfigNode n = root.name == NodeName ? root : root.GetNode(NodeName);
-                            if (n == null)
-                                n = root.name == "PARTSCULPTOR_USER_SETTINGS" ? root :
-                                    root.GetNode("PARTSCULPTOR_USER_SETTINGS");
+                            var n = (root.name == NodeName ? root : root.GetNode(NodeName)) ?? (root.name == "PARTSCULPTOR_USER_SETTINGS" ? root :
+                                    root.GetNode("PARTSCULPTOR_USER_SETTINGS"));
+
                             if (n != null)
                             {
                                 string exportPrefix = n.GetValue("exportPartNamePrefix") ?? "";
                                 string weldPrefix = n.GetValue("weldPartNamePrefix") ?? "";
-                                if (ValidPartNamePrefix(exportPrefix)) exportPartNamePrefix = exportPrefix;
-                                if (ValidPartNamePrefix(weldPrefix)) weldPartNamePrefix = weldPrefix;
+                                if (ValidPartNamePrefix(exportPrefix))
+                                {
+                                    exportPartNamePrefix = exportPrefix;
+                                }
+
+                                if (ValidPartNamePrefix(weldPrefix))
+                                {
+                                    weldPartNamePrefix = weldPrefix;
+                                }
+
                                 bool parsed;
                                 if (bool.TryParse(n.GetValue("matchNodeSizesDefault"), out parsed))
+                                {
                                     matchNodeSizesDefault = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("matchAttachedFacesDefault"), out parsed))
+                                {
                                     matchAttachedFacesDefault = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("copyAttachedMorphStepsDefault"), out parsed))
+                                {
                                     copyAttachedMorphStepsDefault = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("hidePartSculptorPAWControls"), out parsed))
+                                {
                                     hidePartSculptorPAWControls = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("generateVertexCollisionFallback"), out parsed))
+                                {
                                     generateVertexCollisionFallback = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("scaleChildrenDefault"), out parsed))
+                                {
                                     scaleChildrenDefault = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("lockProportionsDefault"), out parsed))
+                                {
                                     lockProportionsDefault = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("lockMorphXZDefault"), out parsed))
+                                {
                                     lockMorphXZDefault = parsed;
+                                }
+
                                 float snap;
                                 if (float.TryParse(n.GetValue("morphSnapIncrement"),
                                     NumberStyles.Float, CultureInfo.InvariantCulture, out snap) &&
-                                    IsValidMorphSnap(snap)) morphSnapIncrement = snap;
+                                    IsValidMorphSnap(snap))
+                                {
+                                    morphSnapIncrement = snap;
+                                }
+
                                 float opacity;
                                 if (float.TryParse(n.GetValue("morphTipOpacity"),
                                     NumberStyles.Float, CultureInfo.InvariantCulture, out opacity) &&
-                                    IsValidMorphTipOpacity(opacity)) morphTipOpacity = opacity;
+                                    IsValidMorphTipOpacity(opacity))
+                                {
+                                    morphTipOpacity = opacity;
+                                }
+
                                 if (bool.TryParse(n.GetValue("useAlternateSkin"), out parsed))
+                                {
                                     useAlternateSkin = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("editorButtonsBelow"), out parsed))
+                                {
                                     editorButtonsBelow = parsed;
+                                }
+
                                 if (bool.TryParse(n.GetValue("hideWeldingInstructions"), out parsed))
+                                {
                                     hideWeldingInstructions = parsed;
+                                }
                             }
                         }
                     }
@@ -133,21 +185,44 @@ namespace PartSculptor
                 }
             }
             if (matchNodeSizesDefault.HasValue)
+            {
                 matchDefault = matchNodeSizesDefault.Value;
+            }
+
             if (matchAttachedFacesDefault.HasValue)
+            {
                 faceMatchDefault = matchAttachedFacesDefault.Value;
+            }
+
             if (copyAttachedMorphStepsDefault.HasValue)
+            {
                 Settings.CopyAttachedMorphStepsDefault = copyAttachedMorphStepsDefault.Value;
+            }
+
             if (hidePartSculptorPAWControls.HasValue)
+            {
                 Settings.HidePartSculptorPAWControls = hidePartSculptorPAWControls.Value;
+            }
+
             if (generateVertexCollisionFallback.HasValue)
+            {
                 Settings.GenerateVertexCollisionFallback = generateVertexCollisionFallback.Value;
+            }
+
             if (scaleChildrenDefault.HasValue)
+            {
                 childrenDefault = scaleChildrenDefault.Value;
+            }
+
             if (lockProportionsDefault.HasValue)
+            {
                 lockDefault = lockProportionsDefault.Value;
+            }
+
             if (lockMorphXZDefault.HasValue)
+            {
                 morphLockDefault = lockMorphXZDefault.Value;
+            }
         }
 
         // Keep the state from when Settings was opened, not from the most
@@ -179,7 +254,7 @@ namespace PartSculptor
             try
             {
                 string path = UserSettingsPath;
-                var captured = new UserSettingsSnapshot
+                UserSettingsSnapshot captured = new UserSettingsSnapshot
                 {
                     Loaded = loaded,
                     MatchNodeSizesDefault = matchNodeSizesDefault,
@@ -200,7 +275,10 @@ namespace PartSculptor
                     FileExisted = File.Exists(path)
                 };
                 if (captured.FileExisted)
+                {
                     captured.FileContents = File.ReadAllBytes(path);
+                }
+
                 snapshot = captured;
                 return true;
             }
@@ -235,10 +313,19 @@ namespace PartSculptor
                         Directory.CreateDirectory(Path.GetDirectoryName(path));
                         temporary = path + ".cancel.tmp";
                         File.WriteAllBytes(temporary, snapshot.FileContents);
-                        if (File.Exists(path)) File.Replace(temporary, path, null);
-                        else File.Move(temporary, path);
+                        if (File.Exists(path))
+                        {
+                            File.Replace(temporary, path, null);
+                        }
+                        else
+                        {
+                            File.Move(temporary, path);
+                        }
                     }
-                    else if (File.Exists(path)) File.Delete(path);
+                    else if (File.Exists(path))
+                    {
+                        File.Delete(path);
+                    }
                 }
 
                 // Apply also changed cached settings used by the editor. Put
@@ -270,7 +357,13 @@ namespace PartSculptor
             finally
             {
                 if (temporary != null && File.Exists(temporary))
-                    try { File.Delete(temporary); } catch { }
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -377,7 +470,10 @@ namespace PartSculptor
             // Preserve the shipped cfg default unless the user changes the option.
             bool? fallbackPreference = generateVertexCollisionFallback;
             if (generateCollisionFallback != Settings.GenerateVertexCollisionFallback)
+            {
                 fallbackPreference = generateCollisionFallback;
+            }
+
             error = null;
             if (!IsValidMorphTipOpacity(opacityValue))
             {
@@ -394,14 +490,17 @@ namespace PartSculptor
             {
                 string path = UserSettingsPath;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                var root = new ConfigNode();
-                ConfigNode node = root.AddNode(NodeName);
+                ConfigNode root = new ConfigNode();
+                var node = root.AddNode(NodeName);
                 node.AddValue("matchNodeSizesDefault", matchValue);
                 node.AddValue("matchAttachedFacesDefault", faceMatchValue);
                 node.AddValue("copyAttachedMorphStepsDefault", copyStepsValue);
                 node.AddValue("hidePartSculptorPAWControls", hidePawControls);
                 if (fallbackPreference.HasValue)
+                {
                     node.AddValue("generateVertexCollisionFallback", fallbackPreference.Value);
+                }
+
                 node.AddValue("scaleChildrenDefault", childrenValue);
                 node.AddValue("lockProportionsDefault", lockValue);
                 node.AddValue("lockMorphXZDefault", morphLockValue);
@@ -414,8 +513,14 @@ namespace PartSculptor
                 node.AddValue("weldPartNamePrefix", weldPrefix);
                 temporary = path + ".tmp";
                 root.Save(temporary);
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                if (File.Exists(path))
+                {
+                    File.Replace(temporary, path, null);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
 
                 loaded = true;
                 matchNodeSizesDefault = matchValue;
@@ -458,7 +563,13 @@ namespace PartSculptor
             finally
             {
                 if (temporary != null && File.Exists(temporary))
-                    try { File.Delete(temporary); } catch { }
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -471,16 +582,22 @@ namespace PartSculptor
             {
                 string path = UserSettingsPath;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                ConfigNode root = File.Exists(path) ? ConfigNode.Load(path) : new ConfigNode();
-                if (root == null)
-                    throw new IOException("Unable to read existing user settings");
-                ConfigNode node = root.name == NodeName ? root : root.GetNode(NodeName);
-                if (node == null) node = root.AddNode(NodeName);
+                var root = (File.Exists(path) ? ConfigNode.Load(path) : new ConfigNode()) ?? throw new IOException("Unable to read existing user settings");
+
+                var node = (root.name == NodeName ? root : root.GetNode(NodeName)) ?? root.AddNode(NodeName);
+
                 node.SetValue("hideWeldingInstructions", hidden.ToString(), true);
                 temporary = path + ".welding-instructions.tmp";
                 root.Save(temporary);
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                if (File.Exists(path))
+                {
+                    File.Replace(temporary, path, null);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
+
                 loaded = true;
                 hideWeldingInstructions = hidden;
                 return true;
@@ -494,7 +611,13 @@ namespace PartSculptor
             finally
             {
                 if (temporary != null && File.Exists(temporary))
-                    try { File.Delete(temporary); } catch { }
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -508,16 +631,22 @@ namespace PartSculptor
             {
                 string path = UserSettingsPath;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                ConfigNode root = File.Exists(path) ? ConfigNode.Load(path) : new ConfigNode();
-                if (root == null)
-                    throw new IOException("Unable to read existing user settings");
-                ConfigNode node = root.name == NodeName ? root : root.GetNode(NodeName);
-                if (node == null) node = root.AddNode(NodeName);
+                var root = (File.Exists(path) ? ConfigNode.Load(path) : new ConfigNode()) ?? throw new IOException("Unable to read existing user settings");
+
+                var node = (root.name == NodeName ? root : root.GetNode(NodeName)) ?? root.AddNode(NodeName);
+
                 node.SetValue("generateVertexCollisionFallback", enabled.ToString(), true);
                 temporary = path + ".collision.tmp";
                 root.Save(temporary);
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                if (File.Exists(path))
+                {
+                    File.Replace(temporary, path, null);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
+
                 loaded = true;
                 generateVertexCollisionFallback = enabled;
                 Settings.GenerateVertexCollisionFallback = enabled;
@@ -532,7 +661,13 @@ namespace PartSculptor
             finally
             {
                 if (temporary != null && File.Exists(temporary))
-                    try { File.Delete(temporary); } catch { }
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch { }
+                }
             }
         }
 
@@ -547,17 +682,30 @@ namespace PartSculptor
             {
                 string path = UserSettingsPath;
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
-                ConfigNode root = File.Exists(path) ? ConfigNode.Load(path) : null;
-                if (root == null) root = new ConfigNode();
-                ConfigNode node = root.name == NodeName ? root : root.GetNode(NodeName);
-                if (node == null) node = root.AddNode(NodeName);
+                var root = (File.Exists(path) ? ConfigNode.Load(path) : null) ?? new ConfigNode();
+
+                var node = (root.name == NodeName ? root : root.GetNode(NodeName)) ?? root.AddNode(NodeName);
+
                 if (node.HasValue("hidePartSculptorPAWControls"))
+                {
                     node.SetValue("hidePartSculptorPAWControls", hidden.ToString(), true);
-                else node.AddValue("hidePartSculptorPAWControls", hidden);
+                }
+                else
+                {
+                    node.AddValue("hidePartSculptorPAWControls", hidden);
+                }
+
                 temporary = path + ".paw.tmp";
                 root.Save(temporary);
-                if (File.Exists(path)) File.Replace(temporary, path, null);
-                else File.Move(temporary, path);
+                if (File.Exists(path))
+                {
+                    File.Replace(temporary, path, null);
+                }
+                else
+                {
+                    File.Move(temporary, path);
+                }
+
                 loaded = true;
                 hidePartSculptorPAWControls = hidden;
                 ModulePartSculptor.SetPAWControlsHidden(hidden);
@@ -572,14 +720,20 @@ namespace PartSculptor
             finally
             {
                 if (temporary != null && File.Exists(temporary))
-                    try { File.Delete(temporary); } catch { }
+                {
+                    try
+                    {
+                        File.Delete(temporary);
+                    }
+                    catch { }
+                }
             }
         }
     }
 
     internal sealed class ScaleSettingsWindow
     {
-        const int WindowId = 0x515338;
+        private const int WindowId = 0x515338;
         private static ScaleSettingsWindow activeWindow;
 
         // A PG change is an immediate preference write, like Apply. If the
@@ -587,7 +741,11 @@ namespace PartSculptor
         // existing Cancel transaction (opening snapshot and disk rollback).
         internal static bool SetCollisionFallbackFromPG(bool enabled, out string error)
         {
-            if (!ScaleUserSettings.SaveCollisionFallbackOnly(enabled, out error)) return false;
+            if (!ScaleUserSettings.SaveCollisionFallbackOnly(enabled, out error))
+            {
+                return false;
+            }
+
             if (activeWindow != null && activeWindow.visible)
             {
                 activeWindow.generateCollisionFallback = enabled;
@@ -600,7 +758,11 @@ namespace PartSculptor
         // dialog so a subsequent Apply cannot overwrite this with a stale draft.
         internal static bool SetHideWeldingInstructionsFromWelder(bool hidden, out string error)
         {
-            if (!ScaleUserSettings.SaveHideWeldingInstructionsOnly(hidden, out error)) return false;
+            if (!ScaleUserSettings.SaveHideWeldingInstructionsOnly(hidden, out error))
+            {
+                return false;
+            }
+
             if (activeWindow != null && activeWindow.visible)
             {
                 activeWindow.hideWeldingInstructions = hidden;
@@ -609,31 +771,31 @@ namespace PartSculptor
             return true;
         }
 
-        Rect windowRect = new Rect(180f, 130f, 510f, 560f);
-        Vector2 optionsScroll;
-        bool visible;
-        bool matchNodeDefault;
-        bool matchFacesDefault;
-        bool copyStepsDefault;
-        bool hidePawControls;
-        bool generateCollisionFallback;
-        bool childrenDefault;
-        bool lockDefault;
-        bool morphLockDefault;
-        int snapSelection;
-        float tipOpacity;
-        bool alternateSkin;
-        bool buttonsBelow;
-        bool hideWeldingInstructions;
-        string exportPrefix = "", weldPrefix = "";
-        bool savePending;
-        bool applyPending;
-        bool cancelPending;
-        string status = "";
+        private Rect windowRect = new Rect(180f, 130f, 510f, 560f);
+        private Vector2 optionsScroll;
+        private bool visible;
+        private bool matchNodeDefault;
+        private bool matchFacesDefault;
+        private bool copyStepsDefault;
+        private bool hidePawControls;
+        private bool generateCollisionFallback;
+        private bool childrenDefault;
+        private bool lockDefault;
+        private bool morphLockDefault;
+        private int snapSelection;
+        private float tipOpacity;
+        private bool alternateSkin;
+        private bool buttonsBelow;
+        private bool hideWeldingInstructions;
+        private string exportPrefix = "", weldPrefix = "";
+        private bool savePending;
+        private bool applyPending;
+        private bool cancelPending;
+        private string status = "";
 
         // Cancel returns to the exact values from when the window opened,
         // even if Apply was clicked one or more times in this session.
-        struct OpeningSettings
+        private struct OpeningSettings
         {
             internal bool MatchNodes, MatchFaces, CopySteps, StretchChildren, LockProportions, LockMorphXZ;
             internal bool HidePAWControls;
@@ -647,11 +809,11 @@ namespace PartSculptor
             // Session-level PAW toggles can differ from the default settings.
             internal bool ActiveMatchNodes, ActiveMatchFaces, ActiveCopySteps, ActiveStretchChildren;
         }
-        OpeningSettings opened;
-        ScaleUserSettings.UserSettingsSnapshot openingPreferences;
-        bool appliedSinceOpening;
+        private OpeningSettings opened;
+        private ScaleUserSettings.UserSettingsSnapshot openingPreferences;
+        private bool appliedSinceOpening;
 
-        void CaptureOpeningSettings()
+        private void CaptureOpeningSettings()
         {
             opened.MatchNodes = matchNodeDefault;
             opened.MatchFaces = matchFacesDefault;
@@ -674,7 +836,7 @@ namespace PartSculptor
             opened.ActiveStretchChildren = ModulePartSculptor.ScaleChildrenGlobal;
         }
 
-        void RestoreOpeningSettings()
+        private void RestoreOpeningSettings()
         {
             matchNodeDefault = opened.MatchNodes;
             matchFacesDefault = opened.MatchFaces;
@@ -710,11 +872,17 @@ namespace PartSculptor
 
         internal void Toggle()
         {
-            if (visible) Close();
-            else Open();
+            if (visible)
+            {
+                Close();
+            }
+            else
+            {
+                Open();
+            }
         }
 
-        void Open()
+        private void Open()
         {
             Settings.Load();
             matchNodeDefault = Settings.MatchNodeSizesDefault;
@@ -733,12 +901,21 @@ namespace PartSculptor
             weldPrefix = ScaleUserSettings.WeldPartNamePrefix;
             snapSelection = 1;
             for (int i = 0; i < ScaleUserSettings.MorphSnapChoices.Length; ++i)
+            {
                 if (Math.Abs(ScaleUserSettings.MorphSnapIncrement -
-                    ScaleUserSettings.MorphSnapChoices[i]) < 0.00001f) snapSelection = i;
+                    ScaleUserSettings.MorphSnapChoices[i]) < 0.00001f)
+                {
+                    snapSelection = i;
+                }
+            }
+
             string snapshotError;
             ScaleUserSettings.UserSettingsSnapshot preferences;
             if (!ScaleUserSettings.TryCaptureSnapshot(out preferences, out snapshotError))
+            {
                 return;
+            }
+
             openingPreferences = preferences;
             CaptureOpeningSettings();
             appliedSinceOpening = false;
@@ -755,7 +932,11 @@ namespace PartSculptor
         internal void Close()
         {
             visible = false;
-            if (activeWindow == this) activeWindow = null;
+            if (activeWindow == this)
+            {
+                activeWindow = null;
+            }
+
             savePending = false;
             applyPending = false;
             cancelPending = false;
@@ -781,7 +962,11 @@ namespace PartSculptor
                 Close();
                 return;
             }
-            if (!visible || (!savePending && !applyPending)) return;
+            if (!visible || (!savePending && !applyPending))
+            {
+                return;
+            }
+
             bool closeAfterSaving = savePending;
             savePending = false;
             applyPending = false;
@@ -793,16 +978,25 @@ namespace PartSculptor
                 hideWeldingInstructions, out error))
             {
                 appliedSinceOpening = true;
-                if (closeAfterSaving) Close();
-                else status = "Settings applied.";
+                if (closeAfterSaving)
+                {
+                    Close();
+                }
+                else
+                {
+                    status = "Settings applied.";
+                }
             }
-            else status = error;
+            else
+            {
+                status = error;
+            }
         }
 
         // Keep the entire footer accessible, not just the title bar. Small
         // screens get a shorter, scrollable settings area instead of clipped
         // Save/Apply/Cancel buttons below the screen edge.
-        void ClampWindowToScreen()
+        private void ClampWindowToScreen()
         {
             windowRect.width = Mathf.Min(510f, Mathf.Max(240f, Screen.width - 16f));
             windowRect.height = Mathf.Min(560f, Mathf.Max(180f, Screen.height - 36f));
@@ -814,14 +1008,18 @@ namespace PartSculptor
 
         internal void Draw()
         {
-            if (!visible) return;
+            if (!visible)
+            {
+                return;
+            }
+
             ClampWindowToScreen();
             windowRect = ClickThruBlocker.GUIWindow(WindowId, windowRect,
                 DrawContents, "PartSculptor - Settings");
             ClampWindowToScreen();
         }
 
-        void DrawContents(int id)
+        private void DrawContents(int id)
         {
             GUILayout.Space(24f);
             // The footer is outside this scroll view, so all three buttons
@@ -899,9 +1097,20 @@ namespace PartSculptor
             GUILayout.Label(status, GUILayout.Height(24f));
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Save", GUILayout.Height(28f))) savePending = true;
-                if (GUILayout.Button("Apply", GUILayout.Height(28f))) applyPending = true;
-                if (GUILayout.Button("Cancel", GUILayout.Height(28f)) | WindowCloseButton.Draw(windowRect)) cancelPending = true;
+                if (GUILayout.Button("Save", GUILayout.Height(28f)))
+                {
+                    savePending = true;
+                }
+
+                if (GUILayout.Button("Apply", GUILayout.Height(28f)))
+                {
+                    applyPending = true;
+                }
+
+                if (GUILayout.Button("Cancel", GUILayout.Height(28f)) | WindowCloseButton.Draw(windowRect))
+                {
+                    cancelPending = true;
+                }
             }
             // Unclaimed mouse events anywhere in the window can move it.
             // Draw interactive controls first so they retain mouse priority.

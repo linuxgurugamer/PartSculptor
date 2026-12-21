@@ -11,7 +11,7 @@ class WeldFuel(unittest.TestCase):
     def test_weld_context_and_save(self):
         self.assertIn('openLabel = "Open Fuel Switch Configurator"', EXPORT)
         self.assertIn('GUILayout.Button(openLabel, actionStyle', EXPORT)
-        self.assertIn('GUILayout.Button("Save for Welded part")',UI)
+        self.assertIn('GUILayout.Button(editor.DirtyConfiguration ? "Save for Welded part *" : "Save for Welded part", GUILayout.ExpandWidth(false))',UI)
         self.assertIn('editor.sculptedMode = editor.weldedMode = editor.externalImport = editor.dropInConfig = true;',HOST)
         self.assertIn('saveWeldedFuel(blocks, SnapshotSerializer.EncodeSnapshot(CaptureEdit()))',HOST)
         self.assertIn('IsEditingWeldFuel) return;',EXPORT)

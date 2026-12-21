@@ -1,5 +1,7 @@
-﻿using KSP_Log;
+using KSP_Log;
+
 using ToolbarControl_NS;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -38,11 +40,14 @@ namespace PartSculptor
         internal static GUIStyle editorStyle, styleButtonSettingsStyle, partHeadingStyle, invalidNameBoldStyle, moduleStatusBoldStyle, bodyStyle, titleStyle, headingStyle;
         internal static GUIStyle foldStyle, foldStyleRed, foldStyleYellow;
 
-        static bool stylesInitialized = false;
+        private static bool stylesInitialized = false;
         internal static void InitStyles(bool force)
         {
             if (Styles.stylesInitialized && !force)
+            {
                 return;
+            }
+
             Styles.stylesInitialized = true;
 
             helpStyle = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true };
@@ -66,8 +71,10 @@ namespace PartSculptor
                 internalOverwriteWordWrapError.normal.textColor = Color.red;
             }
 
-            warningStyle = new GUIStyle(GUI.skin.label);
-            warningStyle.fontStyle = FontStyle.Bold;
+            warningStyle = new GUIStyle(GUI.skin.label)
+            {
+                fontStyle = FontStyle.Bold
+            };
             Color amber = new Color32(255, 191, 0, 255);
             warningStyle.normal.textColor = amber;
             warningStyle.hover.textColor = amber;
@@ -150,8 +157,11 @@ namespace PartSculptor
                 fixedHeight = 0f,
                 alignment = TextAnchor.MiddleLeft
             };
-            foreach (GUIStyleState state in new[] { hatchToggleStyle.normal, hatchToggleStyle.hover, hatchToggleStyle.active, hatchToggleStyle.focused,
-                hatchToggleStyle.onNormal, hatchToggleStyle.onHover, hatchToggleStyle.onActive, hatchToggleStyle.onFocused }) state.background = null;
+            foreach (var state in new[] { hatchToggleStyle.normal, hatchToggleStyle.hover, hatchToggleStyle.active, hatchToggleStyle.focused,
+                hatchToggleStyle.onNormal, hatchToggleStyle.onHover, hatchToggleStyle.onActive, hatchToggleStyle.onFocused })
+            {
+                state.background = null;
+            }
 
             restartStyle = new GUIStyle(internalOverwriteWordWrap)
             {
@@ -246,9 +256,11 @@ namespace PartSculptor
 
             editorStyle = new GUIStyle(GUI.skin.textArea) { wordWrap = true, richText = false };
 
-            styleButtonSettingsStyle = new GUIStyle(GUI.skin.button);
-            styleButtonSettingsStyle.name = "ButtonSettings";
-            styleButtonSettingsStyle.padding = new RectOffset(1, 1, 1, 1);
+            styleButtonSettingsStyle = new GUIStyle(GUI.skin.button)
+            {
+                name = "ButtonSettings",
+                padding = new RectOffset(1, 1, 1, 1)
+            };
             styleButtonSettingsStyle.onNormal.background = styleButtonSettingsStyle.active.background;
             styleButtonSettingsStyle.alignment = TextAnchor.MiddleCenter;
             styleButtonSettingsStyle.normal.textColor = new Color32(177, 193, 205, 255);
@@ -287,7 +299,8 @@ namespace PartSculptor
             foldStyleRed = new GUIStyle(foldStyle);
             foldStyleRed.normal.textColor = Color.red;
 
-            foldStyleYellow = new GUIStyle(foldStyle); ;
+            foldStyleYellow = new GUIStyle(foldStyle);
+            ;
             foldStyleYellow.normal.textColor = Color.yellow;
 
         }
@@ -296,7 +309,7 @@ namespace PartSculptor
         private static Texture2D MakeInsetTex()
         {
             const int size = 8;
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             Color fill = new Color(0.10f, 0.10f, 0.10f, 1f);
             Color shadow = new Color(0.02f, 0.02f, 0.02f, 1f); // top/left (inner shadow)
             Color light = new Color(0.35f, 0.35f, 0.35f, 1f); // bottom/right (highlight)
@@ -305,9 +318,17 @@ namespace PartSculptor
             {
                 for (int x = 0; x < size; x++)
                 {
-                    Color c = fill;
-                    if (y == size - 1 || x == 0) c = shadow;      // top and left (texture y is bottom-up)
-                    if (y == 0 || x == size - 1) c = light;       // bottom and right
+                    var c = fill;
+                    if (y == size - 1 || x == 0)
+                    {
+                        c = shadow;      // top and left (texture y is bottom-up)
+                    }
+
+                    if (y == 0 || x == size - 1)
+                    {
+                        c = light;       // bottom and right
+                    }
+
                     tex.SetPixel(x, y, c);
                 }
             }
@@ -323,7 +344,7 @@ namespace PartSculptor
         public static Log Log = new Log("PartSculptor", Log.LEVEL.ERROR);
 
 
-        void Start()
+        private void Start()
         {
             ToolbarControl.RegisterMod(VesselInspectorHost.ModId, "PartSculptor");
 
@@ -331,19 +352,13 @@ namespace PartSculptor
             // Read Settings.cfg before choosing the final log level.
             Log = new Log("PartSculptor", Log.LEVEL.ERROR);
             Settings.Load();
-            if (Settings.DebugLogChanges)
-            {
-                Log = new Log("PartSculptor", Log.LEVEL.DETAIL);
-            }
-            else
-            {
-                Log = new Log("PartSculptor", Log.LEVEL.ERROR);
-            }
+            Log = Settings.DebugLogChanges ? new Log("PartSculptor", Log.LEVEL.DETAIL) : new Log("PartSculptor", Log.LEVEL.ERROR);
         }
 
-        void OnGUI()
+        private void OnGUI()
         {
-            GUI.skin = HighLogic.Skin; ;
+            GUI.skin = HighLogic.Skin;
+            ;
             Styles.InitStyles(true);
         }
     }

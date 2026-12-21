@@ -1,6 +1,7 @@
 // PartSculptor's editor-only, three-axis direct-manipulation gizmo.
 // No UnityEditor dependency: this uses ordinary Unity runtime renderers.
 using System;
+
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -48,30 +49,51 @@ namespace PartSculptor
         // projecting a world-aligned renderer AABB (wrong on rotated parts).
         private void GetYSpan(Vector3 center, Vector3 extent)
         {
-            Transform t = module.part.transform;
-            Vector3 axis = t.up;
+            var t = module.part.transform;
+            var axis = t.up;
             float middle = Vector3.Dot(center, axis);
             float radius = Mathf.Abs(axis.x) * extent.x +
                 Mathf.Abs(axis.y) * extent.y + Mathf.Abs(axis.z) * extent.z;
             yLower = middle - radius;
             yUpper = middle + radius;
-            Transform model = t.Find("model");
-            if (model == null) return;
-            bool found = false;
-            foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>())
+            var model = t.Find("model");
+            if (model == null)
             {
-                if (filter == null || filter.sharedMesh == null) continue;
-                Renderer renderer = filter.GetComponent<Renderer>();
-                if (renderer == null || !renderer.enabled) continue;
-                Bounds b = filter.sharedMesh.bounds;
-                Vector3 c = filter.transform.TransformPoint(b.center);
-                Vector3 e = b.extents;
+                return;
+            }
+
+            bool found = false;
+            foreach (var filter in model.GetComponentsInChildren<MeshFilter>())
+            {
+                if (filter == null || filter.sharedMesh == null)
+                {
+                    continue;
+                }
+
+                var renderer = filter.GetComponent<Renderer>();
+                if (renderer == null || !renderer.enabled)
+                {
+                    continue;
+                }
+
+                var b = filter.sharedMesh.bounds;
+                var c = filter.transform.TransformPoint(b.center);
+                var e = b.extents;
                 float r = Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.right * e.x))) +
                     Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.up * e.y))) +
                     Mathf.Abs(Vector3.Dot(axis, filter.transform.TransformVector(Vector3.forward * e.z)));
                 float m = Vector3.Dot(c, axis);
-                if (!found) { yLower = m-r; yUpper = m+r; found = true; }
-                else { yLower = Mathf.Min(yLower, m-r); yUpper = Mathf.Max(yUpper, m+r); }
+                if (!found)
+                {
+                    yLower = m - r;
+                    yUpper = m + r;
+                    found = true;
+                }
+                else
+                {
+                    yLower = Mathf.Min(yLower, m - r);
+                    yUpper = Mathf.Max(yUpper, m + r);
+                }
             }
         }
 
@@ -80,13 +102,25 @@ namespace PartSculptor
         // the opposite axial face without breaking any of those connections.
         private void RestoreFixedY()
         {
-            if (draggingAxis != 1 || module.part == null) return;
+            if (draggingAxis != 1 || module.part == null)
+            {
+                return;
+            }
+
             UpdateGeometry();
             float actual = yHandleSign > 0 ? yLower : yUpper;
             float delta = dragFixedY - actual;
-            if (Mathf.Abs(delta) < 1e-5f || float.IsNaN(delta) || float.IsInfinity(delta)) return;
-            Part rootPart = module.part;
-            while (rootPart.parent != null) rootPart = rootPart.parent;
+            if (Mathf.Abs(delta) < 1e-5f || float.IsNaN(delta) || float.IsInfinity(delta))
+            {
+                return;
+            }
+
+            var rootPart = module.part;
+            while (rootPart.parent != null)
+            {
+                rootPart = rootPart.parent;
+            }
+
             rootPart.transform.position += module.part.transform.up * delta;
         }
         private float lastAppliedScale;
@@ -95,28 +129,42 @@ namespace PartSculptor
 
         // The editor Stretch tool must not interpret a handle drag as a new
         // scene-part selection, even though the gizmo cubes have no colliders.
-        internal static bool IsDragging
-        {
-            get { return active != null && active.draggingAxis >= 0; }
-        }
+        internal static bool IsDragging => active != null && active.draggingAxis >= 0;
 
         internal static bool IsPointerOnHandleOrDragging()
         {
-            if (active == null || active.disposed) return false;
-            if (active.draggingAxis >= 0) return true;
-            Vector3 mouse = Input.mousePosition;
+            if (active == null || active.disposed)
+            {
+                return false;
+            }
+
+            if (active.draggingAxis >= 0)
+            {
+                return true;
+            }
+
+            var mouse = Input.mousePosition;
             Vector2 pointer = new Vector2(mouse.x, mouse.y);
             for (int i = 0; i < 3; ++i)
+            {
                 if (active.handleVisible[i] &&
                     (pointer - active.screenHandles[i]).sqrMagnitude <=
                     HitRadiusPixels * HitRadiusPixels)
+                {
                     return true;
+                }
+            }
+
             return false;
         }
 
         internal static void Show(ModulePartSculptor module)
         {
-            if (IsFor(module)) return;
+            if (IsFor(module))
+            {
+                return;
+            }
+
             Hide();
             if (module != null && module.CanUseScaleGizmo)
             {
@@ -132,7 +180,11 @@ namespace PartSculptor
 
         internal static void Toggle(ModulePartSculptor module)
         {
-            if (IsFor(module)) { Hide(); return; }
+            if (IsFor(module))
+            {
+                Hide();
+                return;
+            }
             Hide();
             if (module != null && module.CanUseScaleGizmo)
             {
@@ -143,72 +195,97 @@ namespace PartSculptor
 
         internal static void HideFor(ModulePartSculptor module)
         {
-            if (IsFor(module)) Hide();
+            if (IsFor(module))
+            {
+                Hide();
+            }
         }
 
         internal static void Hide()
         {
-            if (active == null) return;
-            ScaleGizmo old = active;
+            if (active == null)
+            {
+                return;
+            }
+
+            var old = active;
             active = null;
             old.Dispose();
-            if (old.module != null) old.module.UpdateGizmoPAWLabel();
+            old.module?.UpdateGizmoPAWLabel();
         }
 
         internal static void UpdateFor(ModulePartSculptor module)
         {
-            if (IsFor(module)) active.Update();
+            if (IsFor(module))
+            {
+                active.Update();
+            }
         }
 
         // Draw from EditorStretchTool.OnGUI rather than the PartModule, so
         // the markers render consistently above attached parts in the editor.
         internal static void DrawActive(Rect helpRect)
         {
-            if (active != null && !active.disposed) active.DrawLabels(helpRect);
+            if (active != null && !active.disposed)
+            {
+                active.DrawLabels(helpRect);
+            }
         }
 
         private ScaleGizmo(ModulePartSculptor selected)
         {
             module = selected;
-            root = new GameObject("PartSculptor Editor Gizmo");
-            root.hideFlags = HideFlags.DontSave;
-            Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ??
+            root = new GameObject("PartSculptor Editor Gizmo")
+            {
+                hideFlags = HideFlags.DontSave
+            };
+            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ??
                 Shader.Find("Diffuse");
             for (int i = 0; i < 3; ++i)
             {
                 GameObject lineObject = new GameObject("PartSculptor axis " + "XYZ"[i]);
                 lineObject.transform.SetParent(root.transform, false);
-                LineRenderer line = lineObject.AddComponent<LineRenderer>();
+                var line = lineObject.AddComponent<LineRenderer>();
                 line.useWorldSpace = true;
                 line.positionCount = 2;
                 line.startWidth = 0.045f;
                 line.endWidth = 0.045f;
                 line.startColor = Colors[i];
                 line.endColor = Colors[i];
-                materials[i] = new Material(shader);
-                materials[i].color = Colors[i];
+                materials[i] = new Material(shader)
+                {
+                    color = Colors[i]
+                };
                 line.material = materials[i];
                 lines[i] = line;
 
                 GameObject cube = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 cube.name = "PartSculptor " + "XYZ"[i] + " handle";
                 cube.transform.SetParent(root.transform, false);
-                Collider collider = cube.GetComponent<Collider>();
+                var collider = cube.GetComponent<Collider>();
                 if (collider != null)
                 {
                     collider.enabled = false; // Never obstruct KSP part raycasts.
                     UnityEngine.Object.Destroy(collider);
                 }
-                Renderer r = cube.GetComponent<Renderer>();
-                if (r != null) r.sharedMaterial = materials[i];
+                var r = cube.GetComponent<Renderer>();
+                if (r != null)
+                {
+                    r.sharedMaterial = materials[i];
+                }
+
                 handles[i] = cube.transform;
             }
         }
 
         private static bool CameraSees(Camera camera, Vector3 point)
         {
-            if (camera == null || !camera.isActiveAndEnabled) return false;
-            Vector3 v = camera.WorldToViewportPoint(point);
+            if (camera == null || !camera.isActiveAndEnabled)
+            {
+                return false;
+            }
+
+            var v = camera.WorldToViewportPoint(point);
             return v.z > 0.01f && v.x > -0.5f && v.x < 1.5f &&
                 v.y > -0.5f && v.y < 1.5f;
         }
@@ -220,31 +297,45 @@ namespace PartSculptor
             int partLayer = module.part.gameObject.layer;
             int mask = 1 << partLayer;
             if (CameraSees(editorCamera, point) && (editorCamera.cullingMask & mask) != 0)
+            {
                 return editorCamera;
-            Camera candidate = Camera.main;
+            }
+
+            var candidate = Camera.main;
             if (CameraSees(candidate, point) && (candidate.cullingMask & mask) != 0)
+            {
                 return candidate;
-            foreach (Camera c in Camera.allCameras)
+            }
+
+            foreach (var c in Camera.allCameras)
+            {
                 if (CameraSees(c, point) && (c.cullingMask & mask) != 0 &&
                     c.name.IndexOf("UI", StringComparison.OrdinalIgnoreCase) < 0)
+                {
                     return c;
+                }
+            }
+
             return null;
         }
 
         private void UpdateGeometry()
         {
-            Part part = module.part;
-            Transform t = part.transform;
-            Vector3 center = t.position;
-            Vector3 extent = Vector3.one * 0.35f;
+            var part = module.part;
+            var t = part.transform;
+            var center = t.position;
+            var extent = Vector3.one * 0.35f;
             bool hasBounds = false;
-            Transform model = t.Find("model");
+            var model = t.Find("model");
             if (model != null)
             {
-                foreach (Renderer renderer in model.GetComponentsInChildren<Renderer>())
+                foreach (var renderer in model.GetComponentsInChildren<Renderer>())
                 {
                     if (renderer == null || !renderer.enabled || renderer is ParticleSystemRenderer)
+                    {
                         continue;
+                    }
+
                     if (!hasBounds)
                     {
                         center = renderer.bounds.center;
@@ -261,10 +352,10 @@ namespace PartSculptor
                 }
             }
             GetYSpan(center, extent);
-            Vector3 yAxis = t.up;
+            var yAxis = t.up;
             center += yAxis * ((yLower + yUpper) * 0.5f - Vector3.Dot(center, yAxis));
             editorCamera = FindCamera(center);
-            Vector3 centerScreen = editorCamera != null ?
+            var centerScreen = editorCamera != null ?
                 editorCamera.WorldToScreenPoint(center) : Vector3.zero;
             screenCenter = new Vector2(centerScreen.x, centerScreen.y);
             centerVisible = editorCamera != null && centerScreen.z > 0f;
@@ -272,12 +363,14 @@ namespace PartSculptor
             // Freeze the sign throughout a drag, even if the cursor crosses center.
             if (draggingAxis < 0 && editorCamera != null && centerVisible)
             {
-                Vector3 positive = editorCamera.WorldToScreenPoint(center + yAxis);
+                var positive = editorCamera.WorldToScreenPoint(center + yAxis);
                 Vector2 projected = new Vector2(positive.x - centerScreen.x, positive.y - centerScreen.y);
-                Vector3 mouse = Input.mousePosition;
+                var mouse = Input.mousePosition;
                 float side = Vector2.Dot(new Vector2(mouse.x, mouse.y) - screenCenter, projected.normalized);
                 if (positive.z > 0f && projected.sqrMagnitude >= 1f && Mathf.Abs(side) > 4f)
+                {
                     yHandleSign = side < 0f ? -1 : 1;
+                }
             }
             float distance = editorCamera != null ?
                 Vector3.Distance(editorCamera.transform.position, center) : 5f;
@@ -288,7 +381,7 @@ namespace PartSculptor
             float stemExtra = Mathf.Max(handleSize * 2f, 0.25f) * 3f;
             for (int i = 0; i < 3; ++i)
             {
-                Vector3 direction = t.TransformDirection(LocalDirections[i]).normalized;
+                var direction = t.TransformDirection(LocalDirections[i]).normalized;
                 float radius = Mathf.Abs(direction.x) * extent.x +
                     Mathf.Abs(direction.y) * extent.y + Mathf.Abs(direction.z) * extent.z;
                 if (i == 1)
@@ -297,7 +390,7 @@ namespace PartSculptor
                     radius = Mathf.Max(0.001f, (yUpper - yLower) * 0.5f);
                 }
                 // Use part bounds for long tanks as well as small radial parts.
-                Vector3 end = center + direction * (radius + stemExtra);
+                var end = center + direction * (radius + stemExtra);
                 worldHandles[i] = end;
                 lines[i].SetPosition(0, center);
                 lines[i].SetPosition(1, end);
@@ -305,7 +398,7 @@ namespace PartSculptor
                 handles[i].rotation = t.rotation;
                 handles[i].localScale = Vector3.one * handleSize *
                     (draggingAxis == i || hoveredAxis == i ? 1.35f : 1f);
-                Vector3 screen = editorCamera != null ?
+                var screen = editorCamera != null ?
                     editorCamera.WorldToScreenPoint(end) : Vector3.zero;
                 Vector2 screenDelta = new Vector2(screen.x - centerScreen.x,
                     screen.y - centerScreen.y);
@@ -323,8 +416,12 @@ namespace PartSculptor
                 float worldStep = radius / Mathf.Max(axisScale, 0.05f) * scaleStep;
                 // With the opposite face fixed, the moving end travels the
                 // full length change, not half the length change.
-                if (i == 1) worldStep *= 2f;
-                Vector3 sample = editorCamera != null ?
+                if (i == 1)
+                {
+                    worldStep *= 2f;
+                }
+
+                var sample = editorCamera != null ?
                     editorCamera.WorldToScreenPoint(end + direction * worldStep) : Vector3.zero;
                 float projected = Vector2.Dot(new Vector2(sample.x - screen.x,
                     sample.y - screen.y), screenDirections[i]);
@@ -341,20 +438,30 @@ namespace PartSculptor
         private static ControlTypes EditorPickLock()
         {
             ControlTypes result;
-            if (Enum.TryParse("EDITOR_PAD_PICK_PLACE", out result) &&
-                Enum.IsDefined(typeof(ControlTypes), result)) return result;
-            if (Enum.TryParse("EDITOR_LOCK", out result) &&
-                Enum.IsDefined(typeof(ControlTypes), result)) return result;
-            return (ControlTypes)0;
+            return Enum.TryParse("EDITOR_PAD_PICK_PLACE", out result) &&
+                Enum.IsDefined(typeof(ControlTypes), result)
+                ? result
+                : Enum.TryParse("EDITOR_LOCK", out result) &&
+                Enum.IsDefined(typeof(ControlTypes), result)
+                ? result
+                : (ControlTypes)0;
         }
 
         private void LockInput(bool wanted)
         {
-            if (wanted == inputLocked) return;
+            if (wanted == inputLocked)
+            {
+                return;
+            }
+
             if (wanted)
             {
-                ControlTypes mask = EditorPickLock();
-                if (mask == (ControlTypes)0) return;
+                var mask = EditorPickLock();
+                if (mask == (ControlTypes)0)
+                {
+                    return;
+                }
+
                 InputLockManager.SetControlLock(mask, LockName);
                 inputLocked = true;
             }
@@ -374,7 +481,7 @@ namespace PartSculptor
                 return;
             }
             UpdateGeometry();
-            Vector3 rawMouse = Input.mousePosition;
+            var rawMouse = Input.mousePosition;
             Vector2 mouse = new Vector2(rawMouse.x, rawMouse.y);
             bool overUI = EventSystem.current != null &&
                 EventSystem.current.IsPointerOverGameObject();
@@ -398,13 +505,15 @@ namespace PartSculptor
                     return;
                 }
                 if (!handleVisible[draggingAxis] || pixelsPerUnitScale[draggingAxis] <= 0f)
+                {
                     return;
+                }
                 // Drive the handle toward the actual mouse position in screen
                 // space. The renderer bounds, camera and part position can move
                 // while scaling, so the start-of-drag fixed pixel ratio drifted
                 // increasingly far from the cursor (especially with long stems).
                 // Retain the original grab offset to prevent a jump on click.
-                Vector2 handleError = (mouse - dragClickOffset) -
+                var handleError = (mouse - dragClickOffset) -
                     screenHandles[draggingAxis];
                 double projectedError = Vector2.Dot(handleError,
                     screenDirections[draggingAxis]);
@@ -417,13 +526,16 @@ namespace PartSculptor
                     (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl));
                 double baseline = draggingAxis == 0 ? dragStartScale.x :
                     draggingAxis == 1 ? dragStartScale.y : dragStartScale.z;
-                Vector3 currentAxes = module.GizmoScale;
+                var currentAxes = module.GizmoScale;
                 double current = draggingAxis == 0 ? currentAxes.x :
                     draggingAxis == 1 ? currentAxes.y : currentAxes.z;
                 float desired = (float)ScaleMath.GizmoFollowValue(baseline,
                     current, projectedError, pixelsPerUnitScale[draggingAxis],
                     Settings.MinScale, Settings.MaxScale, snap ? 0.05d : 0d);
-                if (Mathf.Abs(desired - lastAppliedScale) < 0.0025f) return;
+                if (Mathf.Abs(desired - lastAppliedScale) < 0.0025f)
+                {
+                    return;
+                }
                 // SetBackup must see the PRE-EDIT craft. Capture exactly
                 // once per drag, never once per mouse movement frame.
                 if (!undoCheckpointTaken)
@@ -467,7 +579,10 @@ namespace PartSculptor
                 undoCheckpointTaken = false;
                 dragStartScale = module.GizmoScale;
                 if (draggingAxis == 1)
+                {
                     dragFixedY = yHandleSign > 0 ? yLower : yUpper;
+                }
+
                 dragClickOffset = mouse - screenHandles[draggingAxis];
                 lastAppliedScale = draggingAxis == 0 ? dragStartScale.x :
                     draggingAxis == 1 ? dragStartScale.y : dragStartScale.z;
@@ -476,16 +591,20 @@ namespace PartSculptor
 
         private static void DrawForegroundLine(Vector2 from, Vector2 to, Color color)
         {
-            Vector2 delta = to - from;
+            var delta = to - from;
             float length = delta.magnitude;
-            if (length < 0.5f) return;
-            Vector2 center = (from + to) * 0.5f;
-            Matrix4x4 previousMatrix = GUI.matrix;
-            Color previousColor = GUI.color;
+            if (length < 0.5f)
+            {
+                return;
+            }
+
+            var center = (from + to) * 0.5f;
+            var previousMatrix = GUI.matrix;
+            var previousColor = GUI.color;
             GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) *
                 Mathf.Rad2Deg, center);
             GUI.color = color;
-            GUI.DrawTexture(new Rect(center.x-length*0.5f, center.y-2f,
+            GUI.DrawTexture(new Rect(center.x - length * 0.5f, center.y - 2f,
                 length, 4f), Texture2D.whiteTexture);
             GUI.matrix = previousMatrix;
             GUI.color = previousColor;
@@ -493,7 +612,11 @@ namespace PartSculptor
 
         private void DrawLabels(Rect helpRect)
         {
-            if (disposed || !HighLogic.LoadedSceneIsEditor) return;
+            if (disposed || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (editorCamera == null)
             {
                 FaceMorphGizmo.DrawHelpBox(helpRect,
@@ -508,7 +631,11 @@ namespace PartSculptor
             {
                 for (int i = 0; i < 3; ++i)
                 {
-                    if (!handleVisible[i]) continue;
+                    if (!handleVisible[i])
+                    {
+                        continue;
+                    }
+
                     Vector2 handle = new Vector2(screenHandles[i].x,
                         Screen.height - screenHandles[i].y);
                     if (centerVisible)
@@ -518,21 +645,25 @@ namespace PartSculptor
                         DrawForegroundLine(from, handle, Colors[i]);
                     }
                     float half = (hoveredAxis == i || draggingAxis == i) ? 11f : 8f;
-                    Color old = GUI.color;
+                    var old = GUI.color;
                     GUI.color = Color.black;
-                    GUI.DrawTexture(new Rect(handle.x-half-2f, handle.y-half-2f,
-                        2f*half+4f, 2f*half+4f), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(handle.x - half - 2f, handle.y - half - 2f,
+                        2f * half + 4f, 2f * half + 4f), Texture2D.whiteTexture);
                     GUI.color = Colors[i];
-                    GUI.DrawTexture(new Rect(handle.x-half, handle.y-half,
-                        2f*half, 2f*half), Texture2D.whiteTexture);
+                    GUI.DrawTexture(new Rect(handle.x - half, handle.y - half,
+                        2f * half, 2f * half), Texture2D.whiteTexture);
                     GUI.color = old;
                 }
             }
-            Vector3 scale = module.GizmoScale;
+            var scale = module.GizmoScale;
             for (int i = 0; i < 3; ++i)
             {
-                if (!handleVisible[i]) continue;
-                Vector2 screen = screenHandles[i];
+                if (!handleVisible[i])
+                {
+                    continue;
+                }
+
+                var screen = screenHandles[i];
                 float y = Screen.height - screen.y;
                 float value = i == 0 ? scale.x : i == 1 ? scale.y : scale.z;
                 GUI.Label(new Rect(screen.x + 12f, y - 16f, 100f, 24f),
@@ -557,7 +688,7 @@ namespace PartSculptor
             }
             else
             {
-                Vector3 mouse = Input.mousePosition;
+                var mouse = Input.mousePosition;
                 FaceMorphGizmo.DrawHoverTooltip(FaceMorphGizmo.ColorHelpAxes(
                     "Shift = snap; Alt = lock proportions; Ctrl = lock X/Z; Esc = cancel"),
                     new Vector2(mouse.x, Screen.height - mouse.y));
@@ -566,12 +697,25 @@ namespace PartSculptor
 
         private void Dispose()
         {
-            if (disposed) return;
+            if (disposed)
+            {
+                return;
+            }
+
             disposed = true;
             LockInput(false);
-            if (root != null) UnityEngine.Object.Destroy(root);
-            foreach (Material material in materials)
-                if (material != null) UnityEngine.Object.Destroy(material);
+            if (root != null)
+            {
+                UnityEngine.Object.Destroy(root);
+            }
+
+            foreach (var material in materials)
+            {
+                if (material != null)
+                {
+                    UnityEngine.Object.Destroy(material);
+                }
+            }
         }
     }
 }

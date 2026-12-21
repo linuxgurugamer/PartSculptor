@@ -1,5 +1,35 @@
 Changelog
 
+0.0.7.63 (2026-12-21)
+	Bold fuel capacity errors and add eight pixels above the resource list.
+
+0.0.7.62 (2026-12-21)
+	Move fuel configurator operation feedback to the footer status line; retain full messages in hover tooltips.
+
+0.0.7.61 (2026-12-21)
+	Improve fuel editor pane spacing, field tooltips, mass formatting and capacity overflow warnings.
+
+0.0.7.60 (2026-12-21)
+	Increase fuel editor height, enable whole-window dragging, fix hover layout instability, widen fill slider toggle and add field tooltips.
+
+0.0.7.59 (2026-12-21)
+	Use a fixed 750x825 fuel editor, remove resize and dimension display, space preset actions, hide disabled utilization and retain stock tank resources.
+
+0.0.7.58 (2026-12-21)
+	Place resource and preset actions on one compact row and widen the fuel editor resize grip.
+
+0.0.7.57 (2026-12-21)
+	Adjust fuel editor heading heights, center welded save, use triple-slash resize grip and temporarily display window dimensions.
+
+0.0.7.56 (2026-12-21)
+	Remove duplicate setup toolbar, consolidate welded capacity summary, add slim capacity meter, rename copied setups and simplify volume header.
+
+0.0.7.55 (2026-12-21)
+	Enlarge and resize welded fuel editor, compact setup metrics, label history scope and protect unsaved edits on explicit close.
+
+0.0.7.54 (2026-12-21)
+	Reorganize fuel switch setup editor into Part/Capacity and Setups panes with a persistent save footer, dirty indicator, fill slider toggle and actual fill amount column.
+
 0.0.7.53 (2026-12-21)
 	Consolidate part locks and weld rules into Rules.cfg under PARTSCULPTOR, with LOCKS and WELD_RULES child nodes.
 	Replace legacy top-level node loading with direct nested node loading; maintain rule precedence and additive locks.

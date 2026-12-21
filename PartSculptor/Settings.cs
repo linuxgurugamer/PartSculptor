@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
-using System.Reflection;
-using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
 
@@ -86,11 +83,15 @@ namespace PartSculptor
         public static bool DebugLogChanges = false;
 #endif
 
-        static bool loaded;
+        private static bool loaded;
 
         public static void Load()
         {
-            if (loaded) return;
+            if (loaded)
+            {
+                return;
+            }
+
             loaded = true;
             // KSP's GameDatabase deliberately ignores PluginData. Read the
             // distributed settings directly, just like Presets.cfg.
@@ -103,10 +104,17 @@ namespace PartSculptor
                     ConfigNode root = ConfigNode.Load(path);
                     if (root != null)
                     {
-                        var settingsNodes = new List<ConfigNode>();
-                        if (root.name == "PARTSCULPTOR_SETTINGS") settingsNodes.Add(root);
-                        else settingsNodes.AddRange(root.GetNodes("PARTSCULPTOR_SETTINGS"));
-                        foreach (ConfigNode n in settingsNodes)
+                        List<ConfigNode> settingsNodes = new List<ConfigNode>();
+                        if (root.name == "PARTSCULPTOR_SETTINGS")
+                        {
+                            settingsNodes.Add(root);
+                        }
+                        else
+                        {
+                            settingsNodes.AddRange(root.GetNodes("PARTSCULPTOR_SETTINGS"));
+                        }
+
+                        foreach (var n in settingsNodes)
                         {
                             n.TryGetValue("minScale", ref MinScale);
                             n.TryGetValue("maxScale", ref MaxScale);
@@ -151,30 +159,81 @@ namespace PartSculptor
                         }
                     }
                 }
-                else Log.Warning("Settings file not found: " + path);
+                else
+                {
+                    Log.Warning("Settings file not found: " + path);
+                }
             }
             catch (Exception e)
             {
                 Log.Error("Unable to load settings from " + path + ": " + e);
             }
-            if (!(MinScale > 0f)) MinScale = 0.001f;
-            if (!(MaxScale > MinScale)) MaxScale = MinScale * 10f;
-            if (!(IncrementLarge > 0f)) IncrementLarge = 0.25f;
-            if (!(IncrementSmall > 0f)) IncrementSmall = 0.05f;
-            if (!(IncrementSlide > 0f)) IncrementSlide = 0.001f;
+            if (!(MinScale > 0f))
+            {
+                MinScale = 0.001f;
+            }
+
+            if (!(MaxScale > MinScale))
+            {
+                MaxScale = MinScale * 10f;
+            }
+
+            if (!(IncrementLarge > 0f))
+            {
+                IncrementLarge = 0.25f;
+            }
+
+            if (!(IncrementSmall > 0f))
+            {
+                IncrementSmall = 0.05f;
+            }
+
+            if (!(IncrementSlide > 0f))
+            {
+                IncrementSlide = 0.001f;
+            }
             // Reject NaN, infinity, nonpositive and impractically large
             // values rather than letting a malformed cfg disable the clamp.
             if (!(MaxFaceTilt > 0f) || float.IsInfinity(MaxFaceTilt) || MaxFaceTilt > 4f)
+            {
                 MaxFaceTilt = DefaultMaxFaceTilt;
-            if (!(MaxMassMultiplier > 0f) || float.IsInfinity(MaxMassMultiplier)) MaxMassMultiplier = 10000f;
-            if (!(MaxVolumeMultiplier > 0f) || float.IsInfinity(MaxVolumeMultiplier)) MaxVolumeMultiplier = 10000f;
-            if (!(WarnMassMultiplier > 1f) || float.IsInfinity(WarnMassMultiplier)) WarnMassMultiplier = 100f;
-            if (!(WarnVolumeMultiplier > 1f) || float.IsInfinity(WarnVolumeMultiplier)) WarnVolumeMultiplier = 100f;
-            if (!(ResourceFallbackSeconds >= 1f) || float.IsInfinity(ResourceFallbackSeconds)) ResourceFallbackSeconds = 10f;
+            }
+
+            if (!(MaxMassMultiplier > 0f) || float.IsInfinity(MaxMassMultiplier))
+            {
+                MaxMassMultiplier = 10000f;
+            }
+
+            if (!(MaxVolumeMultiplier > 0f) || float.IsInfinity(MaxVolumeMultiplier))
+            {
+                MaxVolumeMultiplier = 10000f;
+            }
+
+            if (!(WarnMassMultiplier > 1f) || float.IsInfinity(WarnMassMultiplier))
+            {
+                WarnMassMultiplier = 100f;
+            }
+
+            if (!(WarnVolumeMultiplier > 1f) || float.IsInfinity(WarnVolumeMultiplier))
+            {
+                WarnVolumeMultiplier = 100f;
+            }
+
+            if (!(ResourceFallbackSeconds >= 1f) || float.IsInfinity(ResourceFallbackSeconds))
+            {
+                ResourceFallbackSeconds = 10f;
+            }
+
             if (!(DockingStockSizeTolerance >= 0f) || DockingStockSizeTolerance > 0.25f ||
-                float.IsNaN(DockingStockSizeTolerance)) DockingStockSizeTolerance = 0.05f;
+                float.IsNaN(DockingStockSizeTolerance))
+            {
+                DockingStockSizeTolerance = 0.05f;
+            }
+
             if (!(EffectRefreshSeconds >= 0.25f) || float.IsInfinity(EffectRefreshSeconds))
+            {
                 EffectRefreshSeconds = 2f;
+            }
             // A user-set default takes precedence over the shipped Settings.cfg.
             // The PAW toggle itself remains a session-level control.
             ScaleUserSettings.Load(ref MatchNodeSizesDefault, ref ScaleChildrenDefault,
@@ -194,12 +253,23 @@ namespace PartSculptor
                 MinScale, MaxScale, MaxMassMultiplier, MaxVolumeMultiplier));
         }
 
-        static void NormalizeCareerTier(ref float min, ref float max, ref float volume,
+        private static void NormalizeCareerTier(ref float min, ref float max, ref float volume,
             float defaultMin, float defaultMax, float defaultVolume)
         {
-            if (!(min > 0f) || float.IsInfinity(min)) min = defaultMin;
-            if (!(max >= min) || float.IsInfinity(max)) max = Math.Max(min, defaultMax);
-            if (!(volume > 0f) || float.IsInfinity(volume)) volume = defaultVolume;
+            if (!(min > 0f) || float.IsInfinity(min))
+            {
+                min = defaultMin;
+            }
+
+            if (!(max >= min) || float.IsInfinity(max))
+            {
+                max = Math.Max(min, defaultMax);
+            }
+
+            if (!(volume > 0f) || float.IsInfinity(volume))
+            {
+                volume = defaultVolume;
+            }
         }
     }
 }

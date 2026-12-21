@@ -19,15 +19,17 @@ namespace PartSculptor
 
         internal static double GeneratedBudget(double cubicMetres, double utilizationPercent)
         {
-            if (!FinitePositive(cubicMetres) || !FinitePositive(utilizationPercent) || utilizationPercent > 100)
-                return double.NaN;
-            return cubicMetres * 1000 * utilizationPercent / 100;
+            return !FinitePositive(cubicMetres) || !FinitePositive(utilizationPercent) || utilizationPercent > 100
+                ? double.NaN
+                : cubicMetres * 1000 * utilizationPercent / 100;
         }
 
         internal static double GeneratedCapacity(double litres, double sharePercent, double litresPerUnit)
         {
             if (!FinitePositive(litres) || !FinitePositive(litresPerUnit) || !FinitePositive(sharePercent) || sharePercent > 100)
+            {
                 return double.NaN;
+            }
             // Leave a small guard against float rounding in external switchers.
             return litres * sharePercent / 100 / litresPerUnit * 0.99999;
         }
@@ -50,13 +52,25 @@ namespace PartSculptor
             double saved, bool hasSaved, double previousStretch,
             double previousNative, bool sameLiveAsLastWritten)
         {
-            if (hasSaved && FinitePositive(saved)) return saved;
-            if (sameLiveAsLastWritten && FinitePositive(previousNative)) return previousNative;
-            if (!FinitePositive(tweak)) tweak = 1;
-            if (FinitePositive(previousNative) &&
-                Close(live, previousNative * tweak * previousStretch))
+            if (hasSaved && FinitePositive(saved))
+            {
+                return saved;
+            }
+
+            if (sameLiveAsLastWritten && FinitePositive(previousNative))
+            {
                 return previousNative;
-            return live / tweak;
+            }
+
+            if (!FinitePositive(tweak))
+            {
+                tweak = 1;
+            }
+
+            return FinitePositive(previousNative) &&
+                Close(live, previousNative * tweak * previousStretch)
+                ? previousNative
+                : live / tweak;
         }
     }
 }

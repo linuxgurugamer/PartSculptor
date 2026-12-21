@@ -3,15 +3,23 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+
 using UnityEngine;
 
 namespace PartSculptor
 {
     internal sealed partial class StaticMuWriter
     {
-        int TextureIndex(Texture tex, bool normal)
+        private int TextureIndex(Texture tex, bool normal)
         {
-            for (int i = 0; i < textures.Count; ++i) if (textures[i].Texture == tex && textures[i].Normal == normal) return i;
+            for (int i = 0; i < textures.Count; ++i)
+            {
+                if (textures[i].Texture == tex && textures[i].Normal == normal)
+                {
+                    return i;
+                }
+            }
+
             string source = ResolveTexture(tex, normal);
             string stem = "texture_" + textures.Count.ToString("D3", CultureInfo.InvariantCulture) + (normal ? "_NRM" : "");
             string file;
@@ -30,8 +38,8 @@ namespace PartSculptor
             textures.Add(new TextureRecord { Texture = tex, Normal = normal, FileName = file });
             return textures.Count - 1;
         }
-        static readonly string[] TextureExtensions = { ".dds", ".png", ".mbm", ".tga", ".jpg", ".jpeg" };
-        string ResolveTexture(Texture tex, bool normal)
+        private static readonly string[] TextureExtensions = { ".dds", ".png", ".mbm", ".tga", ".jpg", ".jpeg" };
+        private string ResolveTexture(Texture tex, bool normal)
         {
             // Match a real GameDatabase texture by object identity. Never guess from
             // a basename alone, or re-encode a GPU-compressed normal map as a PNG.
@@ -43,13 +51,22 @@ namespace PartSculptor
             // create a converted texture, so do not invoke it for the entire database.
             var database = GameDatabase.Instance;
             if (database != null && database.databaseTexture != null)
+            {
                 foreach (var entry in database.databaseTexture)
                 {
-                    if (entry == null) continue;
+                    if (entry == null)
+                    {
+                        continue;
+                    }
+
                     bool named = string.Equals(entry.name, url, StringComparison.OrdinalIgnoreCase) ||
                         (entry.file != null && string.Equals(entry.file.url, url, StringComparison.OrdinalIgnoreCase));
                     bool direct = entry.texture == tex;
-                    if (!direct && !named) continue;
+                    if (!direct && !named)
+                    {
+                        continue;
+                    }
+
                     bool verified = normal ? (direct && entry.isNormalMap) || entry.normalMap == tex : direct;
                     if (verified && entry.file != null && !string.IsNullOrEmpty(entry.file.fullPath))
                     {
@@ -64,21 +81,36 @@ namespace PartSculptor
                         }
                     }
                     if (normal && (named || direct))
+                    {
                         WeldVariantLog.Info("[weld-texture] normal source candidate: " + tex.name +
                             "; database name=" + entry.name + "; direct=" + direct +
                             "; isNormalMap=" + entry.isNormalMap + "; verified=" + verified +
                             "; file=" + (entry.file == null ? "<none>" : entry.file.fullPath));
+                    }
                     // Keep the original verified URL fallback for entries without
                     // usable file metadata. Never accept a path on name alone.
-                    if (entry.texture != tex || string.IsNullOrEmpty(entry.name)) continue;
+                    if (entry.texture != tex || string.IsNullOrEmpty(entry.name))
+                    {
+                        continue;
+                    }
+
                     string entryPath = Path.GetFullPath(Path.Combine(gameData, entry.name));
-                    if (!entryPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!entryPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
                     foreach (string ext in TextureExtensions)
                     {
                         string candidate = entryPath.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? entryPath : entryPath + ext;
-                        if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal)) return candidate;
+                        if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal))
+                        {
+                            return candidate;
+                        }
                     }
                 }
+            }
+
             string path = null;
             string stem = null;
             try
@@ -90,11 +122,16 @@ namespace PartSculptor
             catch (NotSupportedException) { }
             catch (PathTooLongException) { }
             if (path != null && path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
                 foreach (string ext in TextureExtensions)
                 {
                     string candidate = path.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? path : path + ext;
-                    if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal)) return candidate;
+                    if (File.Exists(candidate) && MatchesTexture(candidate, prefix, tex, normal))
+                    {
+                        return candidate;
+                    }
                 }
+            }
             // Some loaded normal maps are cloned or converted by KSP/mods and
             // no longer compare equal to the database object. A complete asset
             // URL is stronger evidence than a basename. Use its unique existing
@@ -102,54 +139,102 @@ namespace PartSculptor
             if (normal)
             {
                 string namedSource = ResolveQualifiedNormalSource(url, prefix);
-                if (namedSource != null) return namedSource;
+                if (namedSource != null)
+                {
+                    return namedSource;
+                }
             }
             if (!string.IsNullOrEmpty(stem))
+            {
                 foreach (string file in Directory.EnumerateFiles(gameData, "*", SearchOption.AllDirectories))
                 {
-                    if (!string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (Array.IndexOf(TextureExtensions, Path.GetExtension(file).ToLowerInvariant()) < 0) continue;
-                    if (MatchesTexture(file, prefix, tex, normal)) return file;
+                    if (!string.Equals(Path.GetFileNameWithoutExtension(file), stem, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    if (Array.IndexOf(TextureExtensions, Path.GetExtension(file).ToLowerInvariant()) < 0)
+                    {
+                        continue;
+                    }
+
+                    if (MatchesTexture(file, prefix, tex, normal))
+                    {
+                        return file;
+                    }
                 }
-            if (bakeSkinnedMeshes && !normal && tex is Texture2D)
-                return null;
-            throw new InvalidOperationException("Texture has no identifiable source asset: " + tex.name +
+            }
+
+            return bakeSkinnedMeshes && !normal && tex is Texture2D
+                ? (string)null
+                : throw new InvalidOperationException("Texture has no identifiable source asset: " + tex.name +
                 (normal ? ". Normal maps require a verified source asset." : ". Runtime-generated textures are not supported for this export or texture type."));
         }
         // Only accept full, GameData-relative asset names with no traversal or
         // absolute paths. Do not substitute another file with the same basename.
-        string ResolveQualifiedNormalSource(string url, string prefix)
+        private string ResolveQualifiedNormalSource(string url, string prefix)
         {
             if (string.IsNullOrEmpty(url) || url.IndexOf('/') < 0 || url.StartsWith("/", StringComparison.Ordinal) ||
                 url.IndexOf(':') >= 0 || url.Split('/').Any(segment => segment.Length == 0 || segment == "." || segment == ".."))
+            {
                 return null;
-            var candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+
+            HashSet<string> candidates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
                 string assetPath = Path.GetFullPath(Path.Combine(gameData, url));
-                if (!assetPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
+                if (!assetPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
                 string extension = Path.GetExtension(assetPath).ToLowerInvariant();
                 bool explicitExtension = Array.IndexOf(TextureExtensions, extension) >= 0;
                 if (explicitExtension)
                 {
-                    if (File.Exists(assetPath)) candidates.Add(assetPath);
+                    if (File.Exists(assetPath))
+                    {
+                        candidates.Add(assetPath);
+                    }
                 }
                 else
+                {
                     foreach (string ext in TextureExtensions)
-                        if (File.Exists(assetPath + ext)) candidates.Add(assetPath + ext);
+                    {
+                        if (File.Exists(assetPath + ext))
+                        {
+                            candidates.Add(assetPath + ext);
+                        }
+                    }
+                }
+
                 string assetUrl = explicitExtension ? url.Substring(0, url.Length - extension.Length) : url;
                 var database = GameDatabase.Instance;
                 if (database != null && database.databaseTexture != null)
+                {
                     foreach (var entry in database.databaseTexture)
                     {
-                        if (entry == null || entry.file == null || string.IsNullOrEmpty(entry.file.fullPath)) continue;
+                        if (entry == null || entry.file == null || string.IsNullOrEmpty(entry.file.fullPath))
+                        {
+                            continue;
+                        }
+
                         if (!string.Equals(entry.name, assetUrl, StringComparison.OrdinalIgnoreCase) &&
-                            !string.Equals(entry.file.url, assetUrl, StringComparison.OrdinalIgnoreCase)) continue;
+                            !string.Equals(entry.file.url, assetUrl, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
                         string registeredPath = Path.GetFullPath(entry.file.fullPath);
                         if (registeredPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
                             Array.IndexOf(TextureExtensions, Path.GetExtension(registeredPath).ToLowerInvariant()) >= 0 &&
-                            File.Exists(registeredPath)) candidates.Add(registeredPath);
+                            File.Exists(registeredPath))
+                        {
+                            candidates.Add(registeredPath);
+                        }
                     }
+                }
             }
             catch (ArgumentException) { return null; }
             catch (NotSupportedException) { return null; }
@@ -166,7 +251,7 @@ namespace PartSculptor
             return null;
         }
 
-        static bool MatchesTexture(string file, string prefix, Texture tex, bool normal)
+        private static bool MatchesTexture(string file, string prefix, Texture tex, bool normal)
         {
             string relative = file.Substring(prefix.Length).Replace('\\', '/');
             string url = relative.Substring(0, relative.Length - Path.GetExtension(relative).Length);

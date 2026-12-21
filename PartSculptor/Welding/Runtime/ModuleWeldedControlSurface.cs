@@ -1,6 +1,7 @@
-using System;
 using System.Reflection;
+
 using UnityEngine;
+
 using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
@@ -22,24 +23,45 @@ namespace PartSculptor
 
         internal static Transform OriginalFrame(ModuleControlSurface surface)
         {
-            var welded = surface as ModuleWeldedControlSurface;
-            if (welded != null) return surface.part.FindModelTransform(welded.weldFrameName);
-            Transform original = SourceBaseFrame == null ? null : SourceBaseFrame.GetValue(surface) as Transform;
-            return original != null ? original : surface.part.transform;
+            ModuleWeldedControlSurface welded = surface as ModuleWeldedControlSurface;
+            if (welded != null)
+            {
+                return surface.part.FindModelTransform(welded.weldFrameName);
+            }
+
+            var original = SourceBaseFrame == null ? null : SourceBaseFrame.GetValue(surface) as Transform;
+            return original ?? surface.part.transform;
         }
         internal static float OriginalDirection(ModuleControlSurface surface)
         {
-            var welded = surface as ModuleWeldedControlSurface;
-            if (welded != null) return welded.weldDeflectionDirection;
-            return SourceDeflectionDirection == null ? 1f : (float)SourceDeflectionDirection.GetValue(surface);
+            ModuleWeldedControlSurface welded = surface as ModuleWeldedControlSurface;
+            return welded != null
+                ? welded.weldDeflectionDirection
+                : SourceDeflectionDirection == null ? 1f : (float)SourceDeflectionDirection.GetValue(surface);
         }
 
         private bool BindFrame()
         {
-            if (part == null) return false;
-            if (frame == null) frame = part.FindModelTransform(weldFrameName);
-            if (liftPoint == null) liftPoint = part.FindModelTransform(weldLiftPointName);
-            if (pressurePoint == null) pressurePoint = part.FindModelTransform(weldPressurePointName);
+            if (part == null)
+            {
+                return false;
+            }
+
+            if (frame == null)
+            {
+                frame = part.FindModelTransform(weldFrameName);
+            }
+
+            if (liftPoint == null)
+            {
+                liftPoint = part.FindModelTransform(weldLiftPointName);
+            }
+
+            if (pressurePoint == null)
+            {
+                pressurePoint = part.FindModelTransform(weldPressurePointName);
+            }
+
             if (frame == null || liftPoint == null || pressurePoint == null)
             {
                 if (!reportedMissing)
@@ -73,13 +95,21 @@ namespace PartSculptor
 
         protected override void FixedCtrlSurfaceUpdate(Vector3 vel)
         {
-            if (!BindFrame()) return;
+            if (!BindFrame())
+            {
+                return;
+            }
+
             base.FixedCtrlSurfaceUpdate(vel);
         }
 
         protected override void CtrlSurfaceEditorUpdate(Vector3 CoM)
         {
-            if (!BindFrame()) return;
+            if (!BindFrame())
+            {
+                return;
+            }
+
             base.CtrlSurfaceEditorUpdate(CoM);
         }
 
@@ -95,7 +125,11 @@ namespace PartSculptor
 
         public new void FixedUpdate()
         {
-            if (!BindFrame()) return;
+            if (!BindFrame())
+            {
+                return;
+            }
+
             Vector3 savedLift = part.CoLOffset, savedPressure = part.CoPOffset;
             try
             {
@@ -111,7 +145,11 @@ namespace PartSculptor
 
         public new void OnCenterOfLiftQuery(CenterOfLiftQuery qry)
         {
-            if (!BindFrame()) return;
+            if (!BindFrame())
+            {
+                return;
+            }
+
             Vector3 savedLift = part.CoLOffset, savedPressure = part.CoPOffset;
             try
             {

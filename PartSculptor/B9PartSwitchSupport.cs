@@ -39,11 +39,11 @@ namespace PartSculptor
             internal double Native;
         }
 
-        readonly List<PartModule> switchers = new List<PartModule>();
-        readonly List<VolumeBinding> volumes = new List<VolumeBinding>();
-        readonly List<ParentVolumeBinding> parentVolumes = new List<ParentVolumeBinding>();
-        bool queryingMass;
-        bool queryingCost;
+        private readonly List<PartModule> switchers = new List<PartModule>();
+        private readonly List<VolumeBinding> volumes = new List<VolumeBinding>();
+        private readonly List<ParentVolumeBinding> parentVolumes = new List<ParentVolumeBinding>();
+        private bool queryingMass;
+        private bool queryingCost;
 
         private static bool IsB9(PartModule module)
         {
@@ -54,11 +54,19 @@ namespace PartSculptor
 
         private static double Number(object target, string name, double fallback = 0d)
         {
-            if (target == null) return fallback;
+            if (target == null)
+            {
+                return fallback;
+            }
+
             try
             {
-                MemberInfo member = ExponentBinding.FindMember(target.GetType(), name);
-                if (member == null) return fallback;
+                var member = ExponentBinding.FindMember(target.GetType(), name);
+                if (member == null)
+                {
+                    return fallback;
+                }
+
                 object value = ExponentBinding.Read(member, target);
                 return value == null ? fallback : Convert.ToDouble(value, CultureInfo.InvariantCulture);
             }
@@ -92,24 +100,48 @@ namespace PartSculptor
 
         private static IEnumerable<object> Subtypes(PartModule module)
         {
-            if (module == null) yield break;
-            MemberInfo member = ExponentBinding.FindMember(module.GetType(), "subtypes");
-            if (member == null) yield break;
+            if (module == null)
+            {
+                yield break;
+            }
+
+            var member = ExponentBinding.FindMember(module.GetType(), "subtypes");
+            if (member == null)
+            {
+                yield break;
+            }
+
             IEnumerable entries = null;
-            try { entries = ExponentBinding.Read(member, module) as IEnumerable; }
+            try
+            {
+                entries = ExponentBinding.Read(member, module) as IEnumerable;
+            }
             catch { }
-            if (entries == null) yield break;
+            if (entries == null)
+            {
+                yield break;
+            }
+
             foreach (object entry in entries)
-                if (entry != null) yield return entry;
+            {
+                if (entry != null)
+                {
+                    yield return entry;
+                }
+            }
         }
 
         private static string SubtypeName(object subtype)
         {
-            if (subtype == null) return "";
+            if (subtype == null)
+            {
+                return "";
+            }
+
             try
             {
                 // Actual B9 PartSubtype exposes Name and subtypeName.
-                MemberInfo name = ExponentBinding.FindMember(subtype.GetType(), "Name") ??
+                var name = ExponentBinding.FindMember(subtype.GetType(), "Name") ??
                     ExponentBinding.FindMember(subtype.GetType(), "subtypeName");
                 object value = name != null ? ExponentBinding.Read(name, subtype) : null;
                 return value != null ? Convert.ToString(value, CultureInfo.InvariantCulture) : "";
@@ -121,23 +153,47 @@ namespace PartSculptor
             int subtypeIndex, string subtypeName, out double native)
         {
             native = 0d;
-            ConfigNode config = part != null && part.partInfo != null ?
+            var config = part != null && part.partInfo != null ?
                 part.partInfo.partConfig : null;
-            if (config == null) return false;
+            if (config == null)
+            {
+                return false;
+            }
+
             int index = 0;
-            foreach (ConfigNode moduleNode in config.GetNodes("MODULE"))
+            foreach (var moduleNode in config.GetNodes("MODULE"))
             {
                 if (!string.Equals(moduleNode.GetValue("name"), "ModuleB9PartSwitch",
-                    StringComparison.OrdinalIgnoreCase)) continue;
-                if (index++ != switchIndex) continue;
-                int subtypeOrdinal = 0;
-                foreach (ConfigNode subtypeNode in moduleNode.GetNodes("SUBTYPE"))
+                    StringComparison.OrdinalIgnoreCase))
                 {
-                    if (subtypeOrdinal++ != subtypeIndex) continue;
+                    continue;
+                }
+
+                if (index++ != switchIndex)
+                {
+                    continue;
+                }
+
+                int subtypeOrdinal = 0;
+                foreach (var subtypeNode in moduleNode.GetNodes("SUBTYPE"))
+                {
+                    if (subtypeOrdinal++ != subtypeIndex)
+                    {
+                        continue;
+                    }
+
                     if (!string.Equals(subtypeNode.GetValue("name") ?? "", subtypeName,
-                        StringComparison.Ordinal)) return false;
+                        StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
                     string source = subtypeNode.GetValue("volumeAddedToParent");
-                    if (string.IsNullOrEmpty(source)) { native = 0d; return true; }
+                    if (string.IsNullOrEmpty(source))
+                    {
+                        native = 0d;
+                        return true;
+                    }
                     return double.TryParse(source, NumberStyles.Float,
                         CultureInfo.InvariantCulture, out native) && FiniteSigned(native);
                 }
@@ -152,48 +208,85 @@ namespace PartSculptor
         {
             for (int i = 0; i < switchers.Count; ++i)
             {
-                PartModule module = switchers[i];
+                var module = switchers[i];
                 string parentId = Value(module, "parentID");
-                if (string.IsNullOrEmpty(parentId)) continue;
+                if (string.IsNullOrEmpty(parentId))
+                {
+                    continue;
+                }
                 // B9's source has a public `subtypes` List<PartSubtype> and a
                 // public float PartSubtype.volumeAddedToParent. Reflect them to
                 // avoid a hard B9PartSwitch assembly dependency.
-                var prefabSubtypes = new List<object>();
+                List<object> prefabSubtypes = new List<object>();
                 if (i < prefabSwitchers.Count)
+                {
                     prefabSubtypes.AddRange(Subtypes(prefabSwitchers[i]));
+                }
+
                 int ordinal = 0;
                 foreach (object subtype in Subtypes(module))
                 {
                     string name = SubtypeName(subtype);
-                    if (string.IsNullOrEmpty(name)) { ++ordinal; continue; }
-                    MemberInfo field = ExponentBinding.FindMember(subtype.GetType(),
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        ++ordinal;
+                        continue;
+                    }
+                    var field = ExponentBinding.FindMember(subtype.GetType(),
                         "volumeAddedToParent");
-                    if (field == null) { ++ordinal; continue; }
+                    if (field == null)
+                    {
+                        ++ordinal;
+                        continue;
+                    }
                     double live;
-                    try { live = Convert.ToDouble(ExponentBinding.Read(field, subtype),
-                        CultureInfo.InvariantCulture); }
+                    try
+                    {
+                        live = Convert.ToDouble(ExponentBinding.Read(field, subtype),
+                        CultureInfo.InvariantCulture);
+                    }
                     catch { ++ordinal; continue; }
-                    if (!FiniteSigned(live)) { ++ordinal; continue; }
+                    if (!FiniteSigned(live))
+                    {
+                        ++ordinal;
+                        continue;
+                    }
                     string key = ParentVolumeKey(i, Value(module, "moduleID"), name);
                     double native;
                     if (saved != null && saved.TryGetValue(key, out native) &&
-                        FiniteSigned(native)) { }
-                    else if (NativeSubtypeVolume(part, i, ordinal, name, out native)) { }
-                    else if (ordinal < prefabSubtypes.Count &&
+                        FiniteSigned(native))
+                    {
+                    }
+                    else if (NativeSubtypeVolume(part, i, ordinal, name, out native))
+                    {
+                    }
+                    else
+                    {
+                        native = ordinal < prefabSubtypes.Count &&
                         string.Equals(SubtypeName(prefabSubtypes[ordinal]), name,
                             StringComparison.Ordinal) &&
                         FiniteSigned(Number(prefabSubtypes[ordinal],
-                            "volumeAddedToParent", double.NaN)))
-                        native = Number(prefabSubtypes[ordinal], "volumeAddedToParent");
-                    else
-                        native = live / (ScaleMath.PositiveFinite(currentStretchVolume) ?
+                            "volumeAddedToParent", double.NaN))
+                            ? Number(prefabSubtypes[ordinal], "volumeAddedToParent")
+                            : live / (ScaleMath.PositiveFinite(currentStretchVolume) ?
                             currentStretchVolume : 1d);
+                    }
+
                     if (FiniteSigned(native))
                     {
-                        if (saved != null) saved[key] = native;
-                        parentVolumes.Add(new ParentVolumeBinding {
-                            Child = module, Subtype = subtype, ValueMember = field,
-                            ParentId = parentId, Key = key, Native = native
+                        if (saved != null)
+                        {
+                            saved[key] = native;
+                        }
+
+                        parentVolumes.Add(new ParentVolumeBinding
+                        {
+                            Child = module,
+                            Subtype = subtype,
+                            ValueMember = field,
+                            ParentId = parentId,
+                            Key = key,
+                            Native = native
                         });
                     }
                     ++ordinal;
@@ -224,32 +317,58 @@ namespace PartSculptor
         private B9PartSwitchSupport(Part part, IDictionary<string, double> saved,
             IDictionary<string, double> savedParentVolumes, double currentStretchVolume)
         {
-            if (part == null || part.Modules == null) return;
-            foreach (PartModule module in part.Modules)
-                if (IsB9(module)) switchers.Add(module);
+            if (part == null || part.Modules == null)
+            {
+                return;
+            }
 
-            var prefabSwitchers = new List<PartModule>();
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            foreach (var module in part.Modules)
+            {
+                if (IsB9(module))
+                {
+                    switchers.Add(module);
+                }
+            }
+
+            List<PartModule> prefabSwitchers = new List<PartModule>();
+            var prefab = part.partInfo?.partPrefab;
             if (prefab != null && prefab.Modules != null)
-                foreach (PartModule module in prefab.Modules)
-                    if (IsB9(module)) prefabSwitchers.Add(module);
+            {
+                foreach (var module in prefab.Modules)
+                {
+                    if (IsB9(module))
+                    {
+                        prefabSwitchers.Add(module);
+                    }
+                }
+            }
 
             CaptureParentVolumes(part, savedParentVolumes, currentStretchVolume,
                 prefabSwitchers);
             for (int i = 0; i < switchers.Count; ++i)
             {
-                PartModule module = switchers[i];
-                MemberInfo member = ExponentBinding.FindMember(module.GetType(), "baseVolume");
-                if (member == null) continue;
-                MethodInfo update = module.GetType().GetMethod("UpdateVolume",
+                var module = switchers[i];
+                var member = ExponentBinding.FindMember(module.GetType(), "baseVolume");
+                if (member == null)
+                {
+                    continue;
+                }
+
+                var update = module.GetType().GetMethod("UpdateVolume",
                     BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
                 string key = VolumeKey(i, Value(module, "moduleID"));
                 double native;
                 double live;
-                try { live = Convert.ToDouble(ExponentBinding.Read(member, module),
-                    CultureInfo.InvariantCulture); }
+                try
+                {
+                    live = Convert.ToDouble(ExponentBinding.Read(member, module),
+                    CultureInfo.InvariantCulture);
+                }
                 catch { continue; }
-                if (!FiniteNonNegative(live)) continue;
+                if (!FiniteNonNegative(live))
+                {
+                    continue;
+                }
 
                 if (saved != null && saved.TryGetValue(key, out native) &&
                     FiniteNonNegative(native))
@@ -267,15 +386,27 @@ namespace PartSculptor
                     native = live / (ScaleMath.PositiveFinite(currentStretchVolume) ?
                         currentStretchVolume : 1d);
                 }
-                if (!FiniteNonNegative(native)) continue;
-                if (saved != null) saved[key] = native;
-                volumes.Add(new VolumeBinding {
-                    Module = module, BaseVolumeMember = member, UpdateVolumeMethod = update,
+                if (!FiniteNonNegative(native))
+                {
+                    continue;
+                }
+
+                if (saved != null)
+                {
+                    saved[key] = native;
+                }
+
+                volumes.Add(new VolumeBinding
+                {
+                    Module = module,
+                    BaseVolumeMember = member,
+                    UpdateVolumeMethod = update,
                     IsManagedResourceMethod = module.GetType().GetMethod("IsManagedResource",
                         BindingFlags.Public | BindingFlags.Instance,
                         null, new[] { typeof(string) }, null),
                     ManagesResourcesMember = ExponentBinding.FindMember(module.GetType(), "ManagesResources"),
-                    Key = key, Native = native
+                    Key = key,
+                    Native = native
                 });
             }
         }
@@ -304,19 +435,36 @@ namespace PartSculptor
             nativePosition = UnityEngine.Vector3.zero;
             nativeSize = 0;
             if (part == null || part.partInfo == null ||
-                part.partInfo.partConfig == null || string.IsNullOrEmpty(id)) return false;
+                part.partInfo.partConfig == null || string.IsNullOrEmpty(id))
+            {
+                return false;
+            }
 
-            Part prefab = part.partInfo.partPrefab;
-            if (prefab == null) return false;
+            var prefab = part.partInfo.partPrefab;
+            if (prefab == null)
+            {
+                return false;
+            }
+
             AttachNode prefabNode = null;
-            foreach (AttachNode candidate in prefab.attachNodes)
+            foreach (var candidate in prefab.attachNodes)
+            {
                 if (candidate != null && string.Equals(candidate.id, id, StringComparison.Ordinal))
-                { prefabNode = candidate; break; }
-            if (prefabNode == null) return false;
-            UnityEngine.Vector3 defaultPosition = prefabNode.position;
+                {
+                    prefabNode = candidate;
+                    break;
+                }
+            }
+
+            if (prefabNode == null)
+            {
+                return false;
+            }
+
+            var defaultPosition = prefabNode.position;
             int defaultSize = prefabNode.size;
 
-            ConfigNode partConfig = part.partInfo.partConfig;
+            var partConfig = part.partInfo.partConfig;
             // KSP's PART rescaleFactor may already have transformed the prefab
             // attach-node coordinates; convert the raw NODE config by the same
             // factor. Prefer a corresponding nonzero config-to-prefab vector.
@@ -324,61 +472,95 @@ namespace PartSculptor
             UnityEngine.Vector3 configDefault;
             if (TryReadNodeVector(partConfig.GetValue("node_stack_" + id), out configDefault) &&
                 configDefault.sqrMagnitude > 1e-10f && defaultPosition.sqrMagnitude > 1e-10f)
+            {
                 configToPrefab = defaultPosition.magnitude / configDefault.magnitude;
+            }
 
             bool owned = false;
             int index = 0;
-            foreach (ConfigNode switchConfig in partConfig.GetNodes("MODULE"))
+            foreach (var switchConfig in partConfig.GetNodes("MODULE"))
             {
                 if (!string.Equals(switchConfig.GetValue("name"), "ModuleB9PartSwitch",
-                    StringComparison.OrdinalIgnoreCase)) continue;
-                if (index >= switchers.Count) break;
-                PartModule module = switchers[index++];
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (index >= switchers.Count)
+                {
+                    break;
+                }
+
+                var module = switchers[index++];
                 string selectedSubtype = SelectedSubtype(module);
                 bool controlsThisNode = false;
                 ConfigNode activeModifier = null;
-                foreach (ConfigNode subtype in switchConfig.GetNodes("SUBTYPE"))
+                foreach (var subtype in switchConfig.GetNodes("SUBTYPE"))
                 {
                     bool active = string.Equals(subtype.GetValue("name"), selectedSubtype,
                         StringComparison.Ordinal);
-                    foreach (ConfigNode modifier in subtype.GetNodes("NODE"))
+                    foreach (var modifier in subtype.GetNodes("NODE"))
                     {
                         string selector = modifier.GetValue("name");
                         if (!NodeNameMatches(selector, id) ||
                             (!modifier.HasValue("position") &&
                              !modifier.HasValue("positionOffset") &&
-                             !modifier.HasValue("size"))) continue;
+                             !modifier.HasValue("size")))
+                        {
+                            continue;
+                        }
+
                         controlsThisNode = true;
                         if (active)
                         {
                             // Ambiguous matching modifiers cannot be safely
                             // reconstructed as an immutable native baseline.
-                            if (activeModifier != null) return false;
+                            if (activeModifier != null)
+                            {
+                                return false;
+                            }
+
                             activeModifier = modifier;
                         }
                     }
                 }
-                if (!controlsThisNode) continue;
+                if (!controlsThisNode)
+                {
+                    continue;
+                }
                 // B9 can be installed with multiple independent switchers.
                 // Two switchers defining the same node are ambiguous here:
                 // let B9 supply the runtime position in that case.
-                if (owned) return false;
+                if (owned)
+                {
+                    return false;
+                }
+
                 owned = true;
                 nativePosition = defaultPosition;
                 nativeSize = defaultSize;
-                if (activeModifier == null) continue;  // Original PART defaults.
+                if (activeModifier == null)
+                {
+                    continue;  // Original PART defaults.
+                }
 
                 UnityEngine.Vector3 vector;
                 if (activeModifier.HasValue("position"))
                 {
                     if (!TryReadNodeVector(activeModifier.GetValue("position"), out vector))
+                    {
                         return false;
+                    }
+
                     nativePosition = vector * configToPrefab;
                 }
                 if (activeModifier.HasValue("positionOffset"))
                 {
                     if (!TryReadNodeVector(activeModifier.GetValue("positionOffset"), out vector))
+                    {
                         return false;
+                    }
+
                     nativePosition += vector * configToPrefab;
                 }
                 if (activeModifier.HasValue("size"))
@@ -386,7 +568,10 @@ namespace PartSculptor
                     int configuredSize;
                     if (!int.TryParse(activeModifier.GetValue("size"), NumberStyles.Integer,
                         CultureInfo.InvariantCulture, out configuredSize) || configuredSize < 0)
+                    {
                         return false;
+                    }
+
                     nativeSize = configuredSize;
                 }
             }
@@ -407,22 +592,34 @@ namespace PartSculptor
         internal static bool NodeNameMatches(string selector, string nodeId)
         {
             if (string.IsNullOrWhiteSpace(selector) || string.IsNullOrEmpty(nodeId))
+            {
                 return false;
+            }
+
             selector = selector.Trim();
             if (selector.StartsWith(@"\/", StringComparison.Ordinal) &&
                 selector.EndsWith("/", StringComparison.Ordinal))
+            {
                 selector = selector.Substring(1);
+            }
+
             try
             {
                 if (selector.Length > 1 && selector[0] == '/' &&
                     selector[selector.Length - 1] == '/')
+                {
                     return Regex.IsMatch(nodeId, selector.Substring(1, selector.Length - 2),
                         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
+                }
+
                 if (selector.IndexOf('*') >= 0 || selector.IndexOf('?') >= 0)
                 {
-                    var pattern = new StringBuilder("^");
+                    StringBuilder pattern = new StringBuilder("^");
                     foreach (char c in selector)
+                    {
                         pattern.Append(c == '*' ? ".*" : c == '?' ? "." : Regex.Escape(c.ToString()));
+                    }
+
                     pattern.Append('$');
                     return Regex.IsMatch(nodeId, pattern.ToString(),
                         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(50));
@@ -436,9 +633,17 @@ namespace PartSculptor
         internal static bool TryReadNodeVector(string source, out UnityEngine.Vector3 result)
         {
             result = UnityEngine.Vector3.zero;
-            if (string.IsNullOrEmpty(source)) return false;
+            if (string.IsNullOrEmpty(source))
+            {
+                return false;
+            }
+
             string[] fields = source.Split(',');
-            if (fields.Length < 3) return false;
+            if (fields.Length < 3)
+            {
+                return false;
+            }
+
             float x, y, z;
             if (!float.TryParse(fields[0].Trim(), NumberStyles.Float,
                     CultureInfo.InvariantCulture, out x) ||
@@ -448,7 +653,10 @@ namespace PartSculptor
                     CultureInfo.InvariantCulture, out z) ||
                 float.IsNaN(x) || float.IsNaN(y) || float.IsNaN(z) ||
                 float.IsInfinity(x) || float.IsInfinity(y) || float.IsInfinity(z))
+            {
                 return false;
+            }
+
             result = new UnityEngine.Vector3(x, y, z);
             return true;
         }
@@ -457,10 +665,10 @@ namespace PartSculptor
         {
             get
             {
-                var entries = new List<string>(switchers.Count);
+                List<string> entries = new List<string>(switchers.Count);
                 for (int i = 0; i < switchers.Count; ++i)
                 {
-                    PartModule module = switchers[i];
+                    var module = switchers[i];
                     string id = Value(module, "moduleID");
                     string subtype = SelectedSubtype(module);
                     entries.Add(i.ToString(CultureInfo.InvariantCulture) + ":" +
@@ -475,8 +683,8 @@ namespace PartSculptor
         {
             get
             {
-                var names = new List<string>();
-                foreach (PartModule module in switchers)
+                List<string> names = new List<string>();
+                foreach (var module in switchers)
                 {
                     string id = Value(module, "moduleID");
                     names.Add((string.IsNullOrEmpty(id) ? "B9" : id) + ": " +
@@ -492,8 +700,16 @@ namespace PartSculptor
         internal static string SelectedSubtype(PartModule module)
         {
             string subtype = Value(module, "CurrentSubtypeName");
-            if (string.IsNullOrEmpty(subtype)) subtype = Value(module, "currentSubtype");
-            if (string.IsNullOrEmpty(subtype)) subtype = Value(module, "currentSubtypeIndex");
+            if (string.IsNullOrEmpty(subtype))
+            {
+                subtype = Value(module, "currentSubtype");
+            }
+
+            if (string.IsNullOrEmpty(subtype))
+            {
+                subtype = Value(module, "currentSubtypeIndex");
+            }
+
             return subtype;
         }
 
@@ -501,8 +717,12 @@ namespace PartSculptor
         {
             try
             {
-                MemberInfo member = ExponentBinding.FindMember(module.GetType(), key);
-                if (member == null) return "";
+                var member = ExponentBinding.FindMember(module.GetType(), key);
+                if (member == null)
+                {
+                    return "";
+                }
+
                 object value = ExponentBinding.Read(member, module);
                 return value == null ? "" : Convert.ToString(value, CultureInfo.InvariantCulture);
             }
@@ -517,9 +737,17 @@ namespace PartSculptor
         internal static bool SplitResourceKey(string key, out string signature, out string name)
         {
             signature = name = null;
-            if (string.IsNullOrEmpty(key)) return false;
+            if (string.IsNullOrEmpty(key))
+            {
+                return false;
+            }
+
             int index = key.LastIndexOf('\u001f');
-            if (index < 0) return false;
+            if (index < 0)
+            {
+                return false;
+            }
+
             signature = key.Substring(0, index);
             name = key.Substring(index + 1);
             return !string.IsNullOrEmpty(signature) && !string.IsNullOrEmpty(name);
@@ -531,10 +759,20 @@ namespace PartSculptor
         private bool HasChildVolume(PartModule parent)
         {
             string id = Value(parent, "moduleID");
-            if (string.IsNullOrEmpty(id)) return false;
-            foreach (ParentVolumeBinding child in parentVolumes)
+            if (string.IsNullOrEmpty(id))
+            {
+                return false;
+            }
+
+            foreach (var child in parentVolumes)
+            {
                 if (string.Equals(child.ParentId, id, StringComparison.Ordinal) &&
-                    Math.Abs(child.Native) > 1e-9d) return true;
+                    Math.Abs(child.Native) > 1e-9d)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 
@@ -543,20 +781,31 @@ namespace PartSculptor
         // a subtype contribution from a child switcher.
         internal bool OwnsScaledResource(string resourceName)
         {
-            foreach (VolumeBinding binding in volumes)
+            foreach (var binding in volumes)
             {
                 if ((binding.Native <= 0d && !HasChildVolume(binding.Module)) ||
                     binding.UpdateVolumeMethod == null ||
                     binding.IsManagedResourceMethod == null ||
-                    binding.ManagesResourcesMember == null) continue;
+                    binding.ManagesResourcesMember == null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     object enabled = ExponentBinding.Read(binding.ManagesResourcesMember,
                         binding.Module);
-                    if (!(enabled is bool) || !(bool)enabled) continue;
+                    if (!(enabled is bool) || !(bool)enabled)
+                    {
+                        continue;
+                    }
+
                     object managed = binding.IsManagedResourceMethod.Invoke(binding.Module,
                         new object[] { resourceName });
-                    if (managed is bool && (bool)managed) return true;
+                    if (managed is bool && (bool)managed)
+                    {
+                        return true;
+                    }
                 }
                 catch (Exception e)
                 {
@@ -573,30 +822,48 @@ namespace PartSculptor
         // invoke UpdateVolume in flight: B9 zeros resources in that path.
         internal void ApplyBaseVolumes(Part part, double stretchVolume, bool editor)
         {
-            if (!ScaleMath.PositiveFinite(stretchVolume)) return;
-            var refresh = new HashSet<PartModule>();
-            var changedParents = new HashSet<PartModule>();
+            if (!ScaleMath.PositiveFinite(stretchVolume))
+            {
+                return;
+            }
+
+            HashSet<PartModule> refresh = new HashSet<PartModule>();
+            HashSet<PartModule> changedParents = new HashSet<PartModule>();
 
             // Update ALL child subtypes from native signed values, not merely
             // the currently selected subtype. B9 reads the active child's
             // volumeAddedToParent when the parent calculates its tank volume.
             // Scale negative contributions as well as positive ones.
-            foreach (ParentVolumeBinding child in parentVolumes)
+            foreach (var child in parentVolumes)
             {
                 double next = ScaleParentVolume(child.Native, stretchVolume);
-                if (!FiniteSigned(next)) continue;
+                if (!FiniteSigned(next))
+                {
+                    continue;
+                }
+
                 double previous;
-                try { previous = Convert.ToDouble(ExponentBinding.Read(
-                    child.ValueMember, child.Subtype), CultureInfo.InvariantCulture); }
+                try
+                {
+                    previous = Convert.ToDouble(ExponentBinding.Read(
+                    child.ValueMember, child.Subtype), CultureInfo.InvariantCulture);
+                }
                 catch { continue; }
                 if (Math.Abs(next - previous) <=
-                    Math.Max(1e-5d, Math.Abs(next) * 1e-6d)) continue;
-                if (!ExponentBinding.Write(child.ValueMember, child.Subtype, (float)next))
+                    Math.Max(1e-5d, Math.Abs(next) * 1e-6d))
+                {
                     continue;
+                }
+
+                if (!ExponentBinding.Write(child.ValueMember, child.Subtype, (float)next))
+                {
+                    continue;
+                }
+
                 ScaleDebug.Change(part, "B9", child.Key + ".volumeAddedToParent",
                     previous, next, "native=" + ScaleDebug.Format(child.Native) +
                     "; stretch/morph volume=" + ScaleDebug.Format(stretchVolume));
-                foreach (PartModule candidate in switchers)
+                foreach (var candidate in switchers)
                 {
                     if (string.Equals(Value(candidate, "moduleID"), child.ParentId,
                         StringComparison.Ordinal))
@@ -607,15 +874,27 @@ namespace PartSculptor
                 }
             }
 
-            foreach (VolumeBinding binding in volumes)
+            foreach (var binding in volumes)
             {
                 double next = ScaleMath.B9BaseVolume(binding.Native, stretchVolume);
-                if (!FiniteNonNegative(next) || next > float.MaxValue) continue;
+                if (!FiniteNonNegative(next) || next > float.MaxValue)
+                {
+                    continue;
+                }
+
                 double previous = CurrentVolume(binding);
                 if (!FiniteNonNegative(previous) ||
-                    Math.Abs(next - previous) <= Math.Max(1e-5d, next * 1e-6d)) continue;
+                    Math.Abs(next - previous) <= Math.Max(1e-5d, next * 1e-6d))
+                {
+                    continue;
+                }
+
                 if (!ExponentBinding.Write(binding.BaseVolumeMember, binding.Module,
-                        (float)next)) continue;
+                        (float)next))
+                {
+                    continue;
+                }
+
                 ScaleDebug.Change(part, "B9", binding.Key + ".baseVolume", previous,
                     next, "native=" + ScaleDebug.Format(binding.Native) +
                     "; stretch volume=" + ScaleDebug.Format(stretchVolume));
@@ -626,14 +905,14 @@ namespace PartSculptor
             // normally recomputed by its private UpdateVolumeFromChildren().
             // Refresh only that cache here, INCLUDING IN FLIGHT. Never call
             // B9.UpdateVolume in flight: it can reset fuel amounts to zero.
-            foreach (PartModule parent in changedParents)
+            foreach (var parent in changedParents)
             {
                 try
                 {
-                    MethodInfo recompute = parent.GetType().GetMethod(
+                    var recompute = parent.GetType().GetMethod(
                         "UpdateVolumeFromChildren", BindingFlags.NonPublic |
                         BindingFlags.Instance, null, Type.EmptyTypes, null);
-                    if (recompute != null) recompute.Invoke(parent, null);
+                    recompute?.Invoke(parent, null);
                 }
                 catch (Exception e)
                 {
@@ -643,37 +922,58 @@ namespace PartSculptor
                 refresh.Add(parent);
             }
 
-            if (!editor || refresh.Count == 0) return;
+            if (!editor || refresh.Count == 0)
+            {
+                return;
+            }
             // A parent can have baseVolume AND child contributions change in
             // one morph gesture: refresh each B9 switcher only once. Preserve
             // editor tank fill fractions across B9.UpdateVolume calls.
-            var fillFractions = new Dictionary<string, double>(StringComparer.Ordinal);
+            Dictionary<string, double> fillFractions = new Dictionary<string, double>(StringComparer.Ordinal);
             if (part != null && part.Resources != null)
-                foreach (PartResource resource in part.Resources)
+            {
+                foreach (var resource in part.Resources)
+                {
                     if (resource != null && resource.maxAmount > 0d &&
                         OwnsScaledResource(resource.resourceName))
+                    {
                         fillFractions[resource.resourceName] = Math.Max(0d,
                             Math.Min(1d, resource.amount / resource.maxAmount));
+                    }
+                }
+            }
 
-            foreach (VolumeBinding binding in volumes)
+            foreach (var binding in volumes)
             {
                 if (!refresh.Remove(binding.Module) || binding.UpdateVolumeMethod == null)
+                {
                     continue;
-                try { binding.UpdateVolumeMethod.Invoke(binding.Module, null); }
+                }
+
+                try
+                {
+                    binding.UpdateVolumeMethod.Invoke(binding.Module, null);
+                }
                 catch (Exception e)
                 {
                     Log.Warning("B9 UpdateVolume failed on " +
                         binding.Key + ": " + e.Message);
                 }
             }
-            if (part == null || part.Resources == null) return;
-            foreach (PartResource resource in part.Resources)
+            if (part == null || part.Resources == null)
+            {
+                return;
+            }
+
+            foreach (var resource in part.Resources)
             {
                 double fraction;
                 if (resource != null && fillFractions.TryGetValue(resource.resourceName,
                     out fraction))
+                {
                     resource.amount = Math.Min(resource.maxAmount,
                         resource.maxAmount * fraction);
+                }
             }
         }
 
@@ -687,73 +987,129 @@ namespace PartSculptor
         // resources that the active subtype does not contain.
         internal bool ReconcileManagedCapacities(Part part)
         {
-            if (part == null || part.Resources == null) return false;
+            if (part == null || part.Resources == null)
+            {
+                return false;
+            }
+
             bool changed = false;
-            foreach (VolumeBinding binding in volumes)
+            foreach (var binding in volumes)
             {
                 if ((binding.Native <= 0d && !HasChildVolume(binding.Module)) ||
                     binding.IsManagedResourceMethod == null ||
-                    binding.ManagesResourcesMember == null) continue;
+                    binding.ManagesResourcesMember == null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     object manages = ExponentBinding.Read(binding.ManagesResourcesMember,
                         binding.Module);
-                    if (!(manages is bool) || !(bool)manages) continue;
+                    if (!(manages is bool) || !(bool)manages)
+                    {
+                        continue;
+                    }
 
-                    Type moduleType = binding.Module.GetType();
-                    MemberInfo subtypeMember = ExponentBinding.FindMember(moduleType,
+                    var moduleType = binding.Module.GetType();
+                    var subtypeMember = ExponentBinding.FindMember(moduleType,
                         "CurrentSubtype");
-                    MemberInfo tankMember = ExponentBinding.FindMember(moduleType,
+                    var tankMember = ExponentBinding.FindMember(moduleType,
                         "CurrentTankType");
-                    if (subtypeMember == null || tankMember == null) continue;
+                    if (subtypeMember == null || tankMember == null)
+                    {
+                        continue;
+                    }
+
                     object subtype = ExponentBinding.Read(subtypeMember, binding.Module);
                     IEnumerable tankResources = ExponentBinding.Read(tankMember,
                         binding.Module) as IEnumerable;
-                    if (subtype == null || tankResources == null) continue;
+                    if (subtype == null || tankResources == null)
+                    {
+                        continue;
+                    }
 
                     // B9's GetTotalVolume accounts for subtype volumeMultiplier,
                     // volumeAdded, child volume and TweakScale's own VolumeScale.
                     // Multiplying just baseVolume would be wrong for those tanks.
-                    MethodInfo volumeMethod = moduleType.GetMethod("GetTotalVolume",
+                    var volumeMethod = moduleType.GetMethod("GetTotalVolume",
                         BindingFlags.Public | BindingFlags.Instance, null,
                         new[] { subtype.GetType() }, null);
-                    if (volumeMethod == null) continue;
+                    if (volumeMethod == null)
+                    {
+                        continue;
+                    }
+
                     double volume = Convert.ToDouble(volumeMethod.Invoke(binding.Module,
                         new[] { subtype }), CultureInfo.InvariantCulture);
-                    if (!FiniteNonNegative(volume)) continue;
+                    if (!FiniteNonNegative(volume))
+                    {
+                        continue;
+                    }
 
                     foreach (object tankResource in tankResources)
                     {
-                        if (tankResource == null) continue;
-                        MemberInfo resourceNameMember = ExponentBinding.FindMember(
+                        if (tankResource == null)
+                        {
+                            continue;
+                        }
+
+                        var resourceNameMember = ExponentBinding.FindMember(
                             tankResource.GetType(), "ResourceName");
-                        if (resourceNameMember == null) continue;
+                        if (resourceNameMember == null)
+                        {
+                            continue;
+                        }
+
                         string name = Convert.ToString(ExponentBinding.Read(
                             resourceNameMember, tankResource), CultureInfo.InvariantCulture);
-                        if (string.IsNullOrEmpty(name)) continue;
+                        if (string.IsNullOrEmpty(name))
+                        {
+                            continue;
+                        }
+
                         double unitsPerVolume = Number(tankResource, "unitsPerVolume",
                             double.NaN);
                         double expected = ScaleMath.B9ManagedCapacity(volume,
                             unitsPerVolume);
-                        if (!FiniteNonNegative(expected)) continue;
+                        if (!FiniteNonNegative(expected))
+                        {
+                            continue;
+                        }
 
                         // B9 owns this resource. Do not add absent resources or
                         // interfere with resources managed by another switcher.
                         object managed = binding.IsManagedResourceMethod.Invoke(
                             binding.Module, new object[] { name });
-                        if (!(managed is bool) || !(bool)managed) continue;
-                        foreach (PartResource resource in part.Resources)
+                        if (!(managed is bool) || !(bool)managed)
+                        {
+                            continue;
+                        }
+
+                        foreach (var resource in part.Resources)
                         {
                             if (resource == null || !string.Equals(resource.resourceName,
-                                name, StringComparison.Ordinal)) continue;
+                                name, StringComparison.Ordinal))
+                            {
+                                continue;
+                            }
+
                             if (Math.Abs(resource.maxAmount - expected) <=
-                                Math.Max(1e-5d, expected * 1e-6d)) break;
+                                Math.Max(1e-5d, expected * 1e-6d))
+                            {
+                                break;
+                            }
+
                             double oldMaximum = resource.maxAmount;
                             resource.maxAmount = expected;
                             // Preserve the current amount: never refill a tank
                             // or zero the contents in flight. Clamp only if a
                             // capacity reduction would otherwise overfill it.
-                            if (resource.amount > expected) resource.amount = expected;
+                            if (resource.amount > expected)
+                            {
+                                resource.amount = expected;
+                            }
+
                             ScaleDebug.Change(part, "B9 resource",
                                 name + ".maxAmount", oldMaximum, expected,
                                 "active subtype capacity; no refill");
@@ -777,20 +1133,34 @@ namespace PartSculptor
         private double NativeVolumeFromChildren(PartModule parent)
         {
             string id = Value(parent, "moduleID");
-            if (string.IsNullOrEmpty(id)) return 0d;
+            if (string.IsNullOrEmpty(id))
+            {
+                return 0d;
+            }
+
             double total = 0d;
-            foreach (ParentVolumeBinding child in parentVolumes)
+            foreach (var child in parentVolumes)
             {
                 if (!string.Equals(child.ParentId, id, StringComparison.Ordinal))
+                {
                     continue;
-                MemberInfo subtypeMember = ExponentBinding.FindMember(
+                }
+
+                var subtypeMember = ExponentBinding.FindMember(
                     child.Child.GetType(), "CurrentSubtype");
                 object selected = null;
-                try { if (subtypeMember != null)
-                    selected = ExponentBinding.Read(subtypeMember, child.Child); }
+                try
+                {
+                    if (subtypeMember != null)
+                    {
+                        selected = ExponentBinding.Read(subtypeMember, child.Child);
+                    }
+                }
                 catch { }
                 if (object.ReferenceEquals(selected, child.Subtype))
+                {
                     total += child.Native;
+                }
             }
             return total;
         }
@@ -803,16 +1173,22 @@ namespace PartSculptor
             double exponentFactor, bool cost)
         {
             if (binding.Native <= 0d && !HasChildVolume(binding.Module))
+            {
                 return liveModifier * (exponentFactor - 1d);
+            }
+
             object subtype = null;
             try
             {
-                MemberInfo member = ExponentBinding.FindMember(binding.Module.GetType(),
+                var member = ExponentBinding.FindMember(binding.Module.GetType(),
                     "CurrentSubtype");
                 subtype = member == null ? null : ExponentBinding.Read(member, binding.Module);
             }
             catch { /* No additional subtype information. */ }
-            if (subtype == null) return liveModifier * (exponentFactor - 1d);
+            if (subtype == null)
+            {
+                return liveModifier * (exponentFactor - 1d);
+            }
 
             double multiplier = Number(subtype, "volumeMultiplier", 1d);
             double added = Number(subtype, "volumeAdded");
@@ -823,35 +1199,49 @@ namespace PartSculptor
             double liveBase = CurrentVolume(binding);
             double currentTotal = liveBase * multiplier + added + liveChildren;
             double nativeTotal = binding.Native * multiplier + added + nativeChildren;
-            if (!ScaleMath.PositiveFinite(currentTotal) ||
-                !FiniteNonNegative(nativeTotal))
-                return liveModifier * (exponentFactor - 1d);
-            return ScaleMath.B9ModifierExtra(liveModifier, fixedModifier,
+            return !ScaleMath.PositiveFinite(currentTotal) ||
+                !FiniteNonNegative(nativeTotal)
+                ? liveModifier * (exponentFactor - 1d)
+                : ScaleMath.B9ModifierExtra(liveModifier, fixedModifier,
                 nativeTotal / currentTotal, exponentFactor);
         }
 
         internal double ExtraMass(float nativeMass, ModifierStagingSituation situation,
             double exponentFactor)
         {
-            if (queryingMass) return 0d;
+            if (queryingMass)
+            {
+                return 0d;
+            }
+
             queryingMass = true;
             try
             {
                 double total = 0d;
-                foreach (PartModule module in switchers)
+                foreach (var module in switchers)
                 {
-                    if (!module.isEnabled) continue;
+                    if (!module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartMassModifier modifier = module as IPartMassModifier;
-                    if (modifier == null) continue;
+                    if (modifier == null)
+                    {
+                        continue;
+                    }
+
                     try
                     {
                         double live = modifier.GetModuleMass(nativeMass, situation);
-                        VolumeBinding binding = volumes.Find(v => v.Module == module);
+                        var binding = volumes.Find(v => v.Module == module);
                         total += binding == null ? live * (exponentFactor - 1d) :
                             ExtraForBinding(binding, live, exponentFactor, false);
                     }
                     catch (Exception e)
-                    { Log.Warning("B9 mass delta failed: " + e.Message); }
+                    {
+                        Log.Warning("B9 mass delta failed: " + e.Message);
+                    }
                 }
                 return total;
             }
@@ -861,25 +1251,39 @@ namespace PartSculptor
         internal double ExtraCost(float nativeCost, ModifierStagingSituation situation,
             double exponentFactor)
         {
-            if (queryingCost) return 0d;
+            if (queryingCost)
+            {
+                return 0d;
+            }
+
             queryingCost = true;
             try
             {
                 double total = 0d;
-                foreach (PartModule module in switchers)
+                foreach (var module in switchers)
                 {
-                    if (!module.isEnabled) continue;
+                    if (!module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartCostModifier modifier = module as IPartCostModifier;
-                    if (modifier == null) continue;
+                    if (modifier == null)
+                    {
+                        continue;
+                    }
+
                     try
                     {
                         double live = modifier.GetModuleCost(nativeCost, situation);
-                        VolumeBinding binding = volumes.Find(v => v.Module == module);
+                        var binding = volumes.Find(v => v.Module == module);
                         total += binding == null ? live * (exponentFactor - 1d) :
                             ExtraForBinding(binding, live, exponentFactor, true);
                     }
                     catch (Exception e)
-                    { Log.Warning("B9 cost delta failed: " + e.Message); }
+                    {
+                        Log.Warning("B9 cost delta failed: " + e.Message);
+                    }
                 }
                 return total;
             }
@@ -888,19 +1292,36 @@ namespace PartSculptor
 
         internal float GetMassModifier(float nativeMass, ModifierStagingSituation situation)
         {
-            if (queryingMass) return 0f;
+            if (queryingMass)
+            {
+                return 0f;
+            }
+
             queryingMass = true;
             try
             {
                 float total = 0f;
-                foreach (PartModule module in switchers)
+                foreach (var module in switchers)
                 {
-                    if (!module.isEnabled) continue;
+                    if (!module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartMassModifier modifier = module as IPartMassModifier;
-                    if (modifier == null) continue;
-                    try { total += modifier.GetModuleMass(nativeMass, situation); }
+                    if (modifier == null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        total += modifier.GetModuleMass(nativeMass, situation);
+                    }
                     catch (Exception e)
-                    { Log.Warning("B9 mass modifier failed: " + e.Message); }
+                    {
+                        Log.Warning("B9 mass modifier failed: " + e.Message);
+                    }
                 }
                 return total;
             }
@@ -909,19 +1330,36 @@ namespace PartSculptor
 
         internal float GetCostModifier(float nativeCost, ModifierStagingSituation situation)
         {
-            if (queryingCost) return 0f;
+            if (queryingCost)
+            {
+                return 0f;
+            }
+
             queryingCost = true;
             try
             {
                 float total = 0f;
-                foreach (PartModule module in switchers)
+                foreach (var module in switchers)
                 {
-                    if (!module.isEnabled) continue;
+                    if (!module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartCostModifier modifier = module as IPartCostModifier;
-                    if (modifier == null) continue;
-                    try { total += modifier.GetModuleCost(nativeCost, situation); }
+                    if (modifier == null)
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        total += modifier.GetModuleCost(nativeCost, situation);
+                    }
                     catch (Exception e)
-                    { Log.Warning("B9 cost modifier failed: " + e.Message); }
+                    {
+                        Log.Warning("B9 cost modifier failed: " + e.Message);
+                    }
                 }
                 return total;
             }
@@ -930,14 +1368,20 @@ namespace PartSculptor
 
         internal void CollectVolumeValues(List<ScaledValue> values)
         {
-            foreach (VolumeBinding binding in volumes)
+            foreach (var binding in volumes)
+            {
                 values.Add(new ScaledValue("B9PartSwitch", binding.Key + " baseVolume",
                     binding.Native, CurrentVolume(binding), "B9 tank volume units"));
-            foreach (ParentVolumeBinding binding in parentVolumes)
+            }
+
+            foreach (var binding in parentVolumes)
             {
                 double current;
-                try { current = Convert.ToDouble(ExponentBinding.Read(
-                    binding.ValueMember, binding.Subtype), CultureInfo.InvariantCulture); }
+                try
+                {
+                    current = Convert.ToDouble(ExponentBinding.Read(
+                    binding.ValueMember, binding.Subtype), CultureInfo.InvariantCulture);
+                }
                 catch { continue; }
                 values.Add(new ScaledValue("B9PartSwitch",
                     binding.Key + " volumeAddedToParent", binding.Native, current,

@@ -3,13 +3,14 @@
 // and capture/acquisition distances. No Harmony or third-party DLL required.
 using System;
 using System.Collections.Generic;
+
 using UnityEngine;
 
 namespace PartSculptor
 {
     internal sealed class DockingPortScaling
     {
-        sealed class Port
+        private sealed class Port
         {
             internal ModuleDockingNode live;
             internal int moduleIndex;
@@ -23,47 +24,76 @@ namespace PartSculptor
             internal bool multipleTypes;
         }
 
-        readonly Part owner;
-        readonly List<Port> ports = new List<Port>();
+        private readonly Part owner;
+        private readonly List<Port> ports = new List<Port>();
 
-        DockingPortScaling(Part part) { owner = part; }
+        private DockingPortScaling(Part part)
+        {
+            owner = part;
+        }
 
         internal static DockingPortScaling Create(Part part, Part prefab)
         {
             if (part == null || prefab == null || part.Modules == null || prefab.Modules == null)
+            {
                 return null;
+            }
+
             DockingPortScaling result = new DockingPortScaling(part);
             // Module index, rather than type name, distinguishes multiple
             // ModuleDockingNode instances on the same part.
             for (int i = 0; i < part.Modules.Count; ++i)
             {
                 ModuleDockingNode live = part.Modules[i] as ModuleDockingNode;
-                if (live == null) continue;
-                ModuleDockingNode original = i < prefab.Modules.Count ?
-                    prefab.Modules[i] as ModuleDockingNode : null;
-                if (original == null) continue;  // Do not guess a baseline.
+                if (live == null)
+                {
+                    continue;
+                }
 
-                Vector3 normal = Vector3.forward;
+                var original = i < prefab.Modules.Count ?
+                    prefab.Modules[i] as ModuleDockingNode : null;
+                if (original == null)
+                {
+                    continue;  // Do not guess a baseline.
+                }
+
+                var normal = Vector3.forward;
                 // Prefer the prefab's actual dock transform, whose forward
                 // vector represents the physical port face orientation.
-                Transform dockingTransform = original.nodeTransform;
+                var dockingTransform = original.nodeTransform;
                 if (dockingTransform == null && !string.IsNullOrEmpty(original.nodeTransformName))
                 {
-                    foreach (Transform child in prefab.GetComponentsInChildren<Transform>(true))
+                    foreach (var child in prefab.GetComponentsInChildren<Transform>(true))
+                    {
                         if (child.name == original.nodeTransformName)
-                        { dockingTransform = child; break; }
+                        {
+                            dockingTransform = child;
+                            break;
+                        }
+                    }
                 }
                 if (dockingTransform != null)
+                {
                     normal = prefab.transform.InverseTransformDirection(dockingTransform.forward);
+                }
                 else if (!string.IsNullOrEmpty(original.referenceAttachNode))
                 {
-                    foreach (AttachNode attach in prefab.attachNodes)
+                    foreach (var attach in prefab.attachNodes)
+                    {
                         if (attach != null && attach.id == original.referenceAttachNode)
-                        { normal = attach.orientation; break; }
+                        {
+                            normal = attach.orientation;
+                            break;
+                        }
+                    }
                 }
-                if (normal.sqrMagnitude < 1e-8f) normal = Vector3.forward;
+                if (normal.sqrMagnitude < 1e-8f)
+                {
+                    normal = Vector3.forward;
+                }
 
-                Port port = new Port {
+                Port port = new Port
+                {
                     live = live,
                     moduleIndex = i,
                     nativeType = original.nodeType,
@@ -83,13 +113,21 @@ namespace PartSculptor
 
         internal void Apply(Vector3 axes, bool b9Present)
         {
-            foreach (Port port in ports)
+            foreach (var port in ports)
             {
-                ModuleDockingNode node = port.live;
-                if (node == null) continue;
+                var node = port.live;
+                if (node == null)
+                {
+                    continue;
+                }
+
                 double face = ScaleMath.DockingFaceScale(port.normal.x, port.normal.y,
                     port.normal.z, axes.x, axes.y, axes.z);
-                if (!ScaleMath.PositiveFinite(face) || face > float.MaxValue) continue;
+                if (!ScaleMath.PositiveFinite(face) || face > float.MaxValue)
+                {
+                    continue;
+                }
+
                 port.faceFactor = (float)face;
                 if (Settings.ScaleDockingCaptureDistances && !b9Present)
                 {
@@ -112,7 +150,11 @@ namespace PartSculptor
                     continue;
                 }
                 double nominal = NativeDiameter(port.nativeType);
-                if (!(nominal > 0d)) continue; // Preserve custom mod types.
+                if (!(nominal > 0d))
+                {
+                    continue; // Preserve custom mod types.
+                }
+
                 string desired = ScaleMath.DockingNodeType(port.nativeType,
                     nominal * face, Settings.DockingStockSizeTolerance);
                 if (node.nodeType != desired)
@@ -138,41 +180,59 @@ namespace PartSculptor
             }
         }
 
-        static bool CanChangeType(ModuleDockingNode node)
+        private static bool CanChangeType(ModuleDockingNode node)
         {
-            if (node.otherNode != null || node.dockedPartUId != 0) return false;
-            if (HighLogic.LoadedSceneIsEditor) return true;
+            if (node.otherNode != null || node.dockedPartUId != 0)
+            {
+                return false;
+            }
+
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                return true;
+            }
             // A saved vessel may be in Acquire, Docked, Disengage, etc.
             return HighLogic.LoadedSceneIsFlight &&
                 string.Equals(node.state, "Ready", StringComparison.OrdinalIgnoreCase);
         }
 
-        static double NativeDiameter(string type)
+        private static double NativeDiameter(string type)
         {
             switch (type)
             {
-                case "size0": return 0.625d;
-                case "size1": return 1.25d;
-                case "size2": return 2.5d;
-                default: return 0d;
+                case "size0":
+                    return 0.625d;
+                case "size1":
+                    return 1.25d;
+                case "size2":
+                    return 2.5d;
+                default:
+                    return 0d;
             }
         }
 
-        void UpdateDistance(ModuleDockingNode node, string name, float baseline, float value)
+        private void UpdateDistance(ModuleDockingNode node, string name, float baseline, float value)
         {
-            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f) return;
+            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0f)
+            {
+                return;
+            }
+
             float oldValue;
             switch (name)
             {
                 case "acquireRange":
                     oldValue = node.acquireRange;
-                    node.acquireRange = value; break;
+                    node.acquireRange = value;
+                    break;
                 case "captureRange":
                     oldValue = node.captureRange;
-                    node.captureRange = value; break;
+                    node.captureRange = value;
+                    break;
                 default:
                     oldValue = node.minDistanceToReEngage;
-                    node.minDistanceToReEngage = value; break;
+                    node.minDistanceToReEngage = value;
+                    break;
             }
             ScaleDebug.Change(owner, "docking", name, oldValue, value,
                 "prefab=" + ScaleDebug.Format(baseline));
@@ -180,9 +240,13 @@ namespace PartSculptor
 
         internal void AppendReport(List<ScaledValue> rows)
         {
-            foreach (Port port in ports)
+            foreach (var port in ports)
             {
-                if (port.live == null) continue;
+                if (port.live == null)
+                {
+                    continue;
+                }
+
                 string prefix = "Port " + port.moduleIndex + " ";
                 rows.Add(new ScaledValue("Docking", prefix + "node type",
                     port.nativeType, port.live.nodeType,

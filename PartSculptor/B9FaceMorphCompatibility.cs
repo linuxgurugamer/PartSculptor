@@ -8,7 +8,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
 {
@@ -69,16 +68,33 @@ namespace PartSculptor
         // Parse using the invariant culture used by KSP config files.
         private static bool IsNumericValue(string value)
         {
-            if (string.IsNullOrWhiteSpace(value)) return false;
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                return false;
+            }
+
             double number;
             if (double.TryParse(value, NumberStyles.Float,
-                CultureInfo.InvariantCulture, out number)) return true;
+                CultureInfo.InvariantCulture, out number))
+            {
+                return true;
+            }
 
             string[] components = value.Split(',');
-            if (components.Length < 2) return false;
+            if (components.Length < 2)
+            {
+                return false;
+            }
+
             foreach (string component in components)
+            {
                 if (!double.TryParse(component.Trim(), NumberStyles.Float,
-                    CultureInfo.InvariantCulture, out number)) return false;
+                    CultureInfo.InvariantCulture, out number))
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
@@ -88,7 +104,10 @@ namespace PartSculptor
             foreach (ConfigNode.Value entry in config.values)
             {
                 if (fields.Contains(entry.name) || !IsNumericValue(entry.value))
+                {
                     continue;
+                }
+
                 reason = location + " has unsupported numeric field '" + entry.name + "'";
                 return false;
             }
@@ -103,7 +122,10 @@ namespace PartSculptor
             string location, out string reason)
         {
             if (!AllowedValues(textureNode, TextureFields, location, out reason))
+            {
                 return false;
+            }
+
             if (textureNode.nodes.Count != 0)
             {
                 reason = location + " contains unsupported nested nodes";
@@ -121,7 +143,11 @@ namespace PartSculptor
         private static bool AllowsNodeModifier(Part part, ConfigNode node,
             string location, out string reason)
         {
-            if (!AllowedValues(node, NodeFields, location, out reason)) return false;
+            if (!AllowedValues(node, NodeFields, location, out reason))
+            {
+                return false;
+            }
+
             if (node.nodes.Count != 0)
             {
                 reason = location + " contains unsupported nested nodes";
@@ -141,12 +167,15 @@ namespace PartSculptor
             }
             UnityEngine.Vector3 vector;
             foreach (string field in new[] { "position", "positionOffset" })
+            {
                 if (node.HasValue(field) &&
                     !B9PartSwitchSupport.TryReadNodeVector(node.GetValue(field), out vector))
                 {
                     reason = location + " has an invalid " + field + " vector";
                     return false;
                 }
+            }
+
             if (node.HasValue("size"))
             {
                 int size;
@@ -158,14 +187,22 @@ namespace PartSculptor
                     return false;
                 }
             }
-            Part prefab = part != null && part.partInfo != null ?
+            var prefab = part != null && part.partInfo != null ?
                 part.partInfo.partPrefab : null;
             bool matches = false;
             if (prefab != null && prefab.attachNodes != null)
-                foreach (AttachNode attachNode in prefab.attachNodes)
+            {
+                foreach (var attachNode in prefab.attachNodes)
+                {
                     if (attachNode != null &&
                         B9PartSwitchSupport.NodeNameMatches(selector, attachNode.id))
-                    { matches = true; break; }
+                    {
+                        matches = true;
+                        break;
+                    }
+                }
+            }
+
             if (!matches)
             {
                 reason = location + " has no matching original stack attachment node";
@@ -186,7 +223,11 @@ namespace PartSculptor
             foreach (ConfigNode.Value entry in subtype.values)
             {
                 if (!string.Equals(entry.name, "transform",
-                    StringComparison.OrdinalIgnoreCase)) continue;
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
                 if (string.IsNullOrWhiteSpace(entry.value))
                 {
                     reason = location + " contains an empty transform selector";
@@ -208,39 +249,62 @@ namespace PartSculptor
 
         private static ConfigNode FindSwitchConfig(Part part, PartModule switcher)
         {
-            ConfigNode partConfig = part != null && part.partInfo != null ?
+            var partConfig = part != null && part.partInfo != null ?
                 part.partInfo.partConfig : null;
-            if (partConfig == null || part.Modules == null) return null;
+            if (partConfig == null || part.Modules == null)
+            {
+                return null;
+            }
 
             // KSP Modules and PART/MODULE declarations follow the same order.
             // Compare moduleID as well, so another B9 instance cannot make a
             // geometry switcher appear safe if config/module order differs.
             int ordinal = 0;
-            foreach (PartModule module in part.Modules)
+            foreach (var module in part.Modules)
             {
-                if (!IsB9(module)) continue;
-                if (object.ReferenceEquals(module, switcher)) break;
+                if (!IsB9(module))
+                {
+                    continue;
+                }
+
+                if (object.ReferenceEquals(module, switcher))
+                {
+                    break;
+                }
+
                 ++ordinal;
             }
             int index = 0;
-            foreach (ConfigNode node in partConfig.GetNodes("MODULE"))
+            foreach (var node in partConfig.GetNodes("MODULE"))
             {
                 if (!string.Equals(node.GetValue("name"), "ModuleB9PartSwitch",
-                    StringComparison.OrdinalIgnoreCase)) continue;
-                if (index++ != ordinal) continue;
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (index++ != ordinal)
+                {
+                    continue;
+                }
+
                 string runtimeId = "";
                 try
                 {
-                    System.Reflection.MemberInfo member =
+                    var member =
                         ExponentBinding.FindMember(switcher.GetType(), "moduleID");
                     object value = member != null ?
                         ExponentBinding.Read(member, switcher) : null;
-                    if (value != null) runtimeId = Convert.ToString(value);
+                    if (value != null)
+                    {
+                        runtimeId = Convert.ToString(value);
+                    }
                 }
                 catch { return null; }
-                if (!string.Equals(runtimeId, node.GetValue("moduleID") ?? "",
-                    StringComparison.Ordinal)) return null;
-                return node;
+                return !string.Equals(runtimeId, node.GetValue("moduleID") ?? "",
+                    StringComparison.Ordinal)
+                    ? null
+                    : node;
             }
             return null;
         }
@@ -248,7 +312,7 @@ namespace PartSculptor
         internal static bool AllowsFaceMorph(Part part, PartModule switcher,
             out string reason)
         {
-            ConfigNode config = FindSwitchConfig(part, switcher);
+            var config = FindSwitchConfig(part, switcher);
             if (config == null)
             {
                 reason = "B9 switcher configuration missing or moduleID mismatch";
@@ -257,7 +321,10 @@ namespace PartSculptor
             string id = config.GetValue("moduleID") ?? "";
             string label = "ModuleB9PartSwitch" +
                 (id.Length != 0 ? " (" + id + ")" : "");
-            if (!AllowedValues(config, ModuleFields, label, out reason)) return false;
+            if (!AllowedValues(config, ModuleFields, label, out reason))
+            {
+                return false;
+            }
 
             int count = 0;
             foreach (ConfigNode child in config.nodes)
@@ -271,8 +338,16 @@ namespace PartSculptor
                 ++count;
                 string subtype = child.GetValue("name") ?? "(unnamed)";
                 string where = label + " / SUBTYPE " + subtype;
-                if (!AllowedValues(child, SubtypeFields, where, out reason)) return false;
-                if (!AllowsSubtypeTransformToggles(child, where, out reason)) return false;
+                if (!AllowedValues(child, SubtypeFields, where, out reason))
+                {
+                    return false;
+                }
+
+                if (!AllowsSubtypeTransformToggles(child, where, out reason))
+                {
+                    return false;
+                }
+
                 foreach (ConfigNode nested in child.nodes)
                 {
                     // SUBTYPE/MODULE blocks update existing part modules; they
@@ -281,12 +356,19 @@ namespace PartSculptor
                     // the entire subtype for face morphing.
                     if (string.Equals(nested.name, "MODULE",
                         StringComparison.OrdinalIgnoreCase))
+                    {
                         continue;
+                    }
+
                     if (string.Equals(nested.name, "RESOURCE",
                         StringComparison.OrdinalIgnoreCase))
                     {
                         if (!AllowedValues(nested, ResourceFields,
-                            where + " / RESOURCE", out reason)) return false;
+                            where + " / RESOURCE", out reason))
+                        {
+                            return false;
+                        }
+
                         if (nested.nodes.Count != 0)
                         {
                             reason = where + " / RESOURCE contains nested nodes";
@@ -298,14 +380,22 @@ namespace PartSculptor
                         StringComparison.OrdinalIgnoreCase))
                     {
                         if (!AllowsTextureNode(nested, where + " / TEXTURE",
-                            out reason)) return false;
+                            out reason))
+                        {
+                            return false;
+                        }
+
                         continue;
                     }
                     if (string.Equals(nested.name, "NODE",
                         StringComparison.OrdinalIgnoreCase))
                     {
                         if (!AllowsNodeModifier(part, nested, where + " / NODE",
-                            out reason)) return false;
+                            out reason))
+                        {
+                            return false;
+                        }
+
                         continue;
                     }
                     // TRANSFORM position/rotation/scale modifiers, MATERIAL,

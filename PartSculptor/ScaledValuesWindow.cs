@@ -4,7 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+
 using ClickThroughFix;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -33,9 +35,13 @@ namespace PartSculptor
             Changed = !Equivalent(original, current);
         }
 
-        static string Format(object value)
+        private static string Format(object value)
         {
-            if (value == null) return "<null>";
+            if (value == null)
+            {
+                return "<null>";
+            }
+
             if (value is float || value is double || value is decimal)
             {
                 try
@@ -48,12 +54,19 @@ namespace PartSculptor
             return ScaleDebug.Format(value);
         }
 
-        static bool Equivalent(object a, object b)
+        private static bool Equivalent(object a, object b)
         {
-            if (a == null || b == null) return a == b;
+            if (a == null || b == null)
+            {
+                return a == b;
+            }
+
             double left, right;
             if (ExponentBinding.Number(a, out left) && ExponentBinding.Number(b, out right))
+            {
                 return Close(left, right);
+            }
+
             if (a is Vector3 && b is Vector3)
             {
                 Vector3 x = (Vector3)a, y = (Vector3)b;
@@ -64,10 +77,9 @@ namespace PartSculptor
                 StringComparison.Ordinal);
         }
 
-        static bool Close(double a, double b)
+        private static bool Close(double a, double b)
         {
-            if (double.IsNaN(a) || double.IsNaN(b)) return false;
-            return Math.Abs(a - b) <= Math.Max(1e-6d,
+            return !double.IsNaN(a) && !double.IsNaN(b) && Math.Abs(a - b) <= Math.Max(1e-6d,
                 1e-6d * Math.Max(Math.Abs(a), Math.Abs(b)));
         }
     }
@@ -90,25 +102,22 @@ namespace PartSculptor
     // Owned by one ModulePartSculptot; other parts can have separate windows.
     internal sealed class ScaledValuesWindow
     {
-        readonly List<ScaledValue> rows = new List<ScaledValue>();
+        private readonly List<ScaledValue> rows = new List<ScaledValue>();
         // Keep the same rows and control tree throughout IMGUI's Layout/Repaint
         // cycle. Rebuilding for Repaint can change the number of GUILayout
         // controls if part values change during the same editor frame.
-        string readError;
-        Rect windowRect;
-        Vector2 scroll;
-        bool visible;
-        bool showUnchanged;
-        bool pendingShowUnchanged;
-        bool hasPendingShowUnchanged;
+        private string readError;
+        private Rect windowRect;
+        private Vector2 scroll;
+        private bool visible;
+        private bool showUnchanged;
+        private bool pendingShowUnchanged;
+        private bool hasPendingShowUnchanged;
 
         // The Vessel Inspector creates a fresh report for each selected part.
         // Carry the filter choice across reports, including a toggle that is
         // queued for the next IMGUI Layout pass but has not yet been applied.
-        internal bool ShowUnchangedValues
-        {
-            get { return hasPendingShowUnchanged ? pendingShowUnchanged : showUnchanged; }
-        }
+        internal bool ShowUnchangedValues => hasPendingShowUnchanged ? pendingShowUnchanged : showUnchanged;
 
         internal ScaledValuesWindow(bool initiallyShowUnchanged = false)
         {
@@ -117,23 +126,33 @@ namespace PartSculptor
 
         // Keep the controls clear of the built-in window title.
         // Dragging is registered for the whole window after all controls.
-        const float TitleSpacingHeight = 24f;
-        const string CellTooltipPrefix = "PartSculptorValueCell:";
-        ModulePartSculptor owner;
+        private const float TitleSpacingHeight = 24f;
+        private const string CellTooltipPrefix = "PartSculptorValueCell:";
+        private ModulePartSculptor owner;
         // Track the tooltip across IMGUI passes. Large curves may need scrolling.
-        string activeTooltip = string.Empty;
-        Rect tooltipRect;
-        Vector2 tooltipScroll;
+        private string activeTooltip = string.Empty;
+        private Rect tooltipRect;
+        private Vector2 tooltipScroll;
 
         internal void Toggle(Part part)
         {
-            if (visible) { Close(); return; }
-            if (part == null) return;
+            if (visible)
+            {
+                Close();
+                return;
+            }
+            if (part == null)
+            {
+                return;
+            }
+
             float width = Mathf.Min(900f, Screen.width - 24f);
             float height = Mathf.Min(610f, Screen.height - 40f);
             if (windowRect.width < 10f || windowRect.height < 10f)
+            {
                 windowRect = new Rect((Screen.width - width) * 0.5f,
                     (Screen.height - height) * 0.5f, width, height);
+            }
             else
             {
                 windowRect.width = width;
@@ -156,13 +175,17 @@ namespace PartSculptor
 
         internal void Draw(ModulePartSculptor module)
         {
-            if (!visible || module == null || module.part == null) return;
+            if (!visible || module == null || module.part == null)
+            {
+                return;
+            }
+
             owner = module;
             windowRect.width = Mathf.Min(windowRect.width, Screen.width - 12f);
             windowRect.height = Mathf.Min(windowRect.height, Screen.height - 12f);
             InspectorWindowPosition.KeepPartiallyVisible(ref windowRect);
 
-            GUISkin previous = GUI.skin;
+            var previous = GUI.skin;
             try
             {
                 GUI.skin = ScaleUserSettings.WindowSkin(previous);
@@ -180,12 +203,16 @@ namespace PartSculptor
         internal void DrawEmbedded(ModulePartSculptor module, float availableWidth,
             float hostWidth, float hostHeight)
         {
-            if (module == null || module.part == null) return;
+            if (module == null || module.part == null)
+            {
+                return;
+            }
+
             owner = module;
             DrawReport(availableWidth, false);
         }
 
-        void DrawContents(int id)
+        private void DrawContents(int id)
         {
             // Reserve room for the standard window title, then draw the same
             // report that is embedded in the right pane of VesselInspector.
@@ -195,11 +222,15 @@ namespace PartSculptor
             // extend across the whole window rather than being clipped to a cell.
             DrawTooltipOverlay(windowRect.width, windowRect.height);
             // Register dragging last, after clickable controls.
-            if (WindowCloseButton.Draw(windowRect)) Close();
+            if (WindowCloseButton.Draw(windowRect))
+            {
+                Close();
+            }
+
             GUI.DragWindow();
         }
 
-        void DrawReport(float availableWidth, bool standalone)
+        private void DrawReport(float availableWidth, bool standalone)
         {
             // Never change the number of controls between Layout and Repaint.
             // This is particularly important if the selected part is changed
@@ -213,7 +244,10 @@ namespace PartSculptor
                 }
                 rows.Clear();
                 readError = null;
-                try { owner.CollectScaledValues(rows); }
+                try
+                {
+                    owner.CollectScaledValues(rows);
+                }
                 catch (Exception e)
                 {
                     rows.Clear();
@@ -224,19 +258,36 @@ namespace PartSculptor
             if (!string.IsNullOrEmpty(readError))
             {
                 GUILayout.Label("Unable to read scaling values: " + readError);
-                if (standalone && GUILayout.Button("Close")) Close();
+                if (standalone && GUILayout.Button("Close"))
+                {
+                    Close();
+                }
+
                 return;
             }
 
             int modified = 0;
-            foreach (ScaledValue row in rows) if (row.Changed) ++modified;
+            foreach (var row in rows)
+            {
+                if (row.Changed)
+                {
+                    ++modified;
+                }
+            }
 
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.Label("Part: " + (owner.part.partInfo != null ?
                 owner.part.partInfo.title : owner.part.name), GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Copy report", GUILayout.Width(105f))) CopyReport();
-                if (standalone && GUILayout.Button("Close", GUILayout.Width(65f))) Close();
+                if (GUILayout.Button("Copy report", GUILayout.Width(105f)))
+                {
+                    CopyReport();
+                }
+
+                if (standalone && GUILayout.Button("Close", GUILayout.Width(65f)))
+                {
+                    Close();
+                }
             }
             GUILayout.Label(modified + " changed / " + rows.Count +
                 " tracked values   |   Original = baseline before PartSculptor");
@@ -254,8 +305,8 @@ namespace PartSculptor
             float nameWidth = width * 0.36f;
             float originalWidth = width * 0.23f;
             float currentWidth = width * 0.23f;
-            GUIStyle header = Styles.headerNoWrap; 
-            GUIStyle cell = Styles.cellStyle;
+            var header = Styles.headerNoWrap;
+            var cell = Styles.cellStyle;
 
             using (new GUILayout.HorizontalScope())
             {
@@ -269,9 +320,13 @@ namespace PartSculptor
                 GUILayout.ExpandHeight(true));
             string lastGroup = null;
             int shown = 0;
-            foreach (ScaledValue row in rows)
+            foreach (var row in rows)
             {
-                if (!showUnchanged && !row.Changed) continue;
+                if (!showUnchanged && !row.Changed)
+                {
+                    continue;
+                }
+
                 ++shown;
                 if (!string.Equals(lastGroup, row.Group, StringComparison.Ordinal))
                 {
@@ -304,8 +359,11 @@ namespace PartSculptor
                 }
             }
             if (shown == 0)
+            {
                 GUILayout.Label("No changed values at the current scale. " +
                     "Enable 'Show unchanged values' to inspect all bindings.");
+            }
+
             GUILayout.EndScrollView();
 
             // The tooltip is drawn by the containing window AFTER all panes,
@@ -345,7 +403,7 @@ namespace PartSculptor
             // Allow tooltips to show the FULL precision of floats/doubles and
             // the full key list of FloatCurves. If that needs more vertical
             // room than the window has, use a scrollable tooltip.
-            GUIStyle textStyle = Styles.textStyle;
+            var textStyle = Styles.textStyle;
             GUIContent content = new GUIContent(visibleTooltip ? activeTooltip : string.Empty);
             float maxWidth = Mathf.Max(120f, Mathf.Min(640f, hostWidth - 20f));
             float desiredWidth = textStyle.CalcSize(content).x + 30f;
@@ -357,14 +415,22 @@ namespace PartSculptor
 
             // Recompute from the current mouse position unless the pointer is
             // already inside the tooltip (to allow scrolling long contents).
-            Vector2 mouse = Event.current.mousePosition;
+            var mouse = Event.current.mousePosition;
             if (visibleTooltip && (!tooltipRect.Contains(mouse) ||
                 tooltipRect.width != width || tooltipRect.height != height))
             {
                 float x = mouse.x + 16f;
                 float y = mouse.y + 18f;
-                if (x + width > hostWidth - 6f) x = mouse.x - width - 12f;
-                if (y + height > hostHeight - 6f) y = mouse.y - height - 12f;
+                if (x + width > hostWidth - 6f)
+                {
+                    x = mouse.x - width - 12f;
+                }
+
+                if (y + height > hostHeight - 6f)
+                {
+                    y = mouse.y - height - 12f;
+                }
+
                 x = Mathf.Clamp(x, 4f, Mathf.Max(4f, hostWidth - width - 4f));
                 y = Mathf.Clamp(y, 4f, Mathf.Max(4f, hostHeight - height - 4f));
                 tooltipRect = new Rect(x, y, width, height);
@@ -374,10 +440,10 @@ namespace PartSculptor
             // there is no tooltip. This keeps the GUI control IDs stable across
             // Layout, MouseMove and Repaint before the parent's DragWindow().
             // Hidden controls live offscreen and never block mouse input.
-            Rect drawRect = visibleTooltip ? tooltipRect :
+            var drawRect = visibleTooltip ? tooltipRect :
                 new Rect(-10000f, -10000f, 1f, 1f);
             GUI.Box(drawRect, GUIContent.none, GUI.skin.box);
-            Rect viewport = visibleTooltip ?
+            var viewport = visibleTooltip ?
                 new Rect(drawRect.x + 4f, drawRect.y + 4f,
                     drawRect.width - 8f, drawRect.height - 8f) :
                 new Rect(-10000f, -10000f, 1f, 1f);
@@ -388,14 +454,18 @@ namespace PartSculptor
             GUI.EndScrollView();
         }
 
-        void CopyReport()
+        private void CopyReport()
         {
             var report = new StringBuilder("PartSculptor scaled values for ")
                 .Append(owner.part.name).AppendLine();
             report.AppendLine("Group\tProperty\tOriginal\tCurrent\tNotes");
-            foreach (ScaledValue row in rows)
+            foreach (var row in rows)
             {
-                if (!showUnchanged && !row.Changed) continue;
+                if (!showUnchanged && !row.Changed)
+                {
+                    continue;
+                }
+
                 report.Append(row.Group).Append('\t').Append(row.Name).Append('\t')
                     .Append(row.OriginalFull).Append('\t').Append(row.CurrentFull)
                     .Append('\t').Append(row.Details).AppendLine();

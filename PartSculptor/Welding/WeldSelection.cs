@@ -14,9 +14,9 @@ namespace PartSculptor
 
         internal string PendingReason(Part part)
         {
-            if (NeedCompound && Compounds.Contains(part)) return "Choose how to handle compound parts.";
-            if (NeedSeparator && Separators.Contains(part)) return "Choose how to handle engine plates, decouplers and separators.";
-            return null;
+            return NeedCompound && Compounds.Contains(part)
+                ? "Choose how to handle compound parts."
+                : NeedSeparator && Separators.Contains(part) ? "Choose how to handle engine plates, decouplers and separators." : null;
         }
     }
 }

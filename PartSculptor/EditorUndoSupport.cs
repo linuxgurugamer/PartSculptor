@@ -2,6 +2,7 @@
 // One pre-edit backup per gesture lets KSP restore the serialized KSPFields
 // (including all twelve morph values) as a single undo/redo operation.
 using System;
+
 using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
@@ -13,7 +14,11 @@ namespace PartSculptor
         internal static bool RecordBeforeChange()
         {
             if (!HighLogic.LoadedSceneIsEditor || EditorLogic.fetch == null ||
-                EditorLogic.fetch.ship == null) return false;
+                EditorLogic.fetch.ship == null)
+            {
+                return false;
+            }
+
             try
             {
                 EditorLogic.fetch.SetBackup();

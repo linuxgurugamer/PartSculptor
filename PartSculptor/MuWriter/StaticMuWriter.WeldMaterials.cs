@@ -1,6 +1,6 @@
 using System;
 using System.IO;
-using System.Linq;
+
 using UnityEngine;
 using UnityEngine.Rendering;
 
@@ -8,44 +8,60 @@ namespace PartSculptor
 {
     internal sealed partial class StaticMuWriter
     {
-        void WriteNativeWeldSkin(BinaryWriter w, SkinnedMeshRenderer skin)
+        private void WriteNativeWeldSkin(BinaryWriter w, SkinnedMeshRenderer skin)
         {
             WriteVisualMesh(w, skin, skin.sharedMesh, skin);
             WeldVariantLog.Info("[weld-skin] source=" + weldSourceIndex + "; mesh=" + skin.name + "; bones=" + skin.bones.Length);
         }
 
-        Material SnapshotWeldMaterial(Renderer renderer, int slot, Material original)
+        private Material SnapshotWeldMaterial(Renderer renderer, int slot, Material original)
         {
             // Unity's per-material block overrides the renderer-wide block. Read both
             // without instantiating renderer.materials or touching the editor model.
-            var block = new MaterialPropertyBlock();
+            MaterialPropertyBlock block = new MaterialPropertyBlock();
             renderer.GetPropertyBlock(block, slot);
-            if (block.isEmpty) renderer.GetPropertyBlock(block);
+            if (block.isEmpty)
+            {
+                renderer.GetPropertyBlock(block);
+            }
+
             if (block.isEmpty || original.shader == null)
             {
                 // Do not defer reading a live/shared material until the end of
                 // the whole weld, when a different source instance may own it.
-                Material liveCopy = CopySourceMaterial(original);
+                var liveCopy = CopySourceMaterial(original);
                 LogWeldMaterial(renderer, slot, liveCopy, "live material");
                 return liveCopy;
             }
             Material snapshot = null;
-            Shader shader = original.shader;
+            var shader = original.shader;
             for (int i = 0; i < shader.GetPropertyCount(); ++i)
             {
-                if (shader.GetPropertyType(i) != ShaderPropertyType.Texture) continue;
+                if (shader.GetPropertyType(i) != ShaderPropertyType.Texture)
+                {
+                    continue;
+                }
+
                 string property = shader.GetPropertyName(i);
-                Texture texture = block.GetTexture(property);
-                Vector4 st = block.GetVector(property + "_ST");
+                var texture = block.GetTexture(property);
+                var st = block.GetVector(property + "_ST");
                 // Unity 2019 returns null/zero for absent block properties. Do not
                 // bake transient editor highlight colors or overwrite unset UVs.
-                if (texture == null && st == Vector4.zero) continue;
+                if (texture == null && st == Vector4.zero)
+                {
+                    continue;
+                }
+
                 if (snapshot == null)
                 {
                     snapshot = new Material(original);
                     weldMaterialSnapshots.Add(snapshot);
                 }
-                if (texture != null) snapshot.SetTexture(property, texture);
+                if (texture != null)
+                {
+                    snapshot.SetTexture(property, texture);
+                }
+
                 if (st != Vector4.zero)
                 {
                     snapshot.SetTextureScale(property, new Vector2(st.x, st.y));
@@ -59,11 +75,11 @@ namespace PartSculptor
             LogWeldMaterial(renderer, slot, snapshot, "live material/property block");
             return snapshot;
         }
-        Material CopySourceMaterial(Material original)
+        private Material CopySourceMaterial(Material original)
         {
             if (weldLightSource || weldColorSource)
             {
-                var independent = new Material(original);
+                Material independent = new Material(original);
                 weldMaterialSnapshots.Add(independent);
                 return independent;
             }
@@ -76,23 +92,28 @@ namespace PartSculptor
             }
             return copy;
         }
-        void LogWeldMaterial(Renderer renderer, int slot, Material material, string basis)
+        private void LogWeldMaterial(Renderer renderer, int slot, Material material, string basis)
         {
-            Texture main = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
-            if (WeldedPartExportWindow.session.LogDetails) WeldVariantLog.Info("[weld-variant] source=" + weldSourceIndex + "; part=" + part.partInfo.name + "; mesh=" + ColliderPath(renderer.transform) +
+            var main = material.HasProperty("_MainTex") ? material.GetTexture("_MainTex") : null;
+            if (WeldedPartExportWindow.session.LogDetails)
+            {
+                WeldVariantLog.Info("[weld-variant] source=" + weldSourceIndex + "; part=" + part.partInfo.name + "; mesh=" + ColliderPath(renderer.transform) +
                 "; slot=" + slot + "; material=" + material.name + "; mainTexture=" + (main == null ? "(none)" : main.name) + "; " + basis);
+            }
         }
 
-        static void WriteWeldTextureSnapshot(Texture tex, string destination)
+        private static void WriteWeldTextureSnapshot(Texture tex, string destination)
         {
-            var source = tex as Texture2D;
+            Texture2D source = tex as Texture2D;
             if (source == null || source.width <= 0 || source.height <= 0)
+            {
                 throw new InvalidOperationException("Cannot snapshot welded texture: " + tex.name);
+            }
             // Read back the actual texture, not an unrelated file with a matching
             // basename. This supports non-readable imported/embedded textures too.
             // Use the standard color target for PNGs, preserving alpha. The fallback
             // is an 8-bit color snapshot, not a lossless compressed/HDR asset copy.
-            RenderTexture previous = RenderTexture.active;
+            var previous = RenderTexture.active;
             bool previousSrgb = GL.sRGBWrite;
             RenderTexture target = null;
             Texture2D snapshot = null;
@@ -107,7 +128,11 @@ namespace PartSculptor
                 snapshot.ReadPixels(new Rect(0, 0, source.width, source.height), 0, 0, false);
                 snapshot.Apply(false, false);
                 byte[] png = snapshot.EncodeToPNG();
-                if (png == null || png.Length == 0) throw new InvalidOperationException("PNG encoding returned no data.");
+                if (png == null || png.Length == 0)
+                {
+                    throw new InvalidOperationException("PNG encoding returned no data.");
+                }
+
                 File.WriteAllBytes(destination, png);
                 WeldVariantLog.Info("[weld-texture] captured live texture: " + tex.name +
                     "; size=" + source.width + "x" + source.height + "; file=" + Path.GetFileName(destination));
@@ -120,8 +145,15 @@ namespace PartSculptor
             {
                 RenderTexture.active = previous;
                 GL.sRGBWrite = previousSrgb;
-                if (target != null) RenderTexture.ReleaseTemporary(target);
-                if (snapshot != null) UnityEngine.Object.Destroy(snapshot);
+                if (target != null)
+                {
+                    RenderTexture.ReleaseTemporary(target);
+                }
+
+                if (snapshot != null)
+                {
+                    UnityEngine.Object.Destroy(snapshot);
+                }
             }
         }
     }

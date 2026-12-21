@@ -14,13 +14,34 @@ namespace PartSculptor
 
     internal sealed class WeldPartPlan
     {
-        internal int SourceId { get; set; }
-        internal Part Part { get; set; }
-        internal bool Selected { get; set; }
-        internal bool IsReferencePart { get; set; }
-        internal WeldPartAction Action { get; set; }
-        internal string Reason { get; set; }
-        internal WeldSource Source { get; set; }
+        internal int SourceId
+        {
+            get; set;
+        }
+        internal Part Part
+        {
+            get; set;
+        }
+        internal bool Selected
+        {
+            get; set;
+        }
+        internal bool IsReferencePart
+        {
+            get; set;
+        }
+        internal WeldPartAction Action
+        {
+            get; set;
+        }
+        internal string Reason
+        {
+            get; set;
+        }
+        internal WeldSource Source
+        {
+            get; set;
+        }
         internal List<WeldModulePlan> Modules { get; } = new List<WeldModulePlan>();
         internal List<WeldDiagnostic> Diagnostics { get; } = new List<WeldDiagnostic>();
 

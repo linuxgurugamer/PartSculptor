@@ -2,20 +2,14 @@
 using System.Linq;
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
+
 using UnityEngine;
-using UnityEngine.Rendering;
-using ClickThroughFix;
-using static PartSculptor.RegisterToolbar;
 
 namespace PartSculptor
 {
     internal static partial class WeldedPartExportWindow
     {
-        static void PollWeldCache(float now)
+        private static void PollWeldCache(float now)
         {
             // Most one-second checks require no graph, config or warning rebuild.
             // Keep a slower full scan for third-party changes outside WeldLiveState.
@@ -28,9 +22,13 @@ namespace PartSculptor
             RefreshWeldCache();
         }
 
-        static bool InvalidateChangedWeldFiles()
+        private static bool InvalidateChangedWeldFiles()
         {
-            if (!session.Configs.EvictChanged()) return false;
+            if (!session.Configs.EvictChanged())
+            {
+                return false;
+            }
+
             session.Invalidate();
             confirmWeldWarning = false;
             return true;
@@ -39,58 +37,85 @@ namespace PartSculptor
         // Rebuild only on open, after an editor modification, or a slow fallback
         // refresh for mods that change modules/attachments without sending an event.
         // Keep the physical list for omissions, including parts hidden from selection.
-        static void RefreshWeldCache()
+        private static void RefreshWeldCache()
         {
             // Direct actions (preview, fuel and export) bypass the poll timer.
             InvalidateChangedWeldFiles();
             if (session.Plan != null && session.Plan.SessionRevision != session.Revision)
+            {
                 confirmWeldWarning = false;
-            var previousSelection = new HashSet<Part>(session.SelectedParts);
+            }
+
+            HashSet<Part> previousSelection = new HashSet<Part>(session.SelectedParts);
             var vesselParts = EditorLogic.fetch != null && EditorLogic.fetch.ship != null
                 ? new HashSet<Part>(EditorLogic.fetch.ship.parts) : new HashSet<Part>();
             var physical = WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, vesselParts, true);
             weldDisplayRevision = -1;
             weldPhysicalParts.Clear();
             if (EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
+            {
                 weldPhysicalParts.AddRange(EditorLogic.fetch.ship.parts.Where(p => p != null && physical.Contains(p)));
+            }
+
             var previousCandidates = session.Candidates.ToArray();
             session.Candidates.Clear();
             if (EditorLogic.fetch != null && EditorLogic.fetch.ship != null)
-                foreach (Part candidate in EditorLogic.fetch.ship.parts)
+            {
+                foreach (var candidate in EditorLogic.fetch.ship.parts)
+                {
                     if (candidate != null && physical.Contains(candidate) &&
-                        !WeldedPartExporter.HideWeldCandidate(candidate, session.FreezeSolarPanels)) session.AddCandidate(candidate);
+                        !WeldedPartExporter.HideWeldCandidate(candidate, session.FreezeSolarPanels))
+                    {
+                        session.AddCandidate(candidate);
+                    }
+                }
+            }
+
             if (!session.Candidates.SequenceEqual(previousCandidates))
             {
                 session.Invalidate();
                 weldModulesDirty = true;
             }
-            var allowed = new HashSet<Part>();
-            var indices = new Dictionary<Part, int>();
-            var exclusions = new Dictionary<Part, string>();
+            HashSet<Part> allowed = new HashSet<Part>();
+            Dictionary<Part, int> indices = new Dictionary<Part, int>();
+            Dictionary<Part, string> exclusions = new Dictionary<Part, string>();
             for (int i = 0; i < session.Candidates.Count; ++i)
             {
-                Part p = session.Candidates[i];
-                if (p == null || !vesselParts.Contains(p)) continue;
+                var p = session.Candidates[i];
+                if (p == null || !vesselParts.Contains(p))
+                {
+                    continue;
+                }
+
                 indices[p] = session.SourceId(p);
                 string exclusion = WeldedPartExporter.WeldExclusionReason(p, session.FreezeSolarPanels);
-                if (exclusion == null) allowed.Add(p);
-                else exclusions[p] = exclusion;
+                if (exclusion == null)
+                {
+                    allowed.Add(p);
+                }
+                else
+                {
+                    exclusions[p] = exclusion;
+                }
             }
             // 'allowed' is already filtered. Do not run module/config checks again
             // while traversing the attachment graph.
             weldEligible = WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, allowed, true);
             // Cache the same live/loaded-config identity used by final weld validation.
             weldEngineIdentities.Clear();
-            foreach (Part candidate in weldEligible)
+            foreach (var candidate in weldEligible)
             {
                 string identity = session.RemoveFunctionality ? null : WeldedPartExporter.WeldEngineConfigIdentity(candidate,
-                    candidate.partInfo != null ? candidate.partInfo.partConfig : null, WeldExclusions);
-                if (identity != null) weldEngineIdentities[candidate] = identity;
+                    candidate.partInfo?.partConfig, WeldExclusions);
+                if (identity != null)
+                {
+                    weldEngineIdentities[candidate] = identity;
+                }
             }
             weldRowLabels.Clear();
             for (int i = 0; i < session.Candidates.Count; ++i)
             {
-                Part p = session.Candidates[i];
+                var p = session.Candidates[i];
                 if (p == null || !vesselParts.Contains(p))
                 {
                     weldRowLabels.Add("(Removed part; reopen dialog)");
@@ -114,124 +139,187 @@ namespace PartSculptor
             nextWeldDirtyRefresh = now + WeldDirtyRefreshInterval;
             nextWeldFullCheck = now + WeldFullCheckInterval;
         }
-        static string SelectedWeldEngineIdentity()
+        private static string SelectedWeldEngineIdentity()
         {
             // Prefer the fixed reference, otherwise use the stable vessel row order.
             string identity;
             if (session.ReferencePart != null && session.SelectedParts.Contains(session.ReferencePart) &&
-                weldEngineIdentities.TryGetValue(session.ReferencePart, out identity)) return identity;
-            foreach (Part candidate in session.Candidates)
+                weldEngineIdentities.TryGetValue(session.ReferencePart, out identity))
+            {
+                return identity;
+            }
+
+            foreach (var candidate in session.Candidates)
+            {
                 if (candidate != null && session.SelectedParts.Contains(candidate) &&
-                    weldEngineIdentities.TryGetValue(candidate, out identity)) return identity;
+                    weldEngineIdentities.TryGetValue(candidate, out identity))
+                {
+                    return identity;
+                }
+            }
+
             return null;
         }
-        static bool CompatibleWeldEngine(Part p, string selectedIdentity)
+        private static bool CompatibleWeldEngine(Part p, string selectedIdentity)
         {
             string identity;
             return selectedIdentity == null || !weldEngineIdentities.TryGetValue(p, out identity) ||
                 string.Equals(selectedIdentity, identity, StringComparison.Ordinal);
         }
-        static void SelectBranch(Part p, HashSet<Part> eligible)
+        private static void SelectBranch(Part p, HashSet<Part> eligible)
         {
             SelectConnectedWeldParts(p, eligible, true);
         }
-        static void SelectConnectedWeldParts(Part p, HashSet<Part> eligible, bool descendantsOnly)
+        private static void SelectConnectedWeldParts(Part p, HashSet<Part> eligible, bool descendantsOnly)
         {
-            if (p == null || !eligible.Contains(p)) return;
+            if (p == null || !eligible.Contains(p))
+            {
+                return;
+            }
             // Keep the existing engine choice. With no engine selected, the first
             // reachable engine in traversal order establishes the restriction.
-            if (weldEngineError != null) return;
+            if (weldEngineError != null)
+            {
+                return;
+            }
+
             string identity = SelectedWeldEngineIdentity();
-            var visited = new HashSet<Part>();
-            var queue = new Queue<Part>();
+            HashSet<Part> visited = new HashSet<Part>();
+            Queue<Part> queue = new Queue<Part>();
             visited.Add(p);
             queue.Enqueue(p);
             while (queue.Count != 0)
             {
-                Part current = queue.Dequeue();
-                if (!CompatibleWeldEngine(current, identity)) continue;
+                var current = queue.Dequeue();
+                if (!CompatibleWeldEngine(current, identity))
+                {
+                    continue;
+                }
+
                 session.SelectedParts.Add(current);
-                if (identity == null) weldEngineIdentities.TryGetValue(current, out identity);
+                if (identity == null)
+                {
+                    weldEngineIdentities.TryGetValue(current, out identity);
+                }
                 // An incompatible engine cuts the traversal; do not jump over it
                 // to select otherwise disconnected parts on its far side.
-                Part parent = current.parent;
+                var parent = current.parent;
                 if (!descendantsOnly && parent != null && eligible.Contains(parent) &&
-                    parent.children.Contains(current) && visited.Add(parent)) queue.Enqueue(parent);
-                foreach (Part child in current.children)
+                    parent.children.Contains(current) && visited.Add(parent))
+                {
+                    queue.Enqueue(parent);
+                }
+
+                foreach (var child in current.children)
+                {
                     if (child != null && child.parent == current && eligible.Contains(child) &&
-                        visited.Add(child)) queue.Enqueue(child);
+                        visited.Add(child))
+                    {
+                        queue.Enqueue(child);
+                    }
+                }
             }
         }
-        static void UpdateWeldSelection(HashSet<Part> previousSelection)
+        private static void UpdateWeldSelection(HashSet<Part> previousSelection)
         {
             // A previously detached reference may have returned to the vessel.
-            if (session.ReferencePart != null && weldEligible.Contains(session.ReferencePart)) session.SelectedParts.Add(session.ReferencePart);
+            if (session.ReferencePart != null && weldEligible.Contains(session.ReferencePart))
+            {
+                session.SelectedParts.Add(session.ReferencePart);
+            }
+
             session.SelectedParts.IntersectWith(weldEligible);
             session.SelectedParts.IntersectWith(WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, session.SelectedParts, true));
             string selectedEngine = SelectedWeldEngineIdentity();
             weldIncompatibleEngines.Clear();
-            foreach (Part candidate in weldEngineIdentities.Keys)
-                if (!CompatibleWeldEngine(candidate, selectedEngine)) weldIncompatibleEngines.Add(candidate);
+            foreach (var candidate in weldEngineIdentities.Keys)
+            {
+                if (!CompatibleWeldEngine(candidate, selectedEngine))
+                {
+                    weldIncompatibleEngines.Add(candidate);
+                }
+            }
+
             weldFrontier.Clear();
-            foreach (Part p in session.SelectedParts)
+            foreach (var p in session.SelectedParts)
             {
                 if (p.parent != null && weldEligible.Contains(p.parent) && p.parent.children.Contains(p))
+                {
                     weldFrontier.Add(p.parent);
-                foreach (Part child in p.children)
-                    if (child != null && child.parent == p && weldEligible.Contains(child)) weldFrontier.Add(child);
+                }
+
+                foreach (var child in p.children)
+                {
+                    if (child != null && child.parent == p && weldEligible.Contains(child))
+                    {
+                        weldFrontier.Add(child);
+                    }
+                }
             }
             selectionView = null;
             // This also establishes a new baseline immediately when the checked set changes.
-            if (session.RefreshLiveState()) confirmWeldWarning = false;
+            if (session.RefreshLiveState())
+            {
+                confirmWeldWarning = false;
+            }
+
             RefreshWeldHatches();
             string engineError = session.RemoveFunctionality ? null : WeldedPartExporter.WeldEngineSelectionError(EffectiveWeldSelection(), WeldExclusions);
             if (!previousSelection.SetEquals(session.SelectedParts) || engineError != weldEngineError)
             {
-                session.Invalidate(); confirmWeldWarning = false;
+                session.Invalidate();
+                confirmWeldWarning = false;
             }
             weldEngineError = engineError;
             RefreshWeldConfigRequirement();
             RefreshWeldModuleWarnings();
         }
 
-        static void RefreshWeldHatches()
+        private static void RefreshWeldHatches()
         {
             var effective = EffectiveWeldSelection();
             var live = StaticMuWriter.GetWeldHatches(session.Candidates.Where(p => p != null && effective.Contains(p)));
-            Collider preferred = StaticMuWriter.ReferenceWeldHatch(session.ReferencePart, live);
+            var preferred = StaticMuWriter.ReferenceWeldHatch(session.ReferencePart, live);
             if (!weldHatches.SequenceEqual(live) || referenceWeldHatch != preferred)
             {
                 weldHatches = live;
                 referenceWeldHatch = preferred;
                 // The reference hatch takes priority. Otherwise a changed list
                 // invalidates the manual choice (except for an unambiguous single hatch).
-                session.SelectedHatch = referenceWeldHatch != null ? referenceWeldHatch :
-                    (live.Count == 1 ? live[0] : null);
+                session.SelectedHatch = referenceWeldHatch ?? (live.Count == 1 ? live[0] : null);
                 session.Invalidate();
                 confirmWeldWarning = false;
             }
         }
 
-        sealed class WeldHighlight
+        private sealed class WeldHighlight
         {
             internal Part.HighlightType Type;
             internal Color Color;
             internal bool Active;
         }
-        static readonly Dictionary<Part, WeldHighlight> weldHighlights = new Dictionary<Part, WeldHighlight>();
-        static readonly Dictionary<Part, string> weldRowStates = new Dictionary<Part, string>();
-        static readonly List<string> weldExcludedRows = new List<string>();
-        static readonly List<Part> weldPhysicalParts = new List<Part>();
-        static int weldDisplayRevision = -1;
+        private static readonly Dictionary<Part, WeldHighlight> weldHighlights = new Dictionary<Part, WeldHighlight>();
+        private static readonly Dictionary<Part, string> weldRowStates = new Dictionary<Part, string>();
+        private static readonly List<string> weldExcludedRows = new List<string>();
+        private static readonly List<Part> weldPhysicalParts = new List<Part>();
+        private static int weldDisplayRevision = -1;
 
-        static void RestoreWeldHighlights(HashSet<Part> keep = null)
+        private static void RestoreWeldHighlights(HashSet<Part> keep = null)
         {
-            foreach (Part p in weldHighlights.Keys.ToArray())
+            foreach (var p in weldHighlights.Keys.ToArray())
             {
-                if (p != null && keep != null && keep.Contains(p)) continue;
+                if (p != null && keep != null && keep.Contains(p))
+                {
+                    continue;
+                }
+
                 var saved = weldHighlights[p];
                 weldHighlights.Remove(p);
-                if (p == null) continue;
+                if (p == null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     p.SetHighlightType(saved.Type);
@@ -242,11 +330,12 @@ namespace PartSculptor
             }
         }
 
-        static string WeldOmissionReason(Part p, HashSet<Part> reachable)
+        private static string WeldOmissionReason(Part p, HashSet<Part> reachable)
         {
             string reason;
-            if (CurrentSelection().Excluded.TryGetValue(p, out reason)) return reason;
-            return WeldedPartExporter.WeldExclusionReason(p, session.FreezeSolarPanels) ??
+            return CurrentSelection().Excluded.TryGetValue(p, out reason)
+                ? reason
+                : WeldedPartExporter.WeldExclusionReason(p, session.FreezeSolarPanels) ??
                 (!reachable.Contains(p) ? "Not connected through eligible parts" :
                 weldIncompatibleEngines.Contains(p) ? "Incompatible engine" : "Not selected");
         }
@@ -254,45 +343,74 @@ namespace PartSculptor
         internal static string WeldInclusionLabel(Part p)
         {
             if (WeldedPartExporter.HasWeldCompound(p))
+            {
                 return session.IncludeCompoundParts == true ? " [Appearance only]" : " [Choose in Weld Settings]";
-            if (WeldRules.VisualOnlyReason(p) != null) return " [Appearance only]";
+            }
+
+            if (WeldRules.VisualOnlyReason(p) != null)
+            {
+                return " [Appearance only]";
+            }
+
             if (session.RemoveFunctionality)
+            {
                 return session.KeepIVAAndCrew ? " [Static, IVA and crew retained where applicable]" : " [Appearance only]";
-            if (WeldedPartExporter.HasWeldSeparator(p)) return session.KeepSeparators ? " [Appearance only]" : " [Choose in Weld Settings]";
-            if (WeldedPartExporter.HasWeldWheel(p))
-                return session.KeepSeparators || !WeldedPartExporter.HasWeldWheel(p, WeldExclusions)
-                    ? " [Appearance only — static gear]" : " [Wheel functionality blocks weld]";
-            if (session.FreezeSolarPanels && WeldedPartExporter.HasAnimatedWeldSolar(p)) return " [Fixed solar panel]";
-            return "";
+            }
+
+            return WeldedPartExporter.HasWeldSeparator(p)
+                ? session.KeepSeparators ? " [Appearance only]" : " [Choose in Weld Settings]"
+                : WeldedPartExporter.HasWeldWheel(p)
+                ? session.KeepSeparators || !WeldedPartExporter.HasWeldWheel(p, WeldExclusions)
+                    ? " [Appearance only — static gear]" : " [Wheel functionality blocks weld]"
+                : session.FreezeSolarPanels && WeldedPartExporter.HasAnimatedWeldSolar(p) ? " [Fixed solar panel]" : "";
         }
 
         // Rebuild on Layout after a selection, option or vessel change. Keep the
         // control count stable during mouse events, including branch deselection.
-        static void RefreshWeldDisplay()
+        private static void RefreshWeldDisplay()
         {
-            if (weldDisplayRevision == session.Revision) return;
+            if (weldDisplayRevision == session.Revision)
+            {
+                return;
+            }
+
             var draft = session.Plan;
             var included = draft.IncludedParts;
             RestoreWeldHighlights(included);
             weldRowStates.Clear();
             weldExcludedRows.Clear();
-            foreach (Part p in weldPhysicalParts)
+            foreach (var p in weldPhysicalParts)
             {
-                if (p == null) continue;
+                if (p == null)
+                {
+                    continue;
+                }
+
                 WeldPartPlan entry;
                 bool listed = draft.PartLookup.TryGetValue(p, out entry);
                 if (!included.Contains(p))
                 {
                     string reason = listed ? entry.Reason : WeldOmissionReason(p, weldEligible);
-                    if (listed && entry.Selected) weldRowStates[p] = entry.Action == WeldPartAction.PendingDecision
+                    if (listed && entry.Selected)
+                    {
+                        weldRowStates[p] = entry.Action == WeldPartAction.PendingDecision
                         ? " [Choose in Weld Settings]" : " [Excluded — " + reason + "]";
+                    }
+
                     string title = p.partInfo != null ? p.partInfo.title : p.name;
                     if (!listed || entry.Action != WeldPartAction.PendingDecision)
+                    {
                         weldExcludedRows.Add((listed ? entry.SourceId + ". " : "") + title + " — " + reason);
+                    }
+
                     continue;
                 }
                 weldRowStates[p] = string.IsNullOrEmpty(entry.Reason) ? "" : " " + entry.Reason;
-                if (weldHighlights.ContainsKey(p)) continue;
+                if (weldHighlights.ContainsKey(p))
+                {
+                    continue;
+                }
+
                 try
                 {
                     weldHighlights[p] = new WeldHighlight { Type = p.highlightType, Color = p.highlightColor, Active = p.HighlightActive };
@@ -307,20 +425,30 @@ namespace PartSculptor
 
         // Re-scan the physical vessel, not the filtered candidate list: hidden
         // tracking solar panels and decals must appear in the confirmation as omissions.
-        static Dictionary<Part, string> CollectWeldOmissions()
+        private static Dictionary<Part, string> CollectWeldOmissions()
         {
             if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null)
+            {
                 throw new InvalidOperationException("No editor vessel is available.");
-            var vessel = new HashSet<Part>(EditorLogic.fetch.ship.parts);
+            }
+
+            HashSet<Part> vessel = new HashSet<Part>(EditorLogic.fetch.ship.parts);
             var connected = WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, vessel, true);
             if (!connected.Contains(session.ReferencePart) || !session.SelectedParts.IsSubsetOf(connected) || session.SelectedParts.Count < WeldSettings.MinimumParts)
-                throw new InvalidOperationException("Weld selection changed. Review the selected parts.");
-            var resolved = WeldPlanBuilder.ResolveSelection(session, connected);
-            var effective = new HashSet<Part>(SelectedWeldParts(resolved));
-            var omitted = new Dictionary<Part, string>();
-            foreach (Part p in EditorLogic.fetch.ship.parts)
             {
-                if (p == null || !connected.Contains(p) || effective.Contains(p)) continue;
+                throw new InvalidOperationException("Weld selection changed. Review the selected parts.");
+            }
+
+            var resolved = WeldPlanBuilder.ResolveSelection(session, connected);
+            HashSet<Part> effective = new HashSet<Part>(SelectedWeldParts(resolved));
+            Dictionary<Part, string> omitted = new Dictionary<Part, string>();
+            foreach (var p in EditorLogic.fetch.ship.parts)
+            {
+                if (p == null || !connected.Contains(p) || effective.Contains(p))
+                {
+                    continue;
+                }
+
                 string reason = resolved.Excluded[p];
                 string title = p.partInfo != null ? p.partInfo.title : p.name;
                 omitted[p] = title + " — " + reason;
@@ -328,9 +456,13 @@ namespace PartSculptor
             return omitted;
         }
 
-        static void DrawPartSelection(GUIStyle wrap)
+        private static void DrawPartSelection(GUIStyle wrap)
         {
-            if (Event.current.type == EventType.Layout) RefreshWeldDisplay();
+            if (Event.current.type == EventType.Layout)
+            {
+                RefreshWeldDisplay();
+            }
+
             var draft = session.Plan;
             int referenceIndex = draft.Parts.IndexOf(draft.ReferencePart);
             GUILayout.Label(referenceIndex >= 0 && referenceIndex < weldRowLabels.Count
@@ -345,16 +477,28 @@ namespace PartSculptor
             GUILayout.EndHorizontal();
             if (branch || all || clear)
             {
-                var previousSelection = new HashSet<Part>(session.SelectedParts);
-                if (branch) SelectBranch(session.ReferencePart, eligible);
-                if (all) SelectConnectedWeldParts(session.ReferencePart, eligible, false);
-                if (clear) session.SelectedParts.Clear();
+                HashSet<Part> previousSelection = new HashSet<Part>(session.SelectedParts);
+                if (branch)
+                {
+                    SelectBranch(session.ReferencePart, eligible);
+                }
+
+                if (all)
+                {
+                    SelectConnectedWeldParts(session.ReferencePart, eligible, false);
+                }
+
+                if (clear)
+                {
+                    session.SelectedParts.Clear();
+                }
+
                 UpdateWeldSelection(previousSelection);
             }
             for (int i = 0; i < draft.Parts.Count; ++i)
             {
                 var entry = draft.Parts[i];
-                Part p = entry.Part;
+                var p = entry.Part;
                 bool anchor = entry.IsReferencePart;
                 bool oldEnabled = GUI.enabled;
                 bool wasSelected = p != null && entry.Selected;
@@ -365,9 +509,17 @@ namespace PartSculptor
                     (wasSelected || (!incompatible && weldFrontier.Contains(p)));
                 // Always draw the same control type, even for a removed part.
                 string rowLabel = i < weldRowLabels.Count ? weldRowLabels[i] : "(Unavailable; reopen dialog)";
-                if (incompatible) rowLabel += " [Different engine]";
+                if (incompatible)
+                {
+                    rowLabel += " [Different engine]";
+                }
+
                 string state;
-                if (p != null && weldRowStates.TryGetValue(p, out state)) rowLabel += state;
+                if (p != null && weldRowStates.TryGetValue(p, out state))
+                {
+                    rowLabel += state;
+                }
+
                 using (new GUILayout.HorizontalScope())
                 {
                     bool selected = GUILayout.Toggle(wasSelected, "", selectionStyle);
@@ -376,8 +528,15 @@ namespace PartSculptor
                     GUI.enabled = oldEnabled;
                     if (changed)
                     {
-                        var previousSelection = new HashSet<Part>(session.SelectedParts);
-                        if (selected) session.SelectedParts.Add(p); else session.SelectedParts.Remove(p);
+                        HashSet<Part> previousSelection = new HashSet<Part>(session.SelectedParts);
+                        if (selected)
+                        {
+                            session.SelectedParts.Add(p);
+                        }
+                        else
+                        {
+                            session.SelectedParts.Remove(p);
+                        }
                         // Prune only after a real selection change, not for every row.
                         UpdateWeldSelection(previousSelection);
                     }
@@ -389,7 +548,9 @@ namespace PartSculptor
                 (WeldRules.AllowSolarFreeze ? "Animated solar panels are listed; enable static solar conversion to select eligible tracking panels. " :
                     "Static solar conversion is disabled by Rules.cfg. ") + "Unsupported tracking panels remain excluded.", wrap);
             if (weldIncompatibleEngines.Count != 0)
+            {
                 GUILayout.Label("Only identical engines can be selected. Deselect all selected engines to choose a different engine type (unless the reference is an engine).", wrap);
+            }
         }
     }
 
@@ -414,33 +575,59 @@ namespace PartSculptor
 
         internal static string WeldExclusionReason(Part p, bool freezeSolar = false)
         {
-            if (p == null) return "Part is no longer available";
+            if (p == null)
+            {
+                return "Part is no longer available";
+            }
+
             var savedFuel = p.FindModuleImplementing<ModulePartSculptor>();
             if (savedFuel != null && !string.IsNullOrEmpty(savedFuel.sculptedFuelBlocks))
+            {
                 return "Saved sculpted fuel configuration; export the individual part first";
+            }
+
             string blacklistReason = PartSculptorWhiteBlacklist.WeldingLockReason(p);
-            if (blacklistReason != null) return blacklistReason;
+            if (blacklistReason != null)
+            {
+                return blacklistReason;
+            }
+
             string excludedRule = WeldRules.ExcludedModule(p);
-            if (excludedRule != null) return "Excluded by Rules.cfg: " + excludedRule;
-            return HasUnsupportedWeldSolar(p, freezeSolar) ? "Solar panel" : null;
+            return excludedRule != null
+                ? "Excluded by Rules.cfg: " + excludedRule
+                : HasUnsupportedWeldSolar(p, freezeSolar) ? "Solar panel" : null;
         }
         // Only reciprocal, live editor parent/child links count as connected.
         // includeExcluded is for displaying the physical vessel graph only.
         internal static HashSet<Part> ConnectedWeldParts(Part anchor, HashSet<Part> allowed, bool includeExcluded = false)
         {
-            var reached = new HashSet<Part>();
+            HashSet<Part> reached = new HashSet<Part>();
             if (anchor == null || !allowed.Contains(anchor) ||
-                (!includeExcluded && WeldExclusionReason(anchor) != null)) return reached;
-            var queue = new Queue<Part>();
-            reached.Add(anchor); queue.Enqueue(anchor);
+                (!includeExcluded && WeldExclusionReason(anchor) != null))
+            {
+                return reached;
+            }
+
+            Queue<Part> queue = new Queue<Part>();
+            reached.Add(anchor);
+            queue.Enqueue(anchor);
             while (queue.Count != 0)
             {
-                Part p = queue.Dequeue();
+                var p = queue.Dequeue();
                 if (p.parent != null && !reached.Contains(p.parent) && p.parent.children.Contains(p) && allowed.Contains(p.parent) &&
-                    (includeExcluded || WeldExclusionReason(p.parent) == null) && reached.Add(p.parent)) queue.Enqueue(p.parent);
-                foreach (Part child in p.children)
+                    (includeExcluded || WeldExclusionReason(p.parent) == null) && reached.Add(p.parent))
+                {
+                    queue.Enqueue(p.parent);
+                }
+
+                foreach (var child in p.children)
+                {
                     if (child != null && !reached.Contains(child) && child.parent == p && allowed.Contains(child) &&
-                        (includeExcluded || WeldExclusionReason(child) == null) && reached.Add(child)) queue.Enqueue(child);
+                        (includeExcluded || WeldExclusionReason(child) == null) && reached.Add(child))
+                    {
+                        queue.Enqueue(child);
+                    }
+                }
             }
             return reached;
         }

@@ -1,44 +1,59 @@
 // In-game editor for per-axis scaling presets. One shared window is hosted by
 // the part selected in the Vessel Inspector; definitions are shared by all parts.
-using System;
 using System.Collections.Generic;
 using System.Globalization;
+
 using ClickThroughFix;
+
 using UnityEngine;
 
 namespace PartSculptor
 {
     internal static class ScalePresetEditor
     {
-        const int WindowId = 0x514339;
-        const float LeftWidth = 230f;
-        static ModulePartSculptor owner;
-        static Rect window = new Rect(160f, 130f, 755f, 465f);
-        static Vector2 listScroll;
-        static List<ScalePresetDefinition> snapshot = new List<ScalePresetDefinition>();
-        static string selectedKey;
-        static string pendingSelection;
-        static string nameText = "";
-        static string xText = "1", yText = "1", zText = "1";
-        static bool relative;
-        static bool creating;
-        static string status = "";
-        static string pendingAction;
+        private const int WindowId = 0x514339;
+        private const float LeftWidth = 230f;
+        private static ModulePartSculptor owner;
+        private static Rect window = new Rect(160f, 130f, 755f, 465f);
+        private static Vector2 listScroll;
+        private static List<ScalePresetDefinition> snapshot = new List<ScalePresetDefinition>();
+        private static string selectedKey;
+        private static string pendingSelection;
+        private static string nameText = "";
+        private static string xText = "1", yText = "1", zText = "1";
+        private static bool relative;
+        private static bool creating;
+        private static string status = "";
+        private static string pendingAction;
 
         internal static void Toggle(ModulePartSculptor module)
         {
-            if (owner == module) { CloseFor(module); return; }
-            if (module == null || !HighLogic.LoadedSceneIsEditor) return;
+            if (owner == module)
+            {
+                CloseFor(module);
+                return;
+            }
+            if (module == null || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             ScalePresetRegistry.EnsureLoaded();
             owner = module;
             selectedKey = ScalePresetRegistry.Key(module.LastAppliedPreset,
                 module.LastAppliedRelative);
-            if (ScalePresetRegistry.FindByKey(selectedKey) == null) selectedKey = null;
+            if (ScalePresetRegistry.FindByKey(selectedKey) == null)
+            {
+                selectedKey = null;
+            }
+
             if (selectedKey == null)
             {
                 var definitions = ScalePresetRegistry.All();
                 if (definitions.Count != 0)
+                {
                     selectedKey = ScalePresetRegistry.Key(definitions[0]);
+                }
             }
             LoadSelection();
             status = "Select a preset, or create one using the part's current size.";
@@ -49,20 +64,24 @@ namespace PartSculptor
 
         internal static void CloseFor(ModulePartSculptor module)
         {
-            if (owner != module) return;
+            if (owner != module)
+            {
+                return;
+            }
+
             owner = null;
             pendingAction = null;
             pendingSelection = null;
         }
 
-        static string Number(double value)
+        private static string Number(double value)
         {
             return value.ToString("R", CultureInfo.InvariantCulture);
         }
 
-        static void LoadSelection()
+        private static void LoadSelection()
         {
-            ScalePresetDefinition p = ScalePresetRegistry.FindByKey(selectedKey);
+            var p = ScalePresetRegistry.FindByKey(selectedKey);
             creating = p == null;
             nameText = p != null ? p.Name : "";
             xText = p != null ? Number(p.X) : "1";
@@ -71,9 +90,9 @@ namespace PartSculptor
             relative = p != null && p.Relative;
         }
 
-        static void NewFromCurrent()
+        private static void NewFromCurrent()
         {
-            Vector3 current = owner.GizmoScale;
+            var current = owner.GizmoScale;
             selectedKey = null;
             creating = true;
             nameText = "";
@@ -84,17 +103,21 @@ namespace PartSculptor
             status = "Enter a name, then Save custom preset.";
         }
 
-        static void Duplicate()
+        private static void Duplicate()
         {
-            ScalePresetDefinition original = ScalePresetRegistry.FindByKey(selectedKey);
-            if (original == null) return;
+            var original = ScalePresetRegistry.FindByKey(selectedKey);
+            if (original == null)
+            {
+                return;
+            }
+
             selectedKey = null;
             creating = true;
             nameText = original.Name + " copy";
             status = "Rename this copy, then Save custom preset.";
         }
 
-        static void ProcessPending()
+        private static void ProcessPending()
         {
             if (!string.IsNullOrEmpty(pendingSelection))
             {
@@ -105,14 +128,28 @@ namespace PartSculptor
             }
             string action = pendingAction;
             pendingAction = null;
-            if (action == null) return;
-            if (action == "New") NewFromCurrent();
-            else if (action == "Duplicate") Duplicate();
+            if (action == null)
+            {
+                return;
+            }
+
+            if (action == "New")
+            {
+                NewFromCurrent();
+            }
+            else if (action == "Duplicate")
+            {
+                Duplicate();
+            }
             else if (action == "Reload")
             {
                 ScalePresetRegistry.Reload();
                 ModulePartSculptor.RefreshPresetOptionsAll();
-                if (ScalePresetRegistry.FindByKey(selectedKey) == null) selectedKey = null;
+                if (ScalePresetRegistry.FindByKey(selectedKey) == null)
+                {
+                    selectedKey = null;
+                }
+
                 LoadSelection();
                 status = "Presets reloaded from GameData and PluginData.";
             }
@@ -126,13 +163,13 @@ namespace PartSculptor
                     status = "Invalid number. Use values such as 1.5 or 2.0.";
                     return;
                 }
-                var item = new ScalePresetDefinition(nameText.Trim(), relative, x, y, z, false);
+                ScalePresetDefinition item = new ScalePresetDefinition(nameText.Trim(), relative, x, y, z, false);
                 string error;
                 // A renamed custom preset replaces its previous record; a new
                 // draft creates one. Built-in defaults can only be duplicated.
-                ScalePresetDefinition previous = creating ? null :
+                var previous = creating ? null :
                     ScalePresetRegistry.FindByKey(selectedKey);
-                string oldName = previous != null ? previous.Name : null;
+                string oldName = previous?.Name;
                 bool oldRelative = previous != null && previous.Relative;
                 if (ScalePresetRegistry.SaveCustom(item, oldName, oldRelative, out error))
                 {
@@ -140,12 +177,15 @@ namespace PartSculptor
                     creating = false;
                     status = "Saved to GameData/PartSculptor/PluginData/CustomPresets.cfg";
                 }
-                else status = error;
+                else
+                {
+                    status = error;
+                }
             }
             else if (action == "Delete")
             {
                 string error = "";
-                ScalePresetDefinition previous = ScalePresetRegistry.FindByKey(selectedKey);
+                var previous = ScalePresetRegistry.FindByKey(selectedKey);
                 if (previous != null &&
                     ScalePresetRegistry.DeleteCustom(previous.Name, previous.Relative, out error))
                 {
@@ -153,12 +193,18 @@ namespace PartSculptor
                     LoadSelection();
                     status = "Custom preset deleted.";
                 }
-                else status = error;
+                else
+                {
+                    status = error;
+                }
             }
             else if (action == "Apply")
             {
-                ScalePresetDefinition p = ScalePresetRegistry.FindByKey(selectedKey);
-                if (p == null) status = "Save the custom preset before applying it.";
+                var p = ScalePresetRegistry.FindByKey(selectedKey);
+                if (p == null)
+                {
+                    status = "Save the custom preset before applying it.";
+                }
                 else
                 {
                     owner.ApplyNamedPresetFromEditor(p.Name, p.Relative);
@@ -169,13 +215,17 @@ namespace PartSculptor
 
         internal static void DrawFor(ModulePartSculptor module)
         {
-            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor) return;
+            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (Event.current.type == EventType.Layout)
             {
                 ProcessPending();
                 snapshot = ScalePresetRegistry.All();
             }
-            GUISkin previous = GUI.skin;
+            var previous = GUI.skin;
             try
             {
                 GUI.skin = ScaleUserSettings.WindowSkin(previous);
@@ -186,32 +236,50 @@ namespace PartSculptor
             finally { GUI.skin = previous; }
         }
 
-        static void DrawWindow(int id)
+        private static void DrawWindow(int id)
         {
             GUILayout.Space(24f);
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(LeftWidth));
             GUILayout.Label("Available presets");
             listScroll = GUILayout.BeginScrollView(listScroll, GUILayout.ExpandHeight(true));
-            foreach (ScalePresetDefinition p in snapshot)
+            foreach (var p in snapshot)
             {
                 string key = ScalePresetRegistry.Key(p);
                 string caption = p.Name + (p.Relative ? " [relative]" : " [absolute]") +
                     (p.BuiltIn ? "  [default]" : "");
                 if (GUILayout.Button(caption) && selectedKey != key)
+                {
                     pendingSelection = key;
+                }
             }
             GUILayout.EndScrollView();
-            if (GUILayout.Button("New from current scale")) pendingAction = "New";
-            if (GUILayout.Button("Duplicate selected")) pendingAction = "Duplicate";
-            if (GUILayout.Button("Reload files")) pendingAction = "Reload";
+            if (GUILayout.Button("New from current scale"))
+            {
+                pendingAction = "New";
+            }
+
+            if (GUILayout.Button("Duplicate selected"))
+            {
+                pendingAction = "Duplicate";
+            }
+
+            if (GUILayout.Button("Reload files"))
+            {
+                pendingAction = "Reload";
+            }
+
             GUILayout.EndVertical();
             GUILayout.Space(10f);
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-            ScalePresetDefinition selected = ScalePresetRegistry.FindByKey(selectedKey);
+            var selected = ScalePresetRegistry.FindByKey(selectedKey);
             bool builtIn = selected != null && selected.BuiltIn && !creating;
             GUILayout.Label(builtIn ? "Built-in preset (read only)" : "Custom preset");
-            if (builtIn) GUILayout.Label("Use Duplicate selected to make an editable copy.");
+            if (builtIn)
+            {
+                GUILayout.Label("Use Duplicate selected to make an editable copy.");
+            }
+
             bool oldEnabled = GUI.enabled;
             GUI.enabled = !builtIn;
             GUILayout.Label("Name");
@@ -227,15 +295,31 @@ namespace PartSculptor
             zText = GUILayout.TextField(zText, GUILayout.MinWidth(60));
             GUILayout.EndHorizontal();
             GUILayout.Space(12f);
-            if (GUILayout.Button("Save custom preset")) pendingAction = "Save";
+            if (GUILayout.Button("Save custom preset"))
+            {
+                pendingAction = "Save";
+            }
+
             GUI.enabled = oldEnabled && selected != null && !builtIn && !creating;
-            if (GUILayout.Button("Delete custom preset")) pendingAction = "Delete";
+            if (GUILayout.Button("Delete custom preset"))
+            {
+                pendingAction = "Delete";
+            }
+
             GUI.enabled = oldEnabled && selected != null;
-            if (GUILayout.Button("Apply selected to part")) pendingAction = "Apply";
+            if (GUILayout.Button("Apply selected to part"))
+            {
+                pendingAction = "Apply";
+            }
+
             GUI.enabled = oldEnabled;
             GUILayout.FlexibleSpace();
             GUILayout.Label(status, GUILayout.MinHeight(36));
-            if (GUILayout.Button("Close") | WindowCloseButton.Draw(window)) CloseFor(owner);
+            if (GUILayout.Button("Close") | WindowCloseButton.Draw(window))
+            {
+                CloseFor(owner);
+            }
+
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
             GUI.DragWindow();

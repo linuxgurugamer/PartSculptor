@@ -14,25 +14,43 @@ namespace PartSculptor
             "lockGeometryTransforms", "lockWelding", "lockPart" };
 
         private static string Normalize(string name)
-        { return (name ?? "").Trim().Replace('_', '.'); }
+        {
+            return (name ?? "").Trim().Replace('_', '.');
+        }
 
         private static void Load()
         {
-            if (loaded || GameDatabase.Instance == null || !GameDatabase.Instance.IsReady()) return;
-            foreach (string key in keys) locks[key] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (loaded || GameDatabase.Instance == null || !GameDatabase.Instance.IsReady())
+            {
+                return;
+            }
+
+            foreach (string key in keys)
+            {
+                locks[key] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+
             foreach (ConfigNode node in PartSculptorRuleConfig.Nodes("LOCKS"))
             {
                 foreach (string value in node.GetValues("ignoreModule"))
                 {
                     string name = (value ?? "").Trim();
-                    if (name.Length != 0) ignoredModules.Add(name);
+                    if (name.Length != 0)
+                    {
+                        ignoredModules.Add(name);
+                    }
                 }
                 foreach (string key in keys)
+                {
                     foreach (string value in node.GetValues(key))
                     {
                         string name = Normalize(value);
-                        if (name.Length != 0) locks[key].Add(name);
+                        if (name.Length != 0)
+                        {
+                            locks[key].Add(name);
+                        }
                     }
+                }
             }
             loaded = true;
         }
@@ -56,19 +74,24 @@ namespace PartSculptor
 
         internal static string WeldingLockReason(Part part)
         {
-            if (part == null) return null;
+            if (part == null)
+            {
+                return null;
+            }
+
             Load();
-            if (!loaded) return null;
-            return PartNameLocked(part, "lockWelding") ? "PartSculptor config: welding locked" : null;
+            return !loaded ? null : PartNameLocked(part, "lockWelding") ? "PartSculptor config: welding locked" : null;
         }
 
         internal static bool Locked(Part part, string key)
         {
-            if (part == null) return false;
+            if (part == null)
+            {
+                return false;
+            }
+
             Load();
-            if (!loaded) return false;
-            if (key == "lockWelding") return WeldingLockReason(part) != null;
-            return PartNameLocked(part, key);
+            return !loaded ? false : key == "lockWelding" ? WeldingLockReason(part) != null : PartNameLocked(part, key);
         }
     }
 }

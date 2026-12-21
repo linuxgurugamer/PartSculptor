@@ -1,37 +1,57 @@
 using System;
 using System.Collections.Generic;
+
 using UnityEngine;
 
 namespace PartSculptor
 {
     internal sealed class WeldSession
     {
-        Part referencePart;
+        private Part referencePart;
         internal Part ReferencePart
         {
-            get { return referencePart; }
+            get
+            {
+                return referencePart;
+            }
             set
             {
-                if (ReferenceEquals(referencePart, value)) return;
+                if (ReferenceEquals(referencePart, value))
+                {
+                    return;
+                }
+
                 referencePart = value;
                 Invalidate();
             }
         }
         internal readonly List<Part> Candidates = new List<Part>();
         internal readonly HashSet<Part> SelectedParts = new HashSet<Part>();
-        readonly Dictionary<Part, int> sourceIds = new Dictionary<Part, int>();
+        private readonly Dictionary<Part, int> sourceIds = new Dictionary<Part, int>();
 
         // Refreshing the visible candidate list must not recycle a source ID.
         internal void AddCandidate(Part part)
         {
-            if (!ReferenceEquals(part, null)) RegisterSource(part);
+            if (!ReferenceEquals(part, null))
+            {
+                RegisterSource(part);
+            }
+
             Candidates.Add(part);
         }
 
         internal int RegisterSource(Part part)
         {
-            if (ReferenceEquals(part, null)) throw new ArgumentNullException(nameof(part));
-            if (!sourceIds.ContainsKey(part)) sourceIds.Add(part, sourceIds.Count + 1);
+            if (ReferenceEquals(part, null))
+            {
+                throw new ArgumentNullException(nameof(part));
+            }
+
+            if (!sourceIds.ContainsKey(part))
+            {
+                sourceIds.Add(part, sourceIds.Count + 1);
+            }
+
             return sourceIds[part];
         }
 
@@ -77,9 +97,12 @@ namespace PartSculptor
 
         internal readonly WeldConfigCache Configs = new WeldConfigCache();
         internal WeldPlan Plan;
-        internal int Revision { get; private set; }
+        internal int Revision
+        {
+            get; private set;
+        }
 
-        WeldLiveState previous, sample = new WeldLiveState();
+        private WeldLiveState previous, sample = new WeldLiveState();
 
         internal bool RefreshLiveState()
         {
@@ -88,7 +111,11 @@ namespace PartSculptor
             var spare = previous;
             previous = sample;
             sample = spare ?? new WeldLiveState();
-            if (changed) Invalidate();
+            if (changed)
+            {
+                Invalidate();
+            }
+
             return changed;
         }
 
@@ -96,9 +123,16 @@ namespace PartSculptor
         {
             // A forced recheck must not make saved edits stale by itself.
             // An explicit recheck must also catch files replaced with identical metadata.
-            if (forceRefresh) Configs.Clear();
+            if (forceRefresh)
+            {
+                Configs.Clear();
+            }
+
             if (forceRefresh || Plan == null || Plan.SessionRevision != Revision || Plan.State == WeldPlanState.Stale)
+            {
                 Plan = WeldPlanBuilder.Build(this);
+            }
+
             return Plan;
         }
 
@@ -113,8 +147,10 @@ namespace PartSculptor
                 FuelBasis = basis;
                 var candidate = WeldPlanBuilder.Build(this);
                 if (!candidate.CanExport || candidate.FuelBasis != basis)
+                {
                     throw new InvalidOperationException(candidate.BuildDiagnostics.Find(d => d.Severity == WeldSeverity.Error)?.Message
                         ?? "Weld changed during fuel editing. Reopen Fuel Switch Configurator.");
+                }
             }
             finally
             {
@@ -127,7 +163,10 @@ namespace PartSculptor
         internal void Invalidate()
         {
             Revision++;
-            if (Plan != null) Plan.State = WeldPlanState.Stale;
+            if (Plan != null)
+            {
+                Plan.State = WeldPlanState.Stale;
+            }
         }
     }
 }

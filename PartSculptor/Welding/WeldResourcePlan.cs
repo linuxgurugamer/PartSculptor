@@ -11,10 +11,22 @@ namespace PartSculptor
 
     internal sealed class WeldResourcePlan
     {
-        internal string ResourceName { get; set; }
-        internal double Amount { get; set; }
-        internal double MaxAmount { get; set; }
-        internal bool ManagedByFuelSwitcher { get; set; }
+        internal string ResourceName
+        {
+            get; set;
+        }
+        internal double Amount
+        {
+            get; set;
+        }
+        internal double MaxAmount
+        {
+            get; set;
+        }
+        internal bool ManagedByFuelSwitcher
+        {
+            get; set;
+        }
         internal List<WeldPartPlan> Contributors { get; } = new List<WeldPartPlan>();
     }
 }

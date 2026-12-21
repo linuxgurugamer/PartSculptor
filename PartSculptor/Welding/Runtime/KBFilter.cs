@@ -1,9 +1,9 @@
 using KSP.UI.Screens;
+
 using RUI.Icons.Selectable;
-using System.Collections.Generic;
-using System.IO;
-using System.Reflection;
+
 using UnityEngine;
+
 using ToolbarControl_NS;
 
 using static PartSculptor.RegisterToolbar;
@@ -21,23 +21,33 @@ namespace PartSculptor
         private EditorPartListFilterList<AvailablePart> filteredPartFilters;
         internal static void EnsureWelderCategory()
         {
-            if (instance != null) instance.SubCategories();
+            instance?.SubCategories();
         }
         internal string category = "Filter by function";
         internal bool filter = true;
 
         protected string Manufacturer
         {
-            get { return "Welder"; }// part manufacturer in cfgs and agents files 
-            set { }
+            get
+            {
+                return "Welder";
+            }// part manufacturer in cfgs and agents files 
+            set
+            {
+            }
         }
         protected string categoryTitle
         {
-            get { return "Welder"; } // the category name 
-            set { }
+            get
+            {
+                return "Welder";
+            } // the category name 
+            set
+            {
+            }
         }
 
-        void Awake()
+        private void Awake()
         {
             // Subscribe even when there are no welded parts yet. The filter must
             // also recognize parts compiled later in the editor.
@@ -48,29 +58,42 @@ namespace PartSculptor
         }
         private static bool HasWeldedModule(AvailablePart part)
         {
-            if (part == null || part.partPrefab == null) return false;
-            if (part.partPrefab.Modules != null && part.partPrefab.Modules.Contains("Welded")) return true;
+            if (part == null || part.partPrefab == null)
+            {
+                return false;
+            }
+
+            if (part.partPrefab.Modules != null && part.partPrefab.Modules.Contains("Welded"))
+            {
+                return true;
+            }
             // Rebuilt catalog records may be examined before the live module list is ready.
             return part.partConfig != null && System.Array.Exists(part.partConfig.GetNodes("MODULE"),
                 module => module.GetValue("name") == "Welded");
         }
 
-        void OnDestroy()
+        private void OnDestroy()
         {
             GameEvents.onGUIEditorToolbarReady.Remove(SubCategories);
-            if (instance == this) instance = null;
+            if (instance == this)
+            {
+                instance = null;
+            }
         }
 
         private bool EditorItemsFilter(AvailablePart avPart)
         {
-            if (WeldedRuntimeLoader.IsSubassemblyOnly(avPart)) return false;
-            return HasWeldedModule(avPart);
+            return !WeldedRuntimeLoader.IsSubassemblyOnly(avPart) && HasWeldedModule(avPart);
         }
 
         private void SubCategories()
         {
             var categorizer = PartCategorizer.Instance;
-            if (categorizer == null) return;
+            if (categorizer == null)
+            {
+                return;
+            }
+
             var list = EditorPartList.Instance;
             if (list != null && list.ExcludeFilters != null &&
                 (filteredPartList != list || filteredPartFilters != list.ExcludeFilters))
@@ -82,14 +105,26 @@ namespace PartSculptor
             }
             var filter = categorizer.filters.Find(f => f != null && f.button != null &&
                 f.button.categorydisplayName == "#autoLOC_453547");
-            if (filter == null) return;
+            if (filter == null)
+            {
+                return;
+            }
+
             if (registeredCategorizer == categorizer && registeredParent == filter &&
-                registeredWelder != null && registeredWelder.button != null) return;
+                registeredWelder != null && registeredWelder.button != null)
+            {
+                return;
+            }
+
             try
             {
                 var icon = GetIcon(categoryTitle);
                 var added = PartCategorizer.AddCustomSubcategoryFilter(filter, categoryTitle, categoryTitle, icon, EditorItemsFilter);
-                if (added == null) return;
+                if (added == null)
+                {
+                    return;
+                }
+
                 registeredCategorizer = categorizer;
                 registeredParent = filter;
                 registeredWelder = added;

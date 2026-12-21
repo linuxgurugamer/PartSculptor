@@ -56,7 +56,10 @@ namespace PartSculptor
         // without polling indefinitely or repeatedly resizing an attachment.
         internal void Retry()
         {
-            if (++attempts >= 90) Complete();
+            if (++attempts >= 90)
+            {
+                Complete();
+            }
         }
     }
 
@@ -78,9 +81,10 @@ namespace PartSculptor
         // from the native prefab/saved value rather than last frame's value.
         internal static double B9BaseVolume(double native, double stretchVolume)
         {
-            if (native < 0d || double.IsNaN(native) || double.IsInfinity(native) ||
-                !PositiveFinite(stretchVolume)) return double.NaN;
-            return native * stretchVolume;
+            return native < 0d || double.IsNaN(native) || double.IsInfinity(native) ||
+                !PositiveFinite(stretchVolume)
+                ? double.NaN
+                : native * stretchVolume;
         }
 
         // B9 child subtype adjustments to a parent tank may be negative.
@@ -88,9 +92,10 @@ namespace PartSculptor
         // cross-section integral), not a ratio of successive live values.
         internal static double B9ParentVolume(double native, double volumeFactor)
         {
-            if (double.IsNaN(native) || double.IsInfinity(native) ||
-                !PositiveFinite(volumeFactor)) return double.NaN;
-            return native * volumeFactor;
+            return double.IsNaN(native) || double.IsInfinity(native) ||
+                !PositiveFinite(volumeFactor)
+                ? double.NaN
+                : native * volumeFactor;
         }
 
         // Modular Fuel Tanks' allocated volume follows the physical geometry.
@@ -99,9 +104,10 @@ namespace PartSculptor
         internal static double MFTManagedVolume(double native, double stretchVolume,
             double tweakVolume)
         {
-            if (!PositiveFinite(native) || !PositiveFinite(stretchVolume) ||
-                !PositiveFinite(tweakVolume)) return double.NaN;
-            return native * stretchVolume * tweakVolume;
+            return !PositiveFinite(native) || !PositiveFinite(stretchVolume) ||
+                !PositiveFinite(tweakVolume)
+                ? double.NaN
+                : native * stretchVolume * tweakVolume;
         }
 
         // RealFuels 15.16.1 ChangeTotalVolume takes pre-utilization volume,
@@ -111,12 +117,11 @@ namespace PartSculptor
         internal static double MFTTotalVolumeTarget(double wantedUsable,
             double currentUsable, double currentTotal, double utilization)
         {
-            if (!PositiveFinite(wantedUsable)) return double.NaN;
-            if (PositiveFinite(currentUsable) && PositiveFinite(currentTotal))
-                return wantedUsable * (currentTotal / currentUsable);
-            if (PositiveFinite(utilization))
-                return wantedUsable * 100d / utilization;
-            return double.NaN;
+            return !PositiveFinite(wantedUsable)
+                ? double.NaN
+                : PositiveFinite(currentUsable) && PositiveFinite(currentTotal)
+                ? wantedUsable * (currentTotal / currentUsable)
+                : PositiveFinite(utilization) ? wantedUsable * 100d / utilization : double.NaN;
         }
 
         // Match B9's ResourceModifier: its current tank's actual total volume
@@ -125,11 +130,11 @@ namespace PartSculptor
         internal static double B9ManagedCapacity(double totalVolume,
             double unitsPerVolume)
         {
-            if (totalVolume < 0d || double.IsNaN(totalVolume) ||
+            return totalVolume < 0d || double.IsNaN(totalVolume) ||
                 double.IsInfinity(totalVolume) || unitsPerVolume < 0d ||
-                double.IsNaN(unitsPerVolume) || double.IsInfinity(unitsPerVolume))
-                return double.NaN;
-            return totalVolume * unitsPerVolume;
+                double.IsNaN(unitsPerVolume) || double.IsInfinity(unitsPerVolume)
+                ? double.NaN
+                : totalVolume * unitsPerVolume;
         }
 
         // B9's live modifier includes already-stretched volume-derived values,
@@ -144,7 +149,12 @@ namespace PartSculptor
         internal struct Axes
         {
             public readonly double X, Y, Z;
-            internal Axes(double x, double y, double z) { X = x; Y = y; Z = z; }
+            internal Axes(double x, double y, double z)
+            {
+                X = x;
+                Y = y;
+                Z = z;
+            }
         }
 
         internal static bool PositiveFinite(double value)
@@ -158,9 +168,17 @@ namespace PartSculptor
             double pixelsPerScale, double min, double max, double step)
         {
             if (!PositiveFinite(baseline) || !PositiveFinite(pixelsPerScale) ||
-                double.IsNaN(pixelDelta) || double.IsInfinity(pixelDelta)) return baseline;
+                double.IsNaN(pixelDelta) || double.IsInfinity(pixelDelta))
+            {
+                return baseline;
+            }
+
             double delta = pixelDelta / pixelsPerScale;
-            if (PositiveFinite(step)) delta = Math.Round(delta / step) * step;
+            if (PositiveFinite(step))
+            {
+                delta = Math.Round(delta / step) * step;
+            }
+
             return Math.Max(min, Math.Min(max, baseline + delta));
         }
 
@@ -176,7 +194,11 @@ namespace PartSculptor
             if (!PositiveFinite(currentScale) ||
                 !PositiveFinite(pixelsPerUnitScale) ||
                 double.IsNaN(handleErrorPixels) ||
-                double.IsInfinity(handleErrorPixels)) return currentScale;
+                double.IsInfinity(handleErrorPixels))
+            {
+                return currentScale;
+            }
+
             double offsetFromStart = currentScale - dragStartScale;
             return GizmoScaleValue(dragStartScale,
                 offsetFromStart * pixelsPerUnitScale + handleErrorPixels,
@@ -198,22 +220,43 @@ namespace PartSculptor
             int axis, double requested, bool locked, double min, double max)
         {
             if (axis < 0 || axis > 2 || !PositiveFinite(requested))
+            {
                 return new Axes(x, y, z);
+            }
+
             double oldValue = axis == 0 ? x : axis == 1 ? y : z;
-            if (!PositiveFinite(oldValue)) return new Axes(x, y, z);
+            if (!PositiveFinite(oldValue))
+            {
+                return new Axes(x, y, z);
+            }
+
             if (locked && PositiveFinite(x) && PositiveFinite(y) && PositiveFinite(z))
             {
                 double factor = requested / oldValue;
                 if (PositiveFinite(max))
+                {
                     factor = Math.Min(factor, Math.Min(max / x,
                         Math.Min(max / y, max / z)));
+                }
+
                 if (PositiveFinite(min))
+                {
                     factor = Math.Max(factor, Math.Max(min / x,
                         Math.Max(min / y, min / z)));
+                }
+
                 return new Axes(x * factor, y * factor, z * factor);
             }
-            if (PositiveFinite(max)) requested = Math.Min(requested, max);
-            if (PositiveFinite(min)) requested = Math.Max(requested, min);
+            if (PositiveFinite(max))
+            {
+                requested = Math.Min(requested, max);
+            }
+
+            if (PositiveFinite(min))
+            {
+                requested = Math.Max(requested, min);
+            }
+
             return new Axes(axis == 0 ? requested : x,
                 axis == 1 ? requested : y, axis == 2 ? requested : z);
         }
@@ -226,17 +269,28 @@ namespace PartSculptor
             int axis, double requested, double min, double max)
         {
             if (axis == 1)
+            {
                 return GizmoAxes(x, y, z, axis, requested, false, min, max);
+            }
+
             if ((axis != 0 && axis != 2) || !PositiveFinite(x) ||
                 !PositiveFinite(z) || !PositiveFinite(requested))
+            {
                 return new Axes(x, y, z);
+            }
 
             double oldValue = axis == 0 ? x : z;
             double factor = requested / oldValue;
             if (PositiveFinite(max))
+            {
                 factor = Math.Min(factor, Math.Min(max / x, max / z));
+            }
+
             if (PositiveFinite(min))
+            {
                 factor = Math.Max(factor, Math.Max(min / x, min / z));
+            }
+
             return new Axes(x * factor, y, z * factor);
         }
 
@@ -247,9 +301,16 @@ namespace PartSculptor
             double allowedZ, double oldVolume, double allowedVolume)
         {
             if (!PositiveFinite(requested) || !PositiveFinite(allowedX) ||
-                !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume)) return 1d;
+                !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume))
+            {
+                return 1d;
+            }
+
             if (requested < 1d)
+            {
                 return Math.Min(1d, Math.Max(requested, Math.Max(allowedX, allowedZ)));
+            }
+
             double volumeFactor = Math.Sqrt(Math.Max(1d, allowedVolume / oldVolume));
             return Math.Max(1d, Math.Min(requested,
                 Math.Min(volumeFactor, Math.Min(allowedX, allowedZ))));
@@ -257,7 +318,11 @@ namespace PartSculptor
 
         internal static bool SameScaleFactor(double x, double y, double z)
         {
-            if (!PositiveFinite(x) || !PositiveFinite(y) || !PositiveFinite(z)) return false;
+            if (!PositiveFinite(x) || !PositiveFinite(y) || !PositiveFinite(z))
+            {
+                return false;
+            }
+
             double tolerance = 1e-5d * Math.Max(x, Math.Max(y, z));
             return Math.Abs(x - y) <= tolerance && Math.Abs(x - z) <= tolerance;
         }
@@ -266,9 +331,16 @@ namespace PartSculptor
             double allowedY, double allowedZ, double oldVolume, double allowedVolume)
         {
             if (!PositiveFinite(requested) || !PositiveFinite(allowedX) ||
-                !PositiveFinite(allowedY) || !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume)) return 1d;
+                !PositiveFinite(allowedY) || !PositiveFinite(allowedZ) || !PositiveFinite(oldVolume))
+            {
+                return 1d;
+            }
+
             if (requested < 1d)
+            {
                 return Math.Min(1d, Math.Max(requested, Math.Max(allowedX, Math.Max(allowedY, allowedZ))));
+            }
+
             double volumeFactor = Math.Pow(Math.Max(1d, allowedVolume / oldVolume), 1d / 3d);
             return Math.Max(1d, Math.Min(requested,
                 Math.Min(volumeFactor, Math.Min(allowedX, Math.Min(allowedY, allowedZ)))));
@@ -305,9 +377,7 @@ namespace PartSculptor
         internal static double DockingFaceScale(double nx, double ny, double nz,
             double sx, double sy, double sz)
         {
-            if (!PositiveFinite(sx) || !PositiveFinite(sy) || !PositiveFinite(sz))
-                return 1d;
-            return NodeDiameter(1, nx, ny, nz, sx, sy, sz) / 1.25d;
+            return !PositiveFinite(sx) || !PositiveFinite(sy) || !PositiveFinite(sz) ? 1d : NodeDiameter(1, nx, ny, nz, sx, sy, sz) / 1.25d;
         }
 
         // KSP docking compatibility is based on a string nodeType, not on the
@@ -319,20 +389,36 @@ namespace PartSculptor
             double stockTolerance = 0.05d)
         {
             if (nativeType != "size0" && nativeType != "size1" && nativeType != "size2")
+            {
                 return nativeType;
-            if (!PositiveFinite(diameter)) return nativeType;
+            }
+
+            if (!PositiveFinite(diameter))
+            {
+                return nativeType;
+            }
+
             if (stockTolerance < 0d || stockTolerance > 0.25d)
+            {
                 stockTolerance = 0.05d;
+            }
+
             double[] sizes = { 0.625d, 1.25d, 2.5d };
             int best = 0;
             double difference = double.MaxValue;
             for (int i = 0; i < sizes.Length; ++i)
             {
                 double relative = Math.Abs(diameter / sizes[i] - 1d);
-                if (relative < difference) { difference = relative; best = i; }
+                if (relative < difference)
+                {
+                    difference = relative;
+                    best = i;
+                }
             }
             if (difference <= stockTolerance)
+            {
                 return "size" + best;
+            }
             // Quantize to the nearest millimeter to avoid floating-point
             // noise from yielding different types for identical nominal sizes.
             long millimeters = (long)Math.Round(diameter * 1000d,
@@ -342,8 +428,7 @@ namespace PartSculptor
 
         internal static double NominalNodeDiameter(int tier)
         {
-            if (tier < 0) return 0d;
-            return tier == 0 ? 0.625d : tier * 1.25d;
+            return tier < 0 ? 0d : tier == 0 ? 0.625d : tier * 1.25d;
         }
 
         // Cross-sectional diameter of an attachment node under nonuniform scaling.
@@ -352,11 +437,27 @@ namespace PartSculptor
             double sx, double sy, double sz)
         {
             double diameter = NominalNodeDiameter(tier);
-            if (!PositiveFinite(diameter)) return 0d;
+            if (!PositiveFinite(diameter))
+            {
+                return 0d;
+            }
+
             double nLength = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-            if (!(nLength > 1e-12d)) { nx = 0d; ny = 1d; nz = 0d; }
-            else { nx /= nLength; ny /= nLength; nz /= nLength; }
-            sx = Math.Abs(sx); sy = Math.Abs(sy); sz = Math.Abs(sz);
+            if (!(nLength > 1e-12d))
+            {
+                nx = 0d;
+                ny = 1d;
+                nz = 0d;
+            }
+            else
+            {
+                nx /= nLength;
+                ny /= nLength;
+                nz /= nLength;
+            }
+            sx = Math.Abs(sx);
+            sy = Math.Abs(sy);
+            sz = Math.Abs(sz);
             double ax = sy * sz * nx;
             double ay = sx * sz * ny;
             double az = sx * sy * nz;
@@ -366,12 +467,22 @@ namespace PartSculptor
         internal static int NodeSizeTier(int originalTier, double nx, double ny, double nz,
             double sx, double sy, double sz)
         {
-            if (originalTier < 0) return originalTier;
-            if (sx == 1d && sy == 1d && sz == 1d) return originalTier;
+            if (originalTier < 0)
+            {
+                return originalTier;
+            }
+
+            if (sx == 1d && sy == 1d && sz == 1d)
+            {
+                return originalTier;
+            }
+
             double diameter = NodeDiameter(originalTier, nx, ny, nz, sx, sy, sz);
-            if (diameter < 0.9375d) return 0;
-            if (diameter >= 1250d) return Math.Max(originalTier, 1000);
-            return Math.Max(1, (int)Math.Round(diameter / 1.25d,
+            return diameter < 0.9375d
+                ? 0
+                : diameter >= 1250d
+                ? Math.Max(originalTier, 1000)
+                : Math.Max(1, (int)Math.Round(diameter / 1.25d,
                 MidpointRounding.AwayFromZero));
         }
 
@@ -381,16 +492,29 @@ namespace PartSculptor
             double targetDiameter, double sourceDiameter)
         {
             if (!PositiveFinite(targetDiameter) || !PositiveFinite(sourceDiameter))
+            {
                 return new Axes(1d, 1d, 1d);
+            }
+
             double ratio = targetDiameter / sourceDiameter;
-            if (!PositiveFinite(ratio)) return new Axes(1d, 1d, 1d);
+            if (!PositiveFinite(ratio))
+            {
+                return new Axes(1d, 1d, 1d);
+            }
+
             double norm = Math.Sqrt(nx * nx + ny * ny + nz * nz);
-            if (norm > 1e-10d) { nx /= norm; ny /= norm; nz /= norm; }
+            if (norm > 1e-10d)
+            {
+                nx /= norm;
+                ny /= norm;
+                nz /= norm;
+            }
             // A 0.98 threshold avoids surprising changes for oblique nodes.
-            if (Math.Abs(nx) >= 0.98d) return new Axes(1d, ratio, ratio);
-            if (Math.Abs(ny) >= 0.98d) return new Axes(ratio, 1d, ratio);
-            if (Math.Abs(nz) >= 0.98d) return new Axes(ratio, ratio, 1d);
-            return new Axes(ratio, ratio, ratio);
+            return Math.Abs(nx) >= 0.98d
+                ? new Axes(1d, ratio, ratio)
+                : Math.Abs(ny) >= 0.98d
+                ? new Axes(ratio, 1d, ratio)
+                : Math.Abs(nz) >= 0.98d ? new Axes(ratio, ratio, 1d) : new Axes(ratio, ratio, ratio);
         }
     }
 }

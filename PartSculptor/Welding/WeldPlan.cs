@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -126,17 +127,25 @@ namespace PartSculptor
                 State = WeldPlanState.Stale;
                 return;
             }
-            if (State == WeldPlanState.Failed) return;
+            if (State == WeldPlanState.Failed)
+            {
+                return;
+            }
+
             if (Parts.Any(p => p.Action == WeldPartAction.PendingDecision) ||
                 Modules.Any(m => m.Action == WeldModuleAction.PendingDecision))
+            {
                 State = WeldPlanState.PendingDecision;
-            else if (HasErrors || ReferencePart == null || !ReferencePart.Included ||
-                Parts.Count(p => p.Included) < WeldSettings.MinimumParts || Parts.Any(p => p.Action == WeldPartAction.Blocked) ||
-                Modules.Any(m => m.Action == WeldModuleAction.Blocked))
-                State = WeldPlanState.Invalid;
+            }
             else
-                State = hasFinalPart && GeneratedConfig != null && !string.IsNullOrEmpty(FinalConfigText)
+            {
+                State = HasErrors || ReferencePart == null || !ReferencePart.Included ||
+                Parts.Count(p => p.Included) < WeldSettings.MinimumParts || Parts.Any(p => p.Action == WeldPartAction.Blocked) ||
+                Modules.Any(m => m.Action == WeldModuleAction.Blocked)
+                    ? WeldPlanState.Invalid
+                    : hasFinalPart && GeneratedConfig != null && !string.IsNullOrEmpty(FinalConfigText)
                     ? WeldPlanState.Ready : WeldPlanState.Building;
+            }
         }
 
         internal readonly List<WeldDiagnostic> BuildDiagnostics = new List<WeldDiagnostic>();
@@ -145,8 +154,15 @@ namespace PartSculptor
         {
             foreach (var diagnostic in Diagnostics)
             {
-                foreach (var part in diagnostic.AffectedParts) part.Diagnostics.Clear();
-                foreach (var module in diagnostic.AffectedModules) module.Diagnostics.Clear();
+                foreach (var part in diagnostic.AffectedParts)
+                {
+                    part.Diagnostics.Clear();
+                }
+
+                foreach (var module in diagnostic.AffectedModules)
+                {
+                    module.Diagnostics.Clear();
+                }
             }
             Diagnostics.Clear();
         }
@@ -161,15 +177,36 @@ namespace PartSculptor
 
         internal void AddDiagnostic(WeldDiagnostic diagnostic)
         {
-            if (diagnostic == null) throw new System.ArgumentNullException(nameof(diagnostic));
-            if (diagnostic.Part == null) diagnostic.Part = diagnostic.Module?.Owner;
+            if (diagnostic == null)
+            {
+                throw new System.ArgumentNullException(nameof(diagnostic));
+            }
+
+            if (diagnostic.Part == null)
+            {
+                diagnostic.Part = diagnostic.Module?.Owner;
+            }
+
             if (diagnostic.Part != null && !diagnostic.AffectedParts.Contains(diagnostic.Part))
+            {
                 diagnostic.AffectedParts.Add(diagnostic.Part);
+            }
+
             if (diagnostic.Module != null && !diagnostic.AffectedModules.Contains(diagnostic.Module))
+            {
                 diagnostic.AffectedModules.Add(diagnostic.Module);
+            }
+
             Diagnostics.Add(diagnostic);
-            foreach (var part in diagnostic.AffectedParts) part.Diagnostics.Add(diagnostic);
-            foreach (var module in diagnostic.AffectedModules) module.Diagnostics.Add(diagnostic);
+            foreach (var part in diagnostic.AffectedParts)
+            {
+                part.Diagnostics.Add(diagnostic);
+            }
+
+            foreach (var module in diagnostic.AffectedModules)
+            {
+                module.Diagnostics.Add(diagnostic);
+            }
         }
     }
 }

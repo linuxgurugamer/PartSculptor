@@ -7,29 +7,39 @@ namespace PartSculptor
 {
     internal static partial class WeldedPartExportWindow
     {
-        static string WeldConfigText()
+        private static string WeldConfigText()
         {
             // Preview can remain open across vessel edits. Recheck live inputs at
             // open, reset and save, even when the main window is not drawing.
             RefreshWeldCache();
             var current = session.GetPlan();
-            if (reviewedPlan != current) weldModulesDirty = true;
+            if (reviewedPlan != current)
+            {
+                weldModulesDirty = true;
+            }
+
             if (current.SessionRevision != session.Revision || current.State == WeldPlanState.Stale)
+            {
                 throw new InvalidOperationException("The vessel changed while preparing the preview. Try again.");
+            }
             // Reset must still work when only the previously saved edits are stale.
-            if (!string.IsNullOrEmpty(current.GeneratedConfigText)) return current.GeneratedConfigText;
-            throw new InvalidOperationException(current.BuildDiagnostics.FirstOrDefault(d => d.Severity == WeldSeverity.Error)?.Message
+            return !string.IsNullOrEmpty(current.GeneratedConfigText)
+                ? current.GeneratedConfigText
+                : throw new InvalidOperationException(current.BuildDiagnostics.FirstOrDefault(d => d.Severity == WeldSeverity.Error)?.Message
                 ?? "Resolve pending weld decisions before previewing.");
         }
 
-        static void FinishWeldExport()
+        private static void FinishWeldExport()
         {
             // Both the direct button and the omissions confirmation arrive here
             // after RefreshWeldCache and ValidateWeldWarning. Never write from a
             // cached model. A forced build does not increment the edit revision.
             var reviewed = session.Plan;
             if (reviewed == null || reviewed.SessionRevision != session.Revision || reviewed.State == WeldPlanState.Stale || !reviewed.CanExport)
+            {
                 throw new InvalidOperationException("The weld changed. Review the updated plan before exporting.");
+            }
+
             weldModulesDirty = true;
             var fresh = session.GetPlan(forceRefresh: true);
             if (session.RefreshLiveState() || fresh.SessionRevision != session.Revision)
@@ -38,8 +48,11 @@ namespace PartSculptor
                 throw new InvalidOperationException("The vessel changed during validation. Review the updated plan.");
             }
             if (!fresh.CanExport)
+            {
                 throw new InvalidOperationException(fresh.BuildDiagnostics.FirstOrDefault(d => d.Severity == WeldSeverity.Error)?.Message
                     ?? "The weld changed or is incomplete. Review the updated plan before exporting.");
+            }
+
             if (!string.Equals(fresh.FinalConfigText, reviewed.FinalConfigText, StringComparison.Ordinal) ||
                 !string.Equals(fresh.FuelTankConfigText, reviewed.FuelTankConfigText, StringComparison.Ordinal) ||
                 fresh.SelectedHatch != reviewed.SelectedHatch ||
@@ -67,16 +80,24 @@ namespace PartSculptor
             {
                 var inventories = WeldInventories(parts, ignoredInstances).ToArray();
                 var largest = inventories.OrderByDescending(m => !m.HasPackedVolumeLimit).ThenByDescending(m => m.packedVolumeLimit).FirstOrDefault();
-                foreach (WeldSource source in sources)
+                foreach (var source in sources)
                 {
-                    var states = new Dictionary<string, string>(StringComparer.Ordinal);
+                    Dictionary<string, string> states = new Dictionary<string, string>(StringComparer.Ordinal);
                     instanceStates.Add(source.Part, states);
-                    if (removeFunctionality || HasWeldVisualOnlyPart(source.Part) || source.CompoundVisualOnly) continue;
+                    if (removeFunctionality || HasWeldVisualOnlyPart(source.Part) || source.CompoundVisualOnly)
+                    {
+                        continue;
+                    }
+
                     foreach (var entry in source.InstanceModules)
                     {
                         string type = entry.Value.GetValue("name");
                         if (WeldInstanceIgnores.IsTypeIgnored(type, ignoredModules) || IsIgnoredWeldModule(entry.Value) || IsBakedWeldModule(source.Part, entry.Value) ||
-                            source.RemovedWheelModules.Contains(entry.Value) || IsWeldManagedModule(entry.Value) || IsWeldJettison(entry.Value)) continue;
+                            source.RemovedWheelModules.Contains(entry.Value) || IsWeldManagedModule(entry.Value) || IsWeldJettison(entry.Value))
+                        {
+                            continue;
+                        }
+
                         if (source.MergedModules.Contains(entry.Value) || source.DuplicateEngineModules.Contains(entry.Value))
                         {
                             states.Add(entry.Key, "Contributes to merged definition");
@@ -89,6 +110,7 @@ namespace PartSculptor
                         }
                     }
                     foreach (var entry in WeldInstanceSlots(source.Part.Modules.Cast<PartModule>().Where(m => m != null), m => m.moduleName))
+                    {
                         if (entry.Value is ModuleInventoryPart inventory && WeldRules.IsInventory(inventory.moduleName) &&
                             !WeldInstanceIgnores.IsTypeIgnored(inventory.moduleName, ignoredModules) &&
                             inventories.Contains(inventory) && (sumInventories || inventory == largest))
@@ -96,6 +118,7 @@ namespace PartSculptor
                             states[entry.Key] = sumInventories ? "Contributes to merged inventory" : "Selected inventory";
                             record?.Invoke(source.Part, entry.Key, sumInventories ? WeldModuleAction.Merge : WeldModuleAction.Retain);
                         }
+                    }
                 }
             }
         }
@@ -125,12 +148,16 @@ namespace PartSculptor
             ValidateWeldWheelDefinitions(configText, parts);
             ValidateWeldRcsConfig(configText, filteredBaseline);
             if (ignoredModules != null && ignoredModules.Count != 0)
+            {
                 ValidateWeldFilteredBindings(configText, filteredBaseline);
+            }
             else
             {
                 ValidateWeldAnimationConfig(configText, sources, removeFunctionality);
                 if (ignoredInstances != null && ignoredInstances.Any)
+                {
                     ValidateWeldFilteredBindings(configText, filteredBaseline);
+                }
             }
         }
 

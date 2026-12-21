@@ -4,6 +4,7 @@
 // around its center axis, preserving the ratio between X and Z dimensions.
 // Uses runtime Unity objects, never UnityEditor classes.
 using System;
+
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -67,11 +68,15 @@ namespace PartSculptor
         private float dragTiltPixelsPerUnit = 12f;
         private int dragTiltSign = 1;
 
-        internal static bool IsDragging { get { return active != null && active.dragging >= 0; } }
+        internal static bool IsDragging => active != null && active.dragging >= 0;
 
         internal static void Show(ModulePartSculptor owner)
         {
-            if (active != null && active.module == owner) return;
+            if (active != null && active.module == owner)
+            {
+                return;
+            }
+
             Hide();
             if (owner != null && owner.CanEditGeometry && owner.EnsureFaceMorph())
             {
@@ -79,36 +84,62 @@ namespace PartSculptor
                 active = new FaceMorphGizmo(owner);
             }
             else if (owner != null)
+            {
                 Log.Warning("Face morph is not supported for " +
                     (owner.part != null ? owner.part.name : "unknown part"));
+            }
         }
         internal static bool IsFor(ModulePartSculptor owner)
-        { return active != null && active.module == owner; }
+        {
+            return active != null && active.module == owner;
+        }
         internal static void HideFor(ModulePartSculptor owner)
-        { if (IsFor(owner)) Hide(); }
+        {
+            if (IsFor(owner))
+            {
+                Hide();
+            }
+        }
         internal static void Hide()
         {
-            if (active == null) return;
-            FaceMorphGizmo old = active;
+            if (active == null)
+            {
+                return;
+            }
+
+            var old = active;
             active = null;
             old.Dispose();
         }
         internal static void UpdateFor(ModulePartSculptor owner)
-        { if (IsFor(owner)) active.Update(); }
+        {
+            if (IsFor(owner))
+            {
+                active.Update();
+            }
+        }
         // Draw from the editor addon, which receives OnGUI even if KSP does
         // not forward IMGUI callbacks to a PartModule on the selected part.
         internal static void DrawActive(Rect helpRect)
-        { if (active != null && !active.disposed) active.DrawLabels(helpRect); }
+        {
+            if (active != null && !active.disposed)
+            {
+                active.DrawLabels(helpRect);
+            }
+        }
 
         // One wrapped information panel instead of two wide, hard-coded
         // horizontal labels; its x/width come from the native editor toolbar.
         internal static void DrawHelpBox(Rect bounds, string message)
         {
-            if (string.IsNullOrEmpty(message)) return;
+            if (string.IsNullOrEmpty(message))
+            {
+                return;
+            }
 
             message = ColorHelpAxes(message);
-            var lines = message.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
-            GUIStyle style = HelpLabelStyle();
+            string[] lines = message.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries);
+            var style = HelpLabelStyle();
             style.wordWrap = true;
             style.alignment = TextAnchor.UpperLeft;
             style.padding = new RectOffset(6, 6, 5, 5);
@@ -127,7 +158,9 @@ namespace PartSculptor
             // Keep the help panel on screen, even with larger KSP UI scales.
             bounds.height = Mathf.Min(bounds.height, Mathf.Max(0f, Screen.height - bounds.y));
             if (bounds.width > 0f && bounds.height > 0f)
+            {
                 DrawMorphTip(bounds, message, style);
+            }
         }
         // Same font as the PG help label, including the host skin's font size.
         internal static GUIStyle HelpLabelStyle()
@@ -147,14 +180,18 @@ namespace PartSculptor
         // A skin-independent background shared by all three gizmo help panels.
         internal static void DrawHelpBackground(Rect bounds, GUIStyle style)
         {
-            if (Event.current.type != EventType.Repaint) return;
-            Color previousColor = GUI.color;
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
+            var previousColor = GUI.color;
             try
             {
-                Color textColor = style.normal.textColor;
+                var textColor = style.normal.textColor;
                 float brightness = textColor.r * 0.299f +
                     textColor.g * 0.587f + textColor.b * 0.114f;
-                Color panelColor = brightness >= 0.5f
+                var panelColor = brightness >= 0.5f
                     ? new Color(0.13f, 0.15f, 0.18f, 1f)
                     : new Color(0.86f, 0.86f, 0.86f, 1f);
                 panelColor.a = Mathf.Clamp01(ScaleUserSettings.MorphTipOpacity);
@@ -167,8 +204,12 @@ namespace PartSculptor
         // Hover help uses the same background renderer as the morph and stretch tips.
         internal static void DrawHoverTooltip(string message, Vector2 pointer)
         {
-            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(message)) return;
-            GUIStyle style = HelpLabelStyle();
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(message))
+            {
+                return;
+            }
+
+            var style = HelpLabelStyle();
             style.alignment = TextAnchor.UpperLeft;
             style.padding = new RectOffset(8, 8, 5, 5);
             GUIContent content = new GUIContent(message);
@@ -176,7 +217,11 @@ namespace PartSculptor
             float height = Mathf.Min(Screen.height, Mathf.Max(25f, style.CalcHeight(content, width)));
             float x = Mathf.Clamp(pointer.x + 18f, 0f, Mathf.Max(0f, Screen.width - width));
             float y = pointer.y + 18f;
-            if (y + height > Screen.height) y = pointer.y - height - 12f;
+            if (y + height > Screen.height)
+            {
+                y = pointer.y - height - 12f;
+            }
+
             y = Mathf.Clamp(y, 0f, Mathf.Max(0f, Screen.height - height));
             DrawMorphTip(new Rect(x, y, width, height), message, style);
         }
@@ -187,10 +232,10 @@ namespace PartSculptor
         // pass at full alpha, so the slider never fades the instructions.
         private static void DrawMorphTip(Rect bounds, string message, GUIStyle style)
         {
-            Color previousColor = GUI.color;
+            var previousColor = GUI.color;
             try
             {
-                GUIStyle textStyle = Styles.WithoutHelpBackgroundBox; // WithoutHelpBackground(style);
+                var textStyle = Styles.WithoutHelpBackgroundBox; // WithoutHelpBackground(style);
                 DrawHelpBackground(bounds, textStyle);
                 // Background opacity must not fade the instructions.
                 GUI.color = new Color(previousColor.r, previousColor.g,
@@ -201,23 +246,39 @@ namespace PartSculptor
         }
         internal static bool IsPointerOnHandleOrDragging()
         {
-            if (active == null || active.disposed) return false;
-            if (active.dragging >= 0) return true;
+            if (active == null || active.disposed)
+            {
+                return false;
+            }
+
+            if (active.dragging >= 0)
+            {
+                return true;
+            }
+
             Vector2 mouse = Input.mousePosition;
             for (int i = 0; i < HandleCount; ++i)
+            {
                 if (active.visible[i] && (active.screen[i] - mouse).sqrMagnitude <=
-                    HitRadius * HitRadius) return true;
+                    HitRadius * HitRadius)
+                {
+                    return true;
+                }
+            }
+
             return false;
         }
 
         private FaceMorphGizmo(ModulePartSculptor owner)
         {
             module = owner;
-            root = new GameObject("PartSculptor face morph handles");
-            root.hideFlags = HideFlags.DontSave;
+            root = new GameObject("PartSculptor face morph handles")
+            {
+                hideFlags = HideFlags.DontSave
+            };
             int renderLayer = FindRenderLayer();
             root.layer = renderLayer;
-            Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ??
+            var shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ??
                 Shader.Find("Diffuse");
             Color[] colors = { new Color(1f, 0.55f, 0.12f), new Color(0.12f, 0.85f, 1f) };
             for (int f = 0; f < 2; ++f)
@@ -226,8 +287,10 @@ namespace PartSculptor
                 // below must still work when no suitable 3D shader exists.
                 if (shader != null)
                 {
-                    materials[f] = new Material(shader);
-                    materials[f].color = colors[f];
+                    materials[f] = new Material(shader)
+                    {
+                        color = colors[f]
+                    };
                 }
                 for (int i = 0; i < 4; ++i)
                 {
@@ -235,13 +298,23 @@ namespace PartSculptor
                     obj.name = f == 0 ? "Bottom face corner" : "Top face corner";
                     obj.layer = renderLayer;
                     obj.transform.SetParent(root.transform, false);
-                    Collider hit = obj.GetComponent<Collider>();
-                    if (hit != null) { hit.enabled = false; UnityEngine.Object.Destroy(hit); }
-                    Renderer r = obj.GetComponent<Renderer>();
+                    var hit = obj.GetComponent<Collider>();
+                    if (hit != null)
+                    {
+                        hit.enabled = false;
+                        UnityEngine.Object.Destroy(hit);
+                    }
+                    var r = obj.GetComponent<Renderer>();
                     if (r != null)
                     {
-                        if (materials[f] != null) r.sharedMaterial = materials[f];
-                        else r.enabled = false;
+                        if (materials[f] != null)
+                        {
+                            r.sharedMaterial = materials[f];
+                        }
+                        else
+                        {
+                            r.enabled = false;
+                        }
                     }
                     corners[f * 4 + i] = obj.transform;
                 }
@@ -256,28 +329,46 @@ namespace PartSculptor
                     "Top face edge midpoint";
                 obj.layer = renderLayer;
                 obj.transform.SetParent(root.transform, false);
-                Collider hit = obj.GetComponent<Collider>();
-                if (hit != null) { hit.enabled = false; UnityEngine.Object.Destroy(hit); }
-                Renderer renderer = obj.GetComponent<Renderer>();
+                var hit = obj.GetComponent<Collider>();
+                if (hit != null)
+                {
+                    hit.enabled = false;
+                    UnityEngine.Object.Destroy(hit);
+                }
+                var renderer = obj.GetComponent<Renderer>();
                 if (renderer != null)
                 {
-                    if (materials[face] != null) renderer.sharedMaterial = materials[face];
-                    else renderer.enabled = false;
+                    if (materials[face] != null)
+                    {
+                        renderer.sharedMaterial = materials[face];
+                    }
+                    else
+                    {
+                        renderer.enabled = false;
+                    }
                 }
                 midpoints[i] = obj.transform;
             }
             for (int i = 0; i < edges.Length; i++)
             {
-                GameObject lineObj = new GameObject("Morph cage edge");
-                lineObj.layer = renderLayer;
+                GameObject lineObj = new GameObject("Morph cage edge")
+                {
+                    layer = renderLayer
+                };
                 lineObj.transform.SetParent(root.transform, false);
-                LineRenderer l = lineObj.AddComponent<LineRenderer>();
+                var l = lineObj.AddComponent<LineRenderer>();
                 l.useWorldSpace = true;
                 l.positionCount = 2;
                 l.startWidth = l.endWidth = 0.025f;
                 if (materials[i < 4 ? 0 : 1] != null)
+                {
                     l.material = materials[i < 4 ? 0 : 1];
-                else l.enabled = false;
+                }
+                else
+                {
+                    l.enabled = false;
+                }
+
                 edges[i] = l;
             }
         }
@@ -289,11 +380,18 @@ namespace PartSculptor
             // default layer of newly created primitives.
             if (module.part != null)
             {
-                Transform model = module.part.transform.Find("model");
+                var model = module.part.transform.Find("model");
                 if (model != null)
-                    foreach (Renderer r in model.GetComponentsInChildren<Renderer>())
+                {
+                    foreach (var r in model.GetComponentsInChildren<Renderer>())
+                    {
                         if (r != null && r.enabled && !(r is ParticleSystemRenderer))
+                        {
                             return r.gameObject.layer;
+                        }
+                    }
+                }
+
                 return module.part.gameObject.layer;
             }
             return 0;
@@ -302,7 +400,10 @@ namespace PartSculptor
         private static bool CameraSees(Camera candidate, Vector3 world, int layer)
         {
             if (candidate == null || !candidate.isActiveAndEnabled ||
-                (candidate.cullingMask & (1 << layer)) == 0) return false;
+                (candidate.cullingMask & (1 << layer)) == 0)
+            {
+                return false;
+            }
             // Do not require the part's bounds CENTER to be within the viewport.
             // For long, wide or offset models the center can be off screen
             // while one or more of the eight corner handles is visible.
@@ -316,30 +417,57 @@ namespace PartSculptor
             // picking and dragging. Unlike 3D handle rendering, our IMGUI
             // foreground handles do not depend on its culling mask. Prefer
             // it even if the selected part has a nonstandard render layer.
-            Camera editor = EditorLogic.fetch != null ?
-                EditorLogic.fetch.editorCamera : null;
-            if (editor != null && editor.isActiveAndEnabled) return editor;
-            Camera main = Camera.main;
-            if (CameraSees(main, center, layer)) return main;
-            foreach (Camera c in Camera.allCameras)
+            var editor = EditorLogic.fetch?.editorCamera;
+            if (editor != null && editor.isActiveAndEnabled)
+            {
+                return editor;
+            }
+
+            var main = Camera.main;
+            if (CameraSees(main, center, layer))
+            {
+                return main;
+            }
+
+            foreach (var c in Camera.allCameras)
+            {
                 if (CameraSees(c, center, layer) &&
                     c.name.IndexOf("UI", StringComparison.OrdinalIgnoreCase) < 0)
+                {
                     return c;
+                }
+            }
+
             return null;
         }
 
         private void UpdateGeometry()
         {
-            FaceMorphSupport morph = module.FaceMorph;
-            if (morph == null || !morph.Valid) return;
-            Transform t = module.part.transform;
+            var morph = module.FaceMorph;
+            if (morph == null || !morph.Valid)
+            {
+                return;
+            }
+
+            var t = module.part.transform;
             int renderLayer = FindRenderLayer();
             if (root.layer != renderLayer)
             {
                 root.layer = renderLayer;
-                foreach (Transform corner in corners) corner.gameObject.layer = renderLayer;
-                foreach (Transform midpoint in midpoints) midpoint.gameObject.layer = renderLayer;
-                foreach (LineRenderer edge in edges) edge.gameObject.layer = renderLayer;
+                foreach (var corner in corners)
+                {
+                    corner.gameObject.layer = renderLayer;
+                }
+
+                foreach (var midpoint in midpoints)
+                {
+                    midpoint.gameObject.layer = renderLayer;
+                }
+
+                foreach (var edge in edges)
+                {
+                    edge.gameObject.layer = renderLayer;
+                }
             }
             camera = FindCamera(t.TransformPoint((morph.Min + morph.Max) * 0.5f),
                 renderLayer);
@@ -349,20 +477,25 @@ namespace PartSculptor
                 0.08f, 0.32f) : 0.1f;
             // Keep the first eight indices stable for existing corner modes.
             for (int i = 0; i < CornerCount; ++i)
+            {
                 position[i] = t.TransformPoint(morph.Corner(i / 4, i % 4, b, top));
+            }
             // The next eight lie precisely halfway along each deformed face
             // perimeter edge. This also works for already-tilted/offset faces.
             for (int i = 0; i < midpoints.Length; ++i)
+            {
                 position[CornerCount + i] = (position[MidpointPairs[i, 0]] +
                     position[MidpointPairs[i, 1]]) * 0.5f;
+            }
+
             for (int i = 0; i < HandleCount; ++i)
             {
                 bool edgeHandle = i >= CornerCount;
-                Transform handle = edgeHandle ? midpoints[i - CornerCount] : corners[i];
+                var handle = edgeHandle ? midpoints[i - CornerCount] : corners[i];
                 handle.position = position[i];
                 handle.localScale = Vector3.one * size * (edgeHandle ? 0.78f : 1f) *
                     (i == hovered || i == dragging ? 1.4f : 1f);
-                Vector3 projected = camera != null ? camera.WorldToScreenPoint(position[i]) :
+                var projected = camera != null ? camera.WorldToScreenPoint(position[i]) :
                     Vector3.zero;
                 screen[i] = new Vector2(projected.x, projected.y);
                 visible[i] = camera != null && projected.z > 0f;
@@ -370,10 +503,10 @@ namespace PartSculptor
             }
             for (int i = 0; i < 12; ++i)
             {
-                edges[i].SetPosition(0, position[CagePairs[i,0]]);
-                edges[i].SetPosition(1, position[CagePairs[i,1]]);
+                edges[i].SetPosition(0, position[CagePairs[i, 0]]);
+                edges[i].SetPosition(1, position[CagePairs[i, 1]]);
                 edges[i].enabled = materials[i < 4 ? 0 : 1] != null &&
-                    visible[CagePairs[i,0]] && visible[CagePairs[i,1]];
+                    visible[CagePairs[i, 0]] && visible[CagePairs[i, 1]];
             }
         }
 
@@ -385,15 +518,27 @@ namespace PartSculptor
         }
         private void Lock(bool value)
         {
-            if (value == locked) return;
+            if (value == locked)
+            {
+                return;
+            }
+
             if (value)
             {
-                ControlTypes control = PickLock();
-                if (control == (ControlTypes)0) return;
+                var control = PickLock();
+                if (control == (ControlTypes)0)
+                {
+                    return;
+                }
+
                 InputLockManager.SetControlLock(control, LockId);
                 locked = true;
             }
-            else { InputLockManager.RemoveControlLock(LockId); locked = false; }
+            else
+            {
+                InputLockManager.RemoveControlLock(LockId);
+                locked = false;
+            }
         }
 
         // A midpoint controls one degree of freedom (X, Z, or the shared
@@ -406,7 +551,7 @@ namespace PartSculptor
         // still follow the current live part transform in UpdateGeometry().
         private Vector2 ProjectAtDragStart(Vector3 local)
         {
-            Vector3 projected = dragCamera.WorldToScreenPoint(
+            var projected = dragCamera.WorldToScreenPoint(
                 dragLocalToWorld.MultiplyPoint3x4(local));
             return new Vector2(projected.x, projected.y);
         }
@@ -414,10 +559,13 @@ namespace PartSculptor
         private Vector3 LocalHandlePosition(int handleIndex,
             MorphFace bottom, MorphFace top)
         {
-            FaceMorphSupport morph = module.FaceMorph;
+            var morph = module.FaceMorph;
             if (handleIndex < CornerCount)
+            {
                 return morph.Corner(handleIndex / 4, handleIndex % 4,
                     bottom, top);
+            }
+
             int index = handleIndex - CornerCount;
             int a = MidpointPairs[index, 0];
             int b = MidpointPairs[index, 1];
@@ -441,31 +589,31 @@ namespace PartSculptor
                 FaceMorphCore.EdgeWidthSign(edge);
             float zSign = edge < 0 ? ((corner & 2) == 0 ? -1f : 1f) :
                 FaceMorphCore.EdgeDepthSign(edge);
-            MorphFace initial = face == 0 ? dragBottom : dragTop;
-            MorphFace probe = initial;
+            var initial = face == 0 ? dragBottom : dragTop;
+            var probe = initial;
             const float probeDistance = 0.25f;
             probe.TiltX += probeDistance * xSign /
                 Mathf.Max(0.01f, dragHalfX) * 0.5f;
             probe.TiltZ += probeDistance * zSign /
                 Mathf.Max(0.01f, dragHalfZ) * 0.5f;
-            MorphFace b = face == 0 ? probe : dragBottom;
-            MorphFace t = face == 0 ? dragTop : probe;
-            Vector2 projected = ProjectAtDragStart(
+            var b = face == 0 ? probe : dragBottom;
+            var t = face == 0 ? dragTop : probe;
+            var projected = ProjectAtDragStart(
                 LocalHandlePosition(handleIndex, b, t));
-            Vector2 initialScreen = ProjectAtDragStart(
+            var initialScreen = ProjectAtDragStart(
                 LocalHandlePosition(handleIndex, dragBottom, dragTop));
             return (projected - initialScreen) / probeDistance;
         }
 
         private Vector2 ProjectMidpoint(int face, int edge, MorphFace candidate)
         {
-            FaceMorphSupport morph = module.FaceMorph;
+            var morph = module.FaceMorph;
             int index = face * 4 + edge;
             int a = MidpointPairs[index, 0];
             int b = MidpointPairs[index, 1];
-            MorphFace bottom = face == 0 ? candidate : dragBottom;
-            MorphFace top = face == 0 ? dragTop : candidate;
-            Vector3 local = (morph.Corner(a / 4, a % 4, bottom, top) +
+            var bottom = face == 0 ? candidate : dragBottom;
+            var top = face == 0 ? dragTop : candidate;
+            var local = (morph.Corner(a / 4, a % 4, bottom, top) +
                 morph.Corner(b / 4, b % 4, bottom, top)) * 0.5f;
             return ProjectAtDragStart(local);
         }
@@ -473,14 +621,21 @@ namespace PartSculptor
         private Vector2 ProjectMidpointParameter(int face, int edge,
             MorphFace initial, bool proportional, float value)
         {
-            MorphFace candidate = initial;
+            var candidate = initial;
             if (proportional)
             {
                 candidate.Width *= value;
                 candidate.Depth *= value;
             }
-            else if (edge < 2) candidate.Width = value;
-            else candidate.Depth = value;
+            else if (edge < 2)
+            {
+                candidate.Width = value;
+            }
+            else
+            {
+                candidate.Depth = value;
+            }
+
             return ProjectMidpoint(face, edge, candidate);
         }
 
@@ -495,15 +650,24 @@ namespace PartSculptor
             float initial = proportional ? 1f : edge < 2 ? f.Width : f.Depth;
             float probe = Mathf.Clamp(initial + 0.05f, lower, upper);
             if (Mathf.Abs(probe - initial) < 0.0001f)
+            {
                 probe = Mathf.Clamp(initial - 0.05f, lower, upper);
-            if (Mathf.Abs(probe - initial) < 0.0001f) return false;
+            }
 
-            Vector2 probeScreen = ProjectMidpointParameter(face, edge, f,
+            if (Mathf.Abs(probe - initial) < 0.0001f)
+            {
+                return false;
+            }
+
+            var probeScreen = ProjectMidpointParameter(face, edge, f,
                 proportional, probe);
-            Vector2 projectedStep = probeScreen - clickHandleScreen;
-            if (projectedStep.sqrMagnitude < 0.01f) return false;
+            var projectedStep = probeScreen - clickHandleScreen;
+            if (projectedStep.sqrMagnitude < 0.01f)
+            {
+                return false;
+            }
 
-            Vector2 pointerDelta = mouse - clickMouse;
+            var pointerDelta = mouse - clickMouse;
             float value = Mathf.Clamp(initial + (float)
                 FaceMorphCore.ProjectedHandleParameterDelta(pointerDelta.x,
                     pointerDelta.y, projectedStep.x, projectedStep.y,
@@ -511,23 +675,38 @@ namespace PartSculptor
             // Perspective projection is not perfectly linear. A few small
             // corrections make the selected handle track the pointer along
             // its screen-space motion, even when stretched or face-tilted.
-            Vector2 direction = projectedStep.normalized;
+            var direction = projectedStep.normalized;
             for (int iteration = 0; iteration < 4; ++iteration)
             {
-                Vector2 currentScreen = ProjectMidpointParameter(face, edge,
+                var currentScreen = ProjectMidpointParameter(face, edge,
                     f, proportional, value);
                 float error = Vector2.Dot(pointerDelta -
                     (currentScreen - clickHandleScreen), direction);
-                if (Mathf.Abs(error) < 0.05f) break;
+                if (Mathf.Abs(error) < 0.05f)
+                {
+                    break;
+                }
+
                 float next = Mathf.Clamp(value + 0.025f, lower, upper);
                 if (Mathf.Abs(next - value) < 0.0001f)
+                {
                     next = Mathf.Clamp(value - 0.025f, lower, upper);
-                if (Mathf.Abs(next - value) < 0.0001f) break;
-                Vector2 nextScreen = ProjectMidpointParameter(face, edge,
+                }
+
+                if (Mathf.Abs(next - value) < 0.0001f)
+                {
+                    break;
+                }
+
+                var nextScreen = ProjectMidpointParameter(face, edge,
                     f, proportional, next);
                 float slope = Vector2.Dot(nextScreen - currentScreen,
                     direction) / (next - value);
-                if (Mathf.Abs(slope) < 0.01f) break;
+                if (Mathf.Abs(slope) < 0.01f)
+                {
+                    break;
+                }
+
                 value = Mathf.Clamp(value + error / slope, lower, upper);
             }
 
@@ -537,14 +716,24 @@ namespace PartSculptor
                 // This also preserves the face aspect ratio for edge handles.
                 if (Input.GetKey(KeyCode.LeftShift) ||
                     Input.GetKey(KeyCode.RightShift))
+                {
                     value = Mathf.Clamp(1f + FaceMorphMath.SnapDelta(
                         value - 1f, ScaleUserSettings.MorphSnapIncrement),
                         lower, upper);
+                }
+
                 f.Width *= value;
                 f.Depth *= value;
             }
-            else if (edge < 2) f.Width = value;
-            else f.Depth = value;
+            else if (edge < 2)
+            {
+                f.Width = value;
+            }
+            else
+            {
+                f.Depth = value;
+            }
+
             return true;
         }
 
@@ -568,18 +757,23 @@ namespace PartSculptor
         // retain the usual drag sense.
         private bool IsParentAttachedFace(int face)
         {
-            Part part = module.part;
+            var part = module.part;
             if (part == null || part.parent == null || part.attachNodes == null ||
                 module.FaceMorph == null ||
                 part.parent.FindModuleImplementing<ModulePartSculptor>() == null)
+            {
                 return false;
-            foreach (AttachNode node in part.attachNodes)
+            }
+
+            foreach (var node in part.attachNodes)
             {
                 int attachedFace;
                 if (node != null && node.attachedPart == part.parent &&
                     module.FaceMorph.TryGetEndFace(node, out attachedFace) &&
                     attachedFace == face)
+                {
                     return true;
+                }
             }
             return false;
         }
@@ -589,7 +783,10 @@ namespace PartSculptor
             if (disposed || !HighLogic.LoadedSceneIsEditor ||
                 !module.CanEditGeometry || module.part == null ||
                 module.FaceMorph == null || !module.FaceMorph.Valid)
-            { Hide(); return; }
+            {
+                Hide();
+                return;
+            }
             UpdateGeometry();
             Vector2 mouse = Input.mousePosition;
             if (dragging >= 0)
@@ -602,7 +799,12 @@ namespace PartSculptor
                     Lock(false);
                     return;
                 }
-                if (!Input.GetMouseButton(0)) { dragging = -1; Lock(false); return; }
+                if (!Input.GetMouseButton(0))
+                {
+                    dragging = -1;
+                    Lock(false);
+                    return;
+                }
                 int face = dragging < CornerCount ? dragging / 4 :
                     (dragging - CornerCount) / 4;
                 int corner = dragging % 4;
@@ -615,7 +817,7 @@ namespace PartSculptor
                 float zSign = edge < 0 ? ((corner & 2) == 0 ? -1f : 1f) :
                     FaceMorphCore.EdgeDepthSign(edge);
                 MorphFace b = dragBottom, top = dragTop;
-                MorphFace f = face == 0 ? b : top;
+                var f = face == 0 ? b : top;
                 if (dragTilt)
                 {
                     // Alt+vertical drag tilts the entire planar face. The
@@ -641,10 +843,14 @@ namespace PartSculptor
                 }
                 else
                 {
-                    Ray ray = dragCamera.ScreenPointToRay(mouse);
+                    var ray = dragCamera.ScreenPointToRay(mouse);
                     float distance;
-                    if (!dragPlane.Raycast(ray, out distance)) return;
-                    Vector3 displacement = dragWorldToLocal.MultiplyVector(
+                    if (!dragPlane.Raycast(ray, out distance))
+                    {
+                        return;
+                    }
+
+                    var displacement = dragWorldToLocal.MultiplyVector(
                         ray.GetPoint(distance) - clickWorld);
                     if (dragRadial || dragLockXZ)
                     {
@@ -695,7 +901,7 @@ namespace PartSculptor
                 if (snap)
                 {
                     float step = ScaleUserSettings.MorphSnapIncrement;
-                    MorphFace original = face == 0 ? dragBottom : dragTop;
+                    var original = face == 0 ? dragBottom : dragTop;
                     if (dragRadial || dragLockXZ)
                     {
                         // Already snapped the shared radial factor above;
@@ -719,7 +925,14 @@ namespace PartSculptor
                     }
                 }
                 f = FaceMorphMath.Clamp(f);
-                if (face == 0) b = f; else top = f;
+                if (face == 0)
+                {
+                    b = f;
+                }
+                else
+                {
+                    top = f;
+                }
                 // Morph KSPFields are written directly, unlike stock PAW
                 // fields. Record their initial state before the first actual
                 // change, so Ctrl+Z restores the entire drag in one step.
@@ -745,7 +958,11 @@ namespace PartSculptor
                 for (int i = 0; i < HandleCount; ++i)
                 {
                     float dist = (screen[i] - mouse).sqrMagnitude;
-                    if (visible[i] && dist < best) { hovered = i; best = dist; }
+                    if (visible[i] && dist < best)
+                    {
+                        hovered = i;
+                        best = dist;
+                    }
                 }
             }
             Lock(hovered >= 0);
@@ -772,7 +989,7 @@ namespace PartSculptor
                 dragCamera = camera;
                 dragLocalToWorld = module.part.transform.localToWorldMatrix;
                 dragWorldToLocal = module.part.transform.worldToLocalMatrix;
-                FaceMorphSupport m = module.FaceMorph;
+                var m = module.FaceMorph;
                 dragHalfX = Mathf.Max(0.01f, (m.Max.x - m.Min.x) * 0.5f);
                 dragHalfZ = Mathf.Max(0.01f, (m.Max.z - m.Min.z) * 0.5f);
                 clickHandleScreen = ProjectAtDragStart(
@@ -782,7 +999,7 @@ namespace PartSculptor
                     // Projection of the selected handle's REAL tilt response
                     // in the rotation already applied to this part, not the
                     // screen/world Y direction or its old flat orientation.
-                    Vector2 projectedUp = ProjectTiltMotion(hovered);
+                    var projectedUp = ProjectTiltMotion(hovered);
                     dragTiltScreenUp = projectedUp.sqrMagnitude > 0.001f ?
                         projectedUp.normalized : Vector2.zero;
                     dragTiltPixelsPerUnit = Mathf.Max(12f, projectedUp.magnitude);
@@ -795,7 +1012,7 @@ namespace PartSculptor
                 // The drag plane follows the part's CURRENT local X/Z face
                 // plane at mouse-down, not global horizontal, and remains
                 // stable even if Copy mode rotates the child during this drag.
-                Vector3 planeNormal = dragLocalToWorld.MultiplyVector(Vector3.up);
+                var planeNormal = dragLocalToWorld.MultiplyVector(Vector3.up);
                 dragPlane = new Plane(planeNormal.normalized, clickWorld);
             }
         }
@@ -807,12 +1024,16 @@ namespace PartSculptor
         // hit testing against the projected coordinates.
         private static void DrawScreenLine(Vector2 from, Vector2 to, Color color)
         {
-            Vector2 delta = to - from;
+            var delta = to - from;
             float length = delta.magnitude;
-            if (length < 0.5f) return;
-            Vector2 middle = (from + to) * 0.5f;
-            Matrix4x4 previousMatrix = GUI.matrix;
-            Color previousColor = GUI.color;
+            if (length < 0.5f)
+            {
+                return;
+            }
+
+            var middle = (from + to) * 0.5f;
+            var previousMatrix = GUI.matrix;
+            var previousColor = GUI.color;
             GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y, delta.x) *
                 Mathf.Rad2Deg, middle);
             GUI.color = color;
@@ -824,7 +1045,11 @@ namespace PartSculptor
 
         private void DrawLabels(Rect helpRect)
         {
-            if (disposed || !HighLogic.LoadedSceneIsEditor) return;
+            if (disposed || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (camera == null)
             {
                 DrawHelpBox(helpRect,
@@ -845,15 +1070,23 @@ namespace PartSculptor
                 for (int i = 0; i < 12; ++i)
                 {
                     int a = pairs[i, 0], b = pairs[i, 1];
-                    if (!visible[a] || !visible[b]) continue;
+                    if (!visible[a] || !visible[b])
+                    {
+                        continue;
+                    }
+
                     DrawScreenLine(new Vector2(screen[a].x, Screen.height - screen[a].y),
                         new Vector2(screen[b].x, Screen.height - screen[b].y),
                         i < 4 ? lower : i < 8 ? upper : longitudinal);
                 }
-                Color previous = GUI.color;
+                var previous = GUI.color;
                 for (int i = 0; i < HandleCount; ++i)
                 {
-                    if (!visible[i]) continue;
+                    if (!visible[i])
+                    {
+                        continue;
+                    }
+
                     bool isMidpoint = i >= CornerCount;
                     float radius = (i == hovered || i == dragging) ?
                         (isMidpoint ? 9f : 10f) : (isMidpoint ? 5.5f : 7f);
@@ -872,7 +1105,13 @@ namespace PartSculptor
             {
                 int onCamera = 0;
                 for (int i = 0; i < visible.Length; ++i)
-                    if (visible[i]) ++onCamera;
+                {
+                    if (visible[i])
+                    {
+                        ++onCamera;
+                    }
+                }
+
                 if (onCamera == 0)
                 {
                     DrawHelpBox(helpRect,
@@ -894,7 +1133,7 @@ namespace PartSculptor
                     "  Top tilt: " + module.GetFaceTiltDisplay(1));
                 return;
             }
-            Vector3 mouse = Input.mousePosition;
+            var mouse = Input.mousePosition;
             int editedFace = dragging < 4 || (dragging >= 8 && dragging < 12) ? 0 : 1;
             string caption = dragRadial ? "Radial resize all corners (Esc to cancel)" :
                 dragLinked ? "Move entire face (Esc to cancel)" :
@@ -911,7 +1150,7 @@ namespace PartSculptor
                 Mathf.Max(0f, Screen.width - tipRect.width));
             tipRect.y = Mathf.Clamp(tipRect.y, 0f,
                 Mathf.Max(0f, Screen.height - tipRect.height));
-            GUIStyle tipStyle = HelpLabelStyle();
+            var tipStyle = HelpLabelStyle();
             tipStyle.padding = new RectOffset(6, 6, 5, 5);
             DrawMorphTip(tipRect, ColorHelpAxes(
                 caption + "\n" +
@@ -921,12 +1160,25 @@ namespace PartSculptor
 
         private void Dispose()
         {
-            if (disposed) return;
+            if (disposed)
+            {
+                return;
+            }
+
             disposed = true;
             Lock(false);
-            if (root != null) UnityEngine.Object.Destroy(root);
+            if (root != null)
+            {
+                UnityEngine.Object.Destroy(root);
+            }
+
             for (int i = 0; i < materials.Length; ++i)
-                if (materials[i] != null) UnityEngine.Object.Destroy(materials[i]);
+            {
+                if (materials[i] != null)
+                {
+                    UnityEngine.Object.Destroy(materials[i]);
+                }
+            }
         }
     }
 }

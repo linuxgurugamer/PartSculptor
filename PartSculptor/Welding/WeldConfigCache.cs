@@ -8,7 +8,7 @@ namespace PartSculptor
     // private working copy for each instance before any module processing.
     internal sealed class WeldConfigCache
     {
-        sealed class Snapshot
+        private sealed class Snapshot
         {
             internal long Length, WriteTime;
             internal string Text;
@@ -16,10 +16,13 @@ namespace PartSculptor
             internal readonly Dictionary<string, OriginalPartConfig> Parts = new Dictionary<string, OriginalPartConfig>(StringComparer.Ordinal);
         }
 
-        readonly Dictionary<string, Snapshot> files = new Dictionary<string, Snapshot>(StringComparer.Ordinal);
-        readonly List<string> expired = new List<string>();
+        private readonly Dictionary<string, Snapshot> files = new Dictionary<string, Snapshot>(StringComparer.Ordinal);
+        private readonly List<string> expired = new List<string>();
 
-        internal void Clear() { files.Clear(); }
+        internal void Clear()
+        {
+            files.Clear();
+        }
 
         internal bool EvictChanged()
         {
@@ -28,28 +31,38 @@ namespace PartSculptor
             {
                 try
                 {
-                    var info = new FileInfo(pair.Key);
-                    if (!info.Exists && pair.Value.Text == null) continue;
+                    FileInfo info = new FileInfo(pair.Key);
+                    if (!info.Exists && pair.Value.Text == null)
+                    {
+                        continue;
+                    }
+
                     if (info.Exists && info.Length == pair.Value.Length &&
-                        info.LastWriteTimeUtc.Ticks == pair.Value.WriteTime) continue;
+                        info.LastWriteTimeUtc.Ticks == pair.Value.WriteTime)
+                    {
+                        continue;
+                    }
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
                 expired.Add(pair.Key);
             }
-            foreach (var path in expired) files.Remove(path);
+            foreach (string path in expired)
+            {
+                files.Remove(path);
+            }
+
             return expired.Count != 0;
         }
 
-        Snapshot Read(string path)
+        private Snapshot Read(string path)
         {
             Snapshot file;
             if (files.TryGetValue(path, out file))
             {
-                if (file.Text == null) throw new FileNotFoundException("Original part config not found: " + path);
-                return file;
+                return file.Text == null ? throw new FileNotFoundException("Original part config not found: " + path) : file;
             }
-            var info = new FileInfo(path);
+            FileInfo info = new FileInfo(path);
             if (!info.Exists)
             {
                 files.Add(path, new Snapshot { Length = -1 });
@@ -77,7 +90,11 @@ namespace PartSculptor
         {
             string path = PartConfigLoader.OriginalPath(part);
             var file = Read(path);
-            if (file.Root == null) file.Root = PartExportUtilities.ParseOriginalFile(path, file.Text);
+            if (file.Root == null)
+            {
+                file.Root = PartExportUtilities.ParseOriginalFile(path, file.Text);
+            }
+
             OriginalPartConfig original;
             string name = part.partInfo.name;
             if (!file.Parts.TryGetValue(name, out original))

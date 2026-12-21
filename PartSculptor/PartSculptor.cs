@@ -6,8 +6,9 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Reflection;
+using System.Text;
+
 using UnityEngine;
 
 using static PartSculptor.RegisterToolbar;
@@ -31,7 +32,7 @@ namespace PartSculptor
     {
     }
 
-    public partial class Welded: PartModule
+    public partial class Welded : PartModule
     {
         // Version of the DLL which produced this weld; older exports may omit it.
         [KSPField] public string version = "";
@@ -55,15 +56,19 @@ namespace PartSculptor
         {
             try
             {
-                FieldInfo field = typeof(ModuleEngines).GetField(fieldName,
+                var field = typeof(ModuleEngines).GetField(fieldName,
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                 if (field == null || field.FieldType != typeof(BaseEvent) || field.IsInitOnly)
                 {
                     GeometryLog.Info("[weld-engine] early event cache unavailable: " + fieldName);
                     return;
                 }
-                if (field.GetValue(engine) != null) return;
-                BaseEvent registered = engine.Events == null ? null : engine.Events[eventName];
+                if (field.GetValue(engine) != null)
+                {
+                    return;
+                }
+
+                var registered = engine.Events?[eventName];
                 if (registered == null)
                 {
                     GeometryLog.Info("[weld-engine] early event not registered: " + eventName);
@@ -81,11 +86,19 @@ namespace PartSculptor
 
         private void BindWeldEngineEvents()
         {
-            if (!HighLogic.LoadedSceneIsFlight || part == null || part.Modules == null) return;
-            foreach (PartModule module in part.Modules)
+            if (!HighLogic.LoadedSceneIsFlight || part == null || part.Modules == null)
             {
-                var engine = module as ModuleEngines;
-                if (engine == null) continue;
+                return;
+            }
+
+            foreach (var module in part.Modules)
+            {
+                ModuleEngines engine = module as ModuleEngines;
+                if (engine == null)
+                {
+                    continue;
+                }
+
                 BindWeldEngineEvent(engine, "shutdownEvent", "Shutdown");
                 BindWeldEngineEvent(engine, "activateEvent", "Activate");
             }
@@ -124,11 +137,18 @@ namespace PartSculptor
         private static bool IsOwnedHatch(Part owner, Collider c)
         {
             if (c == null || !c.enabled || !c.isTrigger || !c.gameObject.activeInHierarchy ||
-                !string.Equals(c.gameObject.tag, "Airlock", StringComparison.Ordinal)) return false;
-            for (Transform t = c.transform; t != null; t = t.parent)
+                !string.Equals(c.gameObject.tag, "Airlock", StringComparison.Ordinal))
             {
-                Part nearest = t.GetComponent<Part>();
-                if (nearest != null) return nearest == owner;
+                return false;
+            }
+
+            for (var t = c.transform; t != null; t = t.parent)
+            {
+                var nearest = t.GetComponent<Part>();
+                if (nearest != null)
+                {
+                    return nearest == owner;
+                }
             }
             return false;
         }
@@ -138,15 +158,30 @@ namespace PartSculptor
         // or disabled deployment geometry.
         private void CheckWeldLadders(string phase)
         {
-            if (part == null || !HighLogic.LoadedSceneIsFlight) return;
-            int count = 0;
-            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            if (part == null || !HighLogic.LoadedSceneIsFlight)
             {
-                if (c == null || !c.isTrigger || c.gameObject.tag != "Ladder") continue;
+                return;
+            }
+
+            int count = 0;
+            foreach (var c in part.GetComponentsInChildren<Collider>(true))
+            {
+                if (c == null || !c.isTrigger || c.gameObject.tag != "Ladder")
+                {
+                    continue;
+                }
+
                 Part owner = null;
-                for (Transform t = c.transform; t != null && owner == null; t = t.parent)
+                for (var t = c.transform; t != null && owner == null; t = t.parent)
+                {
                     owner = t.GetComponent<Part>();
-                if (owner != part) continue;
+                }
+
+                if (owner != part)
+                {
+                    continue;
+                }
+
                 if (c.enabled && c.gameObject.activeInHierarchy)
                 {
                     c.gameObject.layer = 21;
@@ -160,19 +195,34 @@ namespace PartSculptor
 
         private void CheckWeldAirlock(string phase)
         {
-            if (part == null || part.CrewCapacity <= 0) return;
+            if (part == null || part.CrewCapacity <= 0)
+            {
+                return;
+            }
+
             try
             {
-                Transform prior = part.airlock;
+                var prior = part.airlock;
                 Transform candidate = null;
                 bool valid = false;
                 int count = 0;
-                foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+                foreach (var c in part.GetComponentsInChildren<Collider>(true))
                 {
-                    if (!IsOwnedHatch(part, c)) continue;
+                    if (!IsOwnedHatch(part, c))
+                    {
+                        continue;
+                    }
+
                     ++count;
-                    if (candidate == null) candidate = c.transform;
-                    if (c.transform == prior) valid = true;
+                    if (candidate == null)
+                    {
+                        candidate = c.transform;
+                    }
+
+                    if (c.transform == prior)
+                    {
+                        valid = true;
+                    }
                 }
                 if (!valid && candidate != null)
                 {
@@ -198,23 +248,38 @@ namespace PartSculptor
                 {
                     try
                     {
-                        var names = new List<string>();
-                        foreach (PartModule module in part.Modules)
+                        List<string> names = new List<string>();
+                        foreach (var module in part.Modules)
                         {
-                            var animation = module as ModuleAnimateGeneric;
-                            if (animation != null) names.Add(animation.animationName);
-                            var light = module as ModuleLight;
+                            ModuleAnimateGeneric animation = module as ModuleAnimateGeneric;
+                            if (animation != null)
+                            {
+                                names.Add(animation.animationName);
+                            }
+
+                            ModuleLight light = module as ModuleLight;
                             if (light != null)
                             {
-                                if (!string.IsNullOrEmpty(light.animationName)) names.Add(light.animationName);
+                                if (!string.IsNullOrEmpty(light.animationName))
+                                {
+                                    names.Add(light.animationName);
+                                }
+
                                 GeometryLog.Info("[weld-light] loaded " + part.name + "; lightName=" + light.lightName +
                                     "; animationName=" + light.animationName + "; boundLights=" + (light.lights == null ? 0 : light.lights.Count));
                             }
                         }
                         if (part.partInfo != null && part.partInfo.partConfig != null)
-                            foreach (ConfigNode group in part.partInfo.partConfig.GetNodes("MODULE"))
+                        {
+                            foreach (var group in part.partInfo.partConfig.GetNodes("MODULE"))
+                            {
                                 if (group.GetValue("name") == "ModuleAnimationGroup" || WeldedPartExporter.IsAnimatedWeldRcs(group))
+                                {
                                     names.AddRange(WeldedPartExporter.WeldConfiguredAnimationNames(group));
+                                }
+                            }
+                        }
+
                         WeldedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
                             "part OnStartFinished " + part.name, part);
                     }
@@ -241,25 +306,41 @@ namespace PartSculptor
         }
         private void InitializeWeldLightEmission()
         {
-            if (weldLensesInitialized || part == null || part.Modules == null) return;
+            if (weldLensesInitialized || part == null || part.Modules == null)
+            {
+                return;
+            }
+
             weldLensesInitialized = true;
-            if (string.IsNullOrEmpty(lightEmissionFallback)) return;
-            var ids = new HashSet<string>(lightEmissionFallback.Split(','), StringComparer.Ordinal);
-            foreach (PartModule module in part.Modules)
+            if (string.IsNullOrEmpty(lightEmissionFallback))
+            {
+                return;
+            }
+
+            HashSet<string> ids = new HashSet<string>(lightEmissionFallback.Split(','), StringComparer.Ordinal);
+            foreach (var module in part.Modules)
             {
                 ModuleLight light = module as ModuleLight;
                 if (light == null || !ids.Contains(light.moduleID) || !light.useAutoDim || light.useAnimationDim ||
                     !light.castLight || !string.IsNullOrEmpty(light.animationName) || !string.IsNullOrEmpty(light.colorChanger) ||
-                    string.IsNullOrEmpty(light.lightMeshRendererName)) continue;
+                    string.IsNullOrEmpty(light.lightMeshRendererName))
+                {
+                    continue;
+                }
+
                 MeshRenderer lens = null;
                 int count = 0;
-                foreach (MeshRenderer renderer in part.GetComponentsInChildren<MeshRenderer>(false))
+                foreach (var renderer in part.GetComponentsInChildren<MeshRenderer>(false))
                 {
-                    if (!IsOwnedWeldLightObject(part, renderer) || renderer.name != light.lightMeshRendererName) continue;
+                    if (!IsOwnedWeldLightObject(part, renderer) || renderer.name != light.lightMeshRendererName)
+                    {
+                        continue;
+                    }
+
                     ++count;
                     lens = renderer;
                 }
-                Material[] slots = lens == null ? null : lens.sharedMaterials;
+                var slots = lens?.sharedMaterials;
                 if (count != 1 || slots == null || slots.Length != 1 || slots[0] == null || !slots[0].HasProperty("_EmissiveColor"))
                 {
                     GeometryLog.Info("[weld-light] emissive fallback skipped: missing/ambiguous/unsupported lens; moduleID=" + light.moduleID);
@@ -268,12 +349,19 @@ namespace PartSculptor
                 // The export assigns unique IDs and names; do not accept a manual
                 // edit that assigns another controller's lens to the same renderer.
                 int controllerCount = 0;
-                foreach (PartModule otherModule in part.Modules)
+                foreach (var otherModule in part.Modules)
                 {
                     ModuleLight other = otherModule as ModuleLight;
-                    if (other != null && (other.moduleID == light.moduleID || other.lightMeshRendererName == lens.name)) ++controllerCount;
+                    if (other != null && (other.moduleID == light.moduleID || other.lightMeshRendererName == lens.name))
+                    {
+                        ++controllerCount;
+                    }
                 }
-                if (controllerCount != 1) continue;
+                if (controllerCount != 1)
+                {
+                    continue;
+                }
+
                 weldLenses.Add(new WeldLensBinding { Controller = light, Renderer = lens });
                 GeometryLog.Info("[weld-light] emissive fallback bound; moduleID=" + light.moduleID + "; lens=" + lens.name +
                     "; shader=" + slots[0].shader.name + "; materialEmission=" + slots[0].GetColor("_EmissiveColor"));
@@ -281,27 +369,50 @@ namespace PartSculptor
         }
         private void UpdateWeldLightEmission()
         {
-            if (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight) return;
-            if (string.IsNullOrEmpty(lightEmissionFallback)) return;
-            InitializeWeldLightEmission();
-            foreach (WeldLensBinding binding in weldLenses)
+            if (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight)
             {
-                ModuleLight light = binding.Controller;
-                MeshRenderer lens = binding.Renderer;
-                if (light == null || lens == null || light.lights == null) continue;
+                return;
+            }
+
+            if (string.IsNullOrEmpty(lightEmissionFallback))
+            {
+                return;
+            }
+
+            InitializeWeldLightEmission();
+            foreach (var binding in weldLenses)
+            {
+                var light = binding.Controller;
+                var lens = binding.Renderer;
+                if (light == null || lens == null || light.lights == null)
+                {
+                    continue;
+                }
+
                 Color emission = new Color(0, 0, 0, 0);
                 float brightest = 0;
                 // Actual lamp state follows blinking and power availability; do not
                 // force the light on merely because its PAW isOn flag is true.
                 for (int i = 0; i < light.lights.Count; ++i)
                 {
-                    Light lamp = light.lights[i];
-                    if (!IsOwnedWeldLightObject(part, lamp) || !lamp.enabled || !lamp.gameObject.activeInHierarchy) continue;
+                    var lamp = light.lights[i];
+                    if (!IsOwnedWeldLightObject(part, lamp) || !lamp.enabled || !lamp.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
                     float full = 1f;
                     if (light.brightnessLevels != null && i < light.brightnessLevels.Count && light.brightnessLevels[i] > 0)
+                    {
                         full = light.brightnessLevels[i];
+                    }
+
                     float fraction = Mathf.Clamp01(lamp.intensity / full);
-                    if (float.IsNaN(fraction) || fraction <= brightest) continue;
+                    if (float.IsNaN(fraction) || fraction <= brightest)
+                    {
+                        continue;
+                    }
+
                     brightest = fraction;
                     emission = new Color(lamp.color.r * fraction, lamp.color.g * fraction, lamp.color.b * fraction, fraction);
                 }
@@ -309,10 +420,20 @@ namespace PartSculptor
                 // must survive). A per-material block overrides the renderer block.
                 lens.GetPropertyBlock(binding.Block, 0);
                 bool perMaterial = !binding.Block.isEmpty;
-                if (!perMaterial) lens.GetPropertyBlock(binding.Block);
+                if (!perMaterial)
+                {
+                    lens.GetPropertyBlock(binding.Block);
+                }
+
                 binding.Block.SetColor("_EmissiveColor", emission);
-                if (perMaterial) lens.SetPropertyBlock(binding.Block, 0);
-                else lens.SetPropertyBlock(binding.Block);
+                if (perMaterial)
+                {
+                    lens.SetPropertyBlock(binding.Block, 0);
+                }
+                else
+                {
+                    lens.SetPropertyBlock(binding.Block);
+                }
                 // Bounded change diagnostics, not a message on every dimming frame.
                 if (!binding.LoggedColor || (binding.LastColor.maxColorComponent <= 0) != (emission.maxColorComponent <= 0))
                 {
@@ -335,12 +456,23 @@ namespace PartSculptor
             if (!flightEvaChecked && HighLogic.LoadedSceneIsFlight && FlightGlobals.ready && part != null && !part.packed)
             {
                 flightEvaChecked = true;
-                if (rcsDiagnostics) InspectWeldRcs();
+                if (rcsDiagnostics)
+                {
+                    InspectWeldRcs();
+                }
+
                 CheckWeldAirlock("flight ready");
                 CheckWeldLadders("flight ready");
-                if (part.CrewCapacity > 0) LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
+                if (part.CrewCapacity > 0)
+                {
+                    LogGeometryInventory(part, part.transform, "weld-loaded", "flight ready");
+                }
             }
-            if (rcsDiagnostics) SampleWeldRcs();
+            if (rcsDiagnostics)
+            {
+                SampleWeldRcs();
+            }
+
             SampleWeldPhysicsStartup();
             SampleWeldFlight();
         }
@@ -348,8 +480,8 @@ namespace PartSculptor
 
     public partial class ModulePartSculptor : PartModule, IPartMassModifier, IPartCostModifier
     {
-        const string GROUP = "PartSculptor";
-        const string GROUP_TITLE = "PartSculptor";
+        private const string GROUP = "PartSculptor";
+        private const string GROUP_TITLE = "PartSculptor";
 
         // Preserve each KSP field/event's original runtime visibility so
         // restrictive modules and non-PAW actions do not become exposed.
@@ -362,28 +494,37 @@ namespace PartSculptor
         internal static void SetPAWControlsHidden(bool hidden)
         {
             Settings.HidePartSculptorPAWControls = hidden;
-            foreach (ModulePartSculptor module in editorModules)
-                if (module != null) module.ApplyPAWControlsVisibility();
+            foreach (var module in editorModules)
+            {
+                module?.ApplyPAWControlsVisibility();
+            }
         }
 
         private void ApplyPAWControlsVisibility()
         {
             if (!initialized || !HighLogic.LoadedSceneIsEditor || Fields == null || Events == null)
+            {
                 return;
+            }
+
             bool hide = Settings.HidePartSculptorPAWControls;
             if (hide && !pawControlsHidden)
             {
                 pawFieldsBeforeHide.Clear();
                 pawEventsBeforeHide.Clear();
-                foreach (BaseField field in Fields)
+                foreach (var field in Fields)
                 {
                     pawFieldsBeforeHide[field] = field.guiActiveEditor;
                     field.guiActiveEditor = false;
                 }
-                foreach (BaseEvent action in Events)
+                foreach (var action in Events)
                 {
                     if (action == Events["ToggleControlsWindow"] ||
-                        action == Events["WeldParts"]) continue;
+                        action == Events["WeldParts"])
+                    {
+                        continue;
+                    }
+
                     pawEventsBeforeHide[action] = action.guiActiveEditor;
                     action.guiActiveEditor = false;
                 }
@@ -391,19 +532,27 @@ namespace PartSculptor
             }
             else if (!hide && pawControlsHidden)
             {
-                foreach (KeyValuePair<BaseField, bool> field in pawFieldsBeforeHide)
+                foreach (var field in pawFieldsBeforeHide)
+                {
                     field.Key.guiActiveEditor = field.Value;
-                foreach (KeyValuePair<BaseEvent, bool> action in pawEventsBeforeHide)
+                }
+
+                foreach (var action in pawEventsBeforeHide)
+                {
                     action.Key.guiActiveEditor = action.Value;
+                }
+
                 pawFieldsBeforeHide.Clear();
                 pawEventsBeforeHide.Clear();
                 pawControlsHidden = false;
                 // Career restrictions change dynamically; apply the live state.
-                BaseField career = Fields["displayCareerLimits"];
+                var career = Fields["displayCareerLimits"];
                 if (career != null)
+                {
                     career.guiActiveEditor = Settings.EnableCareerLimits &&
                         HighLogic.CurrentGame != null &&
                         HighLogic.CurrentGame.Mode == Game.Modes.CAREER;
+                }
             }
             if (WheelProportionsRequired)
             {
@@ -411,21 +560,31 @@ namespace PartSculptor
                 Events["SwapXZ"].guiActiveEditor = false;
             }
             // Keep the controls-window opener and welding action visible in the editor.
-            BaseEvent opener = Events["ToggleControlsWindow"];
-            if (opener != null) opener.guiActiveEditor = true;
-            BaseEvent weld = Events["WeldParts"];
-            if (weld != null) weld.guiActiveEditor = true;
+            var opener = Events["ToggleControlsWindow"];
+            if (opener != null)
+            {
+                opener.guiActiveEditor = true;
+            }
+
+            var weld = Events["WeldParts"];
+            if (weld != null)
+            {
+                weld.guiActiveEditor = true;
+            }
+
             if (part != null && part.PartActionWindow != null)
+            {
                 part.PartActionWindow.displayDirty = true;
+            }
         }
         // Attribute defaults only; real limits come from Settings at runtime.
-        const float MIN = 0.05f;
-        const float MAX = 100f;
+        private const float MIN = 0.05f;
+        private const float MAX = 100f;
 
         // Default PAW group state is chosen when the DLL is compiled.
         // Debug builds show the controls; Release builds start collapsed.
 #if DEBUG
-        const bool PAW_START_COLLAPSED = false;
+        private const bool PAW_START_COLLAPSED = false;
 #else
         const bool PAW_START_COLLAPSED = true;
 #endif
@@ -438,7 +597,7 @@ namespace PartSculptor
         // If matching is also enabled, copying takes precedence for live edits;
         // ordinary new-part placement still uses geometry matching.
         public static bool CopyAttachedMorphStepsGlobal;
-        static bool globalInit;
+        private static bool globalInit;
 
         [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Scale X (width)", guiFormat = "F3",
             groupName = GROUP, groupDisplayName = GROUP_TITLE, groupStartCollapsed = PAW_START_COLLAPSED)]
@@ -468,8 +627,11 @@ namespace PartSculptor
         public bool lockAxes = false;
 
         // Mandatory wheel lock is separate from the saved user preference.
-        internal bool WheelProportionsRequired { get; private set; }
-        internal bool ProportionsLocked { get { return WheelProportionsRequired || lockAxes; } }
+        internal bool WheelProportionsRequired
+        {
+            get; private set;
+        }
+        internal bool ProportionsLocked => WheelProportionsRequired || lockAxes;
 
         internal static bool IsWheelModuleName(string name)
         {
@@ -487,8 +649,12 @@ namespace PartSculptor
         // ordinary scaling controls; the user's own axis locks still apply.
         private static bool AllowsUnlockedWheelScaling(ConfigNode config)
         {
-            if (config == null) return false;
-            foreach (ConfigNode module in config.GetNodes("MODULE"))
+            if (config == null)
+            {
+                return false;
+            }
+
+            foreach (var module in config.GetNodes("MODULE"))
             {
                 string name = module.GetValue("name");
                 if (string.Equals(name, "KSPWheelBrakes", StringComparison.OrdinalIgnoreCase) ||
@@ -496,51 +662,71 @@ namespace PartSculptor
                 {
                     bool locked;
                     if (bool.TryParse(module.GetValue("brakesLocked"), out locked) && locked)
+                    {
                         return true;
+                    }
                 }
                 if (string.Equals(name, "ModuleWheelBase", StringComparison.OrdinalIgnoreCase) &&
                     string.Equals((module.GetValue("wheelType") ?? "").Trim(), "LEG",
                         StringComparison.OrdinalIgnoreCase))
+                {
                     return true;
+                }
             }
             return false;
         }
 
         private void DetectWheelProportions()
         {
-            if (part == null) return;
+            if (part == null)
+            {
+                return;
+            }
             // Re-evaluate at both startup passes. An exception is permission
             // to unlock, not a reason to require proportional scaling.
             // Never let an earlier detection latch the mandatory lock on.
             WheelProportionsRequired = false;
-            ConfigNode config = part.partInfo == null ? null : part.partInfo.partConfig;
+            var config = part.partInfo?.partConfig;
             if (AllowsUnlockedWheelScaling(config))
+            {
                 return;
+            }
             // Loaded MODULE definitions are available even before all live
             // wheel modules and collider components have initialized.
             if (config != null)
-                foreach (ConfigNode module in config.GetNodes("MODULE"))
+            {
+                foreach (var module in config.GetNodes("MODULE"))
+                {
                     if (IsWheelModuleName(module.GetValue("name")))
                     {
                         WheelProportionsRequired = true;
                         return;
                     }
-            foreach (PartModule module in part.Modules)
+                }
+            }
+
+            foreach (var module in part.Modules)
+            {
                 if (module != null && (IsWheelModuleName(module.moduleName) ||
                     IsWheelModuleName(module.GetType().Name)))
                 {
                     WheelProportionsRequired = true;
                     break;
                 }
+            }
             // KSPWheelCollider can be a component rather than a PartModule.
             if (!WheelProportionsRequired)
-                foreach (Component component in part.GetComponentsInChildren<Component>(true))
+            {
+                foreach (var component in part.GetComponentsInChildren<Component>(true))
+                {
                     if (component != null && IsWheelModuleName(component.GetType().Name) &&
                         component.GetComponentInParent<Part>() == part)
                     {
                         WheelProportionsRequired = true;
                         break;
                     }
+                }
+            }
         }
 
         [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Stretch children",
@@ -601,12 +787,10 @@ namespace PartSculptor
         private const string PROCEDURAL_VERTEX_NODE = "PARTSCULPTOR_PROCEDURAL_VERTEX";
         private List<ProceduralVertex> proceduralVertices = new List<ProceduralVertex>();
         private double proceduralVertexVolumeFactor = 1d;
-        internal IList<ProceduralVertex> ProceduralVertices { get { return proceduralVertices.AsReadOnly(); } }
-        internal bool HasProceduralGeometry { get { return proceduralRings.Count != 0 || proceduralVertices.Count != 0; } }
-        internal IList<ProceduralRing> ProceduralRings
-        { get { return proceduralRings.AsReadOnly(); } }
-        internal int ProceduralAddedVertices
-        { get { return faceMorph != null ? faceMorph.ProceduralVertexCount : 0; } }
+        internal IList<ProceduralVertex> ProceduralVertices => proceduralVertices.AsReadOnly();
+        internal bool HasProceduralGeometry => proceduralRings.Count != 0 || proceduralVertices.Count != 0;
+        internal IList<ProceduralRing> ProceduralRings => proceduralRings.AsReadOnly();
+        internal int ProceduralAddedVertices => faceMorph != null ? faceMorph.ProceduralVertexCount : 0;
 
         // Optional GameData behavior presets. No TweakScale PartModule is
         // required: these names resolve against TWEAKSCALEBEHAVIOR configs.
@@ -722,37 +906,37 @@ namespace PartSculptor
             options = new string[] { "1x uniform" })]
         public string scalePreset = "1x uniform";
 
-        string lastAppliedPreset = "1x uniform";
-        bool lastAppliedRelative;
+        private string lastAppliedPreset = "1x uniform";
+        private bool lastAppliedRelative;
         // The PAW choice starts with only 1x in its attribute. Keep the saved
         // identity separate until the full catalog and saved axes are ready.
-        string loadedPresetDisplay;
-        bool presetRestorePending;
-        bool refreshingPresetOptions;
-        internal string LastAppliedPreset { get { return lastAppliedPreset; } }
-        internal bool LastAppliedRelative { get { return lastAppliedRelative; } }
+        private string loadedPresetDisplay;
+        private bool presetRestorePending;
+        private bool refreshingPresetOptions;
+        internal string LastAppliedPreset => lastAppliedPreset;
+        internal bool LastAppliedRelative => lastAppliedRelative;
 
         // Last values seen by the field callbacks (used for proportional lock).
         // OnLoad sees whether an existing craft explicitly persisted its lock
         // setting; settings defaults must never overwrite that choice.
-        bool hasSavedLockAxes;
-        bool hasSavedLockMorphXZ;
-        float lastX = 1f, lastY = 1f, lastZ = 1f;
-        bool lastLoggedLockAxes;
+        private bool hasSavedLockAxes;
+        private bool hasSavedLockMorphXZ;
+        private float lastX = 1f, lastY = 1f, lastZ = 1f;
+        private bool lastLoggedLockAxes;
 
-        Transform model;
-        Vector3 prefabModelScale = Vector3.one;
-        readonly Dictionary<string, Vector3> prefabNodePos = new Dictionary<string, Vector3>();
-        readonly Dictionary<string, Vector3> prefabNodeOrigPos = new Dictionary<string, Vector3>();
-        readonly Dictionary<string, Vector3> prefabNodeOrientation = new Dictionary<string, Vector3>();
-        readonly Dictionary<string, int> prefabNodeSize = new Dictionary<string, int>();
-        Vector3 prefabSrfPos;
-        Vector3 prefabSrfOrientation;
-        int prefabSrfSize;
-        bool hasSrfNode;
+        private Transform model;
+        private Vector3 prefabModelScale = Vector3.one;
+        private readonly Dictionary<string, Vector3> prefabNodePos = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, Vector3> prefabNodeOrigPos = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, Vector3> prefabNodeOrientation = new Dictionary<string, Vector3>();
+        private readonly Dictionary<string, int> prefabNodeSize = new Dictionary<string, int>();
+        private Vector3 prefabSrfPos;
+        private Vector3 prefabSrfOrientation;
+        private int prefabSrfSize;
+        private bool hasSrfNode;
         // Source (pre-stretch), scaled (pre-morph), and final node poses.
         // Persisted independently from B9 subtype-specific native baselines.
-        readonly NodeGeometryHistory nodeHistory = new NodeGeometryHistory();
+        private readonly NodeGeometryHistory nodeHistory = new NodeGeometryHistory();
         // Stock Breaking Ground servo nodes are pose-dependent, not foreign
         // native baselines. Discover the DLC type without a hard dependency.
         // Persist the units used by saved stock piston targets/soft limits.
@@ -765,31 +949,37 @@ namespace PartSculptor
         private float pistonDiagnosticNext;
         private int pistonDiagnosticSamples;
         private string pistonDiagnosticLast;
-        PartModule stockServo;
-        FieldInfo servoNodesField;
-        readonly HashSet<string> servoConfiguredMovingIds = new HashSet<string>(StringComparer.Ordinal);
-        string servoConfiguredTransformName;
-        MethodInfo servoMovingObjectMethod;
-        Transform prefabServoMoving;
-        Transform liveServoConfiguredTransform;
-        bool servoMappingWarning;
-        readonly HashSet<string> servoPrefabNodeIds = new HashSet<string>(StringComparer.Ordinal);
-        readonly HashSet<string> servoRestoredNodeIds = new HashSet<string>(StringComparer.Ordinal);
-        int geometryInitializedFrame;
+        private PartModule stockServo;
+        private FieldInfo servoNodesField;
+        private readonly HashSet<string> servoConfiguredMovingIds = new HashSet<string>(StringComparer.Ordinal);
+        private string servoConfiguredTransformName;
+        private MethodInfo servoMovingObjectMethod;
+        private Transform prefabServoMoving;
+        private Transform liveServoConfiguredTransform;
+        private bool servoMappingWarning;
+        private readonly HashSet<string> servoPrefabNodeIds = new HashSet<string>(StringComparer.Ordinal);
+        private readonly HashSet<string> servoRestoredNodeIds = new HashSet<string>(StringComparer.Ordinal);
+        private int geometryInitializedFrame;
         private bool flightProceduralRestorePending;
         private bool flightStaticGeometryPrepared;
         private int flightGeometryRetries;
         private const int MaxFlightGeometryRetries = 4;
-        bool initialized;
+        private bool initialized;
         private bool ignoredKerbalOrFlag;
 
         private static bool IsKerbalOrFlagName(string name)
         {
-            if (string.IsNullOrEmpty(name)) return false;
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
             // Runtime GameObjects can have the Unity clone suffix; the
             // AvailablePart name normally has no suffix.
             if (name.EndsWith("(Clone)", StringComparison.OrdinalIgnoreCase))
+            {
                 name = name.Substring(0, name.Length - "(Clone)".Length);
+            }
+
             return name.StartsWith("kerbalEVA", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("flag", StringComparison.OrdinalIgnoreCase) ||
                 name.Equals("FlagSite", StringComparison.OrdinalIgnoreCase) ||
@@ -798,43 +988,63 @@ namespace PartSculptor
 
         private static bool IsKerbalOrFlagPart(Part candidate)
         {
-            if (candidate == null) return false;
+            if (candidate == null)
+            {
+                return false;
+            }
+
             if (IsKerbalOrFlagName(candidate.name) ||
                 (candidate.partInfo != null && IsKerbalOrFlagName(candidate.partInfo.name)))
+            {
                 return true;
+            }
             // Class checks also catch renamed/modded EVA Kerbals and flags.
             // FlagDecal alone is NOT an exclusion: pods and other ordinary
             // spacecraft parts often display a mission flag.
             if (candidate.Modules != null)
-                foreach (PartModule module in candidate.Modules)
+            {
+                foreach (var module in candidate.Modules)
+                {
                     if (module is KerbalEVA || module is FlagSite ||
-                        module is FlagDecalBackground) return true;
+                        module is FlagDecalBackground)
+                    {
+                        return true;
+                    }
+                }
+            }
+
             return false;
         }
 
-        private bool IgnoreKerbalOrFlag
-        {
-            get { return ignoredKerbalOrFlag || (!initialized && IsKerbalOrFlagPart(part)); }
-        }
+        private bool IgnoreKerbalOrFlag => ignoredKerbalOrFlag || (!initialized && IsKerbalOrFlagPart(part));
 
         private bool SkipKerbalOrFlagStartup()
         {
-            if (!IgnoreKerbalOrFlag) return false;
+            if (!IgnoreKerbalOrFlag)
+            {
+                return false;
+            }
+
             ignoredKerbalOrFlag = true;
             initialized = false;
             if (Fields != null)
-                foreach (BaseField field in Fields)
+            {
+                foreach (var field in Fields)
                 {
                     field.guiActive = false;
                     field.guiActiveEditor = false;
                 }
+            }
+
             if (Events != null)
-                foreach (BaseEvent action in Events)
+            {
+                foreach (var action in Events)
                 {
                     action.guiActive = false;
                     action.guiActiveEditor = false;
                     action.active = false;
                 }
+            }
             // Disable Unity callbacks and KSP module processing. Explicit
             // mass/cost guards below cover queries even if KSP ignores this flag.
             isEnabled = false;
@@ -843,40 +1053,44 @@ namespace PartSculptor
         }
 
 
-        enum NodeApplyReason
+        private enum NodeApplyReason
         {
             User,       // explicit scaling or ordinary symmetry/undo change
             Load,       // initialization and silent model repairs
             TweakScale, // TweakScale has already rewritten its node positions
             Foreign     // a third-party module has replaced attachment nodes
         }
-        readonly NodeAttachWatcher nodeAttachWatcher = new NodeAttachWatcher();
-        readonly AttachmentLoadFix attachmentFix = new AttachmentLoadFix();
-        internal AttachmentLoadFix AttachmentFix { get { return attachmentFix; } }
+        private readonly NodeAttachWatcher nodeAttachWatcher = new NodeAttachWatcher();
+        private readonly AttachmentLoadFix attachmentFix = new AttachmentLoadFix();
+        internal AttachmentLoadFix AttachmentFix => attachmentFix;
         internal bool AttachmentReady
         {
             get
             {
-                if (model == null) return true;
-                if (!initialized || b9SubtypeChangePending) return false;
+                if (model == null)
+                {
+                    return true;
+                }
+
+                if (!initialized || b9SubtypeChangePending)
+                {
+                    return false;
+                }
                 // Do not align children against nodes which B9 has just
                 // replaced but PartSculptor has not yet restored to the
                 // selected subtype's stretched/morphed coordinates.
                 return !nodeHistory.ChangedExternally(part);
             }
         }
-        internal bool HasStretchedGeometry
-        {
-            get { return initialized && (Mathf.Abs(scaleX - 1f) > 0.0001f ||
+        internal bool HasStretchedGeometry => initialized && (Mathf.Abs(scaleX - 1f) > 0.0001f ||
                 Mathf.Abs(scaleY - 1f) > 0.0001f ||
-                Mathf.Abs(scaleZ - 1f) > 0.0001f); }
-        }
+                Mathf.Abs(scaleZ - 1f) > 0.0001f);
 
         // Per-instance tracking prevents switchers which replace resources from
         // inheriting the capacity of a previously selected tank configuration.
         // Resource modules own their native (including TweakScale) capacities;
         // this module owns ONLY the additional X*Y*Z multiplier.
-        sealed class ResourceScaleData
+        private sealed class ResourceScaleData
         {
             public PartResource resource;
             public string name;
@@ -884,46 +1098,46 @@ namespace PartSculptor
             public double lastWrittenCapacity;   // detects writes by another module
         }
 
-        readonly Dictionary<PartResource, ResourceScaleData> liveResourceScale =
+        private readonly Dictionary<PartResource, ResourceScaleData> liveResourceScale =
             new Dictionary<PartResource, ResourceScaleData>();
-        readonly Dictionary<string, double> savedResourceBases =
+        private readonly Dictionary<string, double> savedResourceBases =
             new Dictionary<string, double>();
-        readonly Dictionary<string, double> prefabResourceCapacity =
+        private readonly Dictionary<string, double> prefabResourceCapacity =
             new Dictionary<string, double>();
-        bool resourcesInitialized;
-        bool resourceCheckPending;
-        bool resourceDisplayDirty;
-        bool hasDynamicResourceProvider;
-        float nextResourceCheckTime;
-        int nextGeometryCheckFrame;
-        Vector3 lastAcceptedScale = Vector3.one;
-        string restrictedReason;
-        string limitWarning = "";
-        string lastLoggedWarning = "";
-        bool writingResources;
-        bool changeAlreadyValidated;
-        PartExponentScaler exponentScaler;
-        CrewCapacityScaling crewCapacityScaling;
-        EngineEffectScaling visualEffects;
-        DockingPortScaling dockingPorts;
-        FaceMorphSupport faceMorph;
+        private bool resourcesInitialized;
+        private bool resourceCheckPending;
+        private bool resourceDisplayDirty;
+        private bool hasDynamicResourceProvider;
+        private float nextResourceCheckTime;
+        private int nextGeometryCheckFrame;
+        private Vector3 lastAcceptedScale = Vector3.one;
+        private string restrictedReason;
+        private string limitWarning = "";
+        private string lastLoggedWarning = "";
+        private bool writingResources;
+        private bool changeAlreadyValidated;
+        private PartExponentScaler exponentScaler;
+        private CrewCapacityScaling crewCapacityScaling;
+        private EngineEffectScaling visualEffects;
+        private DockingPortScaling dockingPorts;
+        private FaceMorphSupport faceMorph;
         // Temporary, independently cloned mesh assets on KSP Alt-copy/symmetry.
         private List<Mesh> copiedMorphMeshInstances;
-        readonly ScaledValuesWindow scaledValuesWindow = new ScaledValuesWindow();
+        private readonly ScaledValuesWindow scaledValuesWindow = new ScaledValuesWindow();
 
         // A single ship notification is delivered after ALL direct, symmetry,
         // and descendant edits in the current frame. Avoid re-triggering our
         // own resource checks on every part during this notification.
-        static bool shipNotificationPending;
-        static bool dispatchingShipNotification;
-        static int shipNotificationQueuedFrame;
+        private static bool shipNotificationPending;
+        private static bool dispatchingShipNotification;
+        private static int shipNotificationQueuedFrame;
 
         // Only one editor event subscription for the entire mod, regardless
         // of craft part count. A second (usually small) set contains tanks
         // whose module can rewrite resource capacities.
-        static readonly HashSet<ModulePartSculptor> editorModules =
+        private static readonly HashSet<ModulePartSculptor> editorModules =
             new HashSet<ModulePartSculptor>();
-        static readonly HashSet<ModulePartSculptor> dynamicEditorModules =
+        private static readonly HashSet<ModulePartSculptor> dynamicEditorModules =
             new HashSet<ModulePartSculptor>();
 
         // KSP's EventData.Add does not accept static method delegates:
@@ -931,7 +1145,7 @@ namespace PartSculptor
         // Keep one long-lived INSTANCE target, so we still subscribe once
         // for the whole mod without binding the listener to any individual
         // part that might be deleted while others remain in the editor.
-        sealed class EditorShipModifiedListener
+        private sealed class EditorShipModifiedListener
         {
             public void OnShipModified(ShipConstruct ship)
             {
@@ -944,49 +1158,49 @@ namespace PartSculptor
             }
         }
 
-        static readonly EditorShipModifiedListener editorShipModifiedListener =
+        private static readonly EditorShipModifiedListener editorShipModifiedListener =
             new EditorShipModifiedListener();
-        static bool editorShipListenerRegistered;
-        static bool editorPlacedListenerRegistered;
+        private static bool editorShipListenerRegistered;
+        private static bool editorPlacedListenerRegistered;
 
         // Legacy saves store the total multiplier, not just nonuniform stretch.
         // Saved explicitly in OnSave/OnLoad; double is not a reliable KSPField.
         public double lastAppliedResourceVolume = 1d;
-        const string RESOURCE_NODE = "PARTSCULPTOR_RESOURCE";
-        const string B9_RESOURCE_NODE = "PARTSCULPTOR_B9_RESOURCE";
-        const string B9_VOLUME_NODE = "PARTSCULPTOR_B9_BASE_VOLUME";
-        const string B9_PARENT_VOLUME_NODE = "PARTSCULPTOR_B9_PARENT_VOLUME";
+        private const string RESOURCE_NODE = "PARTSCULPTOR_RESOURCE";
+        private const string B9_RESOURCE_NODE = "PARTSCULPTOR_B9_RESOURCE";
+        private const string B9_VOLUME_NODE = "PARTSCULPTOR_B9_BASE_VOLUME";
+        private const string B9_PARENT_VOLUME_NODE = "PARTSCULPTOR_B9_PARENT_VOLUME";
         // Native, signed volumeAddedToParent for every B9 child subtype.
-        readonly Dictionary<string, double> b9ParentVolumes =
+        private readonly Dictionary<string, double> b9ParentVolumes =
             new Dictionary<string, double>(StringComparer.Ordinal);
         // Baseline per B9 switcher, independent of selected subtype.
-        readonly Dictionary<string, double> b9BaseVolumes =
+        private readonly Dictionary<string, double> b9BaseVolumes =
             new Dictionary<string, double>(StringComparer.Ordinal);
-        const string B9_NODE_BASELINE = "PARTSCULPTOR_B9_NODE";
-        sealed class B9NodeData
+        private const string B9_NODE_BASELINE = "PARTSCULPTOR_B9_NODE";
+        private sealed class B9NodeData
         {
             public Vector3 position;
             public Vector3 original;
             public Vector3 orientation;
             public int size;
         }
-        readonly Dictionary<string, B9NodeData> b9NodeBaselines =
+        private readonly Dictionary<string, B9NodeData> b9NodeBaselines =
             new Dictionary<string, B9NodeData>(StringComparer.Ordinal);
         // Stack nodes with immutable NODE positions defined by B9 config.
         // Their native baselines must not be re-adopted from the other subtype.
-        readonly HashSet<string> b9ConfiguredStackNodes =
+        private readonly HashSet<string> b9ConfiguredStackNodes =
             new HashSet<string>(StringComparer.Ordinal);
-        static string B9NodeKey(string signature, string name)
+        private static string B9NodeKey(string signature, string name)
         {
             return B9PartSwitchSupport.ResourceKey(signature, name);
         }
-        static void SaveB9Vector(ConfigNode node, string prefix, Vector3 value)
+        private static void SaveB9Vector(ConfigNode node, string prefix, Vector3 value)
         {
             node.AddValue(prefix + "X", value.x.ToString("R", CultureInfo.InvariantCulture));
             node.AddValue(prefix + "Y", value.y.ToString("R", CultureInfo.InvariantCulture));
             node.AddValue(prefix + "Z", value.z.ToString("R", CultureInfo.InvariantCulture));
         }
-        static bool ReadB9Vector(ConfigNode node, string prefix, out Vector3 result)
+        private static bool ReadB9Vector(ConfigNode node, string prefix, out Vector3 result)
         {
             result = Vector3.zero;
             float x, y, z;
@@ -998,95 +1212,111 @@ namespace PartSculptor
                     CultureInfo.InvariantCulture, out z) ||
                 float.IsInfinity(x) || float.IsNaN(x) ||
                 float.IsInfinity(y) || float.IsNaN(y) ||
-                float.IsInfinity(z) || float.IsNaN(z)) return false;
+                float.IsInfinity(z) || float.IsNaN(z))
+            {
+                return false;
+            }
+
             result = new Vector3(x, y, z);
             return true;
         }
 
         // Native capacities are keyed by the complete B9 subtype combination
         // so returning to an earlier subtype cannot compound its volume.
-        readonly Dictionary<string, double> b9ResourceBaselines =
+        private readonly Dictionary<string, double> b9ResourceBaselines =
             new Dictionary<string, double>(StringComparer.Ordinal);
-        B9PartSwitchSupport b9Support;
-        string b9Signature;
-        bool b9SubtypeChangePending;
-        float nextB9CapacityRecheck;
-        bool b9ResourceRebasePending;
-        int b9SubtypeChangedFrame;
+        private B9PartSwitchSupport b9Support;
+        private string b9Signature;
+        private bool b9SubtypeChangePending;
+        private float nextB9CapacityRecheck;
+        private bool b9ResourceRebasePending;
+        private int b9SubtypeChangedFrame;
 
         // Non-B9 tank switchers own their native contents. Persist separate
         // native capacities for every selected tank configuration so repeated
         // A -> B -> A switches and craft reloads cannot compound stretching.
-        const string FUEL_SWITCH_RESOURCE_NODE = "PARTSCULPTOR_FUEL_SWITCH_RESOURCE";
-        readonly Dictionary<string, double> fuelSwitchResourceBases =
+        private const string FUEL_SWITCH_RESOURCE_NODE = "PARTSCULPTOR_FUEL_SWITCH_RESOURCE";
+        private readonly Dictionary<string, double> fuelSwitchResourceBases =
             new Dictionary<string, double>(StringComparer.Ordinal);
-        FuelSwitchSupport fuelSwitchSupport;
+        private FuelSwitchSupport fuelSwitchSupport;
         // MFT owns the *allocated tank volume*, not just PartResource.maxAmount.
         // Preserve its original volume independently of resource allocations.
-        const string MFT_VOLUME_NODE = "PARTSCULPTOR_MFT_VOLUME";
-        readonly Dictionary<string, double> mftNativeVolumes =
+        private const string MFT_VOLUME_NODE = "PARTSCULPTOR_MFT_VOLUME";
+        private readonly Dictionary<string, double> mftNativeVolumes =
             new Dictionary<string, double>(StringComparer.Ordinal);
-        MFTVolumeSupport mftVolumeSupport;
-        float nextMFTVolumeCheck;
-        string fuelSwitchSignature;
-        bool fuelSwitchChangePending;
-        bool fuelSwitchResourceRebasePending;
-        int fuelSwitchChangedFrame;
+        private MFTVolumeSupport mftVolumeSupport;
+        private float nextMFTVolumeCheck;
+        private string fuelSwitchSignature;
+        private bool fuelSwitchChangePending;
+        private bool fuelSwitchResourceRebasePending;
+        private int fuelSwitchChangedFrame;
 
-        string FuelSwitchKeySignature()
+        private string FuelSwitchKeySignature()
         {
             // Include both identities where a tank supports multiple systems.
             return (b9Signature ?? "") + "@" + (fuelSwitchSignature ?? "");
         }
 
-        const string EXPONENT_BASE_NODE = "PARTSCULPTOR_EXPONENT_BASE";
+        private const string EXPONENT_BASE_NODE = "PARTSCULPTOR_EXPONENT_BASE";
         // Per-binding native values are saved separately from stretched live
         // values so every edit is based on the original field, not the result
         // of the previous edit (also after editor reload or craft copy).
-        readonly Dictionary<string, ConfigNode> savedExponentBaselines =
+        private readonly Dictionary<string, ConfigNode> savedExponentBaselines =
             new Dictionary<string, ConfigNode>(StringComparer.OrdinalIgnoreCase);
-        internal IDictionary<string, ConfigNode> SavedExponentBaselines
-        {
-            get { return savedExponentBaselines; }
-        }
+        internal IDictionary<string, ConfigNode> SavedExponentBaselines => savedExponentBaselines;
 
         // TweakScale (optional, soft dependency via reflection)
-        PartModule tsModule;
-        FieldInfo tsFactorField;
-        float lastBase = 1f;
+        private PartModule tsModule;
+        private FieldInfo tsFactorField;
+        private float lastBase = 1f;
 
-        Vector3 Target { get { return new Vector3(scaleX, scaleY, scaleZ); } }
+        private Vector3 Target => new Vector3(scaleX, scaleY, scaleZ);
 
         // Uniform TweakScale factor that the stretch is applied on top of.
-        float BaseFactor
+        private float BaseFactor
         {
             get
             {
-                if (tsModule == null || tsFactorField == null) return 1f;
+                if (tsModule == null || tsFactorField == null)
+                {
+                    return 1f;
+                }
+
                 float f = (float)tsFactorField.GetValue(tsModule);
                 return (f > 0f && !float.IsNaN(f) && !float.IsInfinity(f)) ? f : 1f;
             }
         }
 
-        void FindTweakScale()
+        private void FindTweakScale()
         {
-            foreach (PartModule m in part.Modules)
+            foreach (var m in part.Modules)
             {
-                for (System.Type t = m.GetType(); t != null && t != typeof(PartModule); t = t.BaseType)
+                for (var t = m.GetType(); t != null && t != typeof(PartModule); t = t.BaseType)
                 {
-                    if (t.Name != "TweakScale") continue;
-                    FieldInfo f = t.GetField("currentScaleFactor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (f == null || f.FieldType != typeof(float)) continue;
+                    if (t.Name != "TweakScale")
+                    {
+                        continue;
+                    }
+
+                    var f = t.GetField("currentScaleFactor", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (f == null || f.FieldType != typeof(float))
+                    {
+                        continue;
+                    }
+
                     tsModule = m;
                     tsFactorField = f;
 
                     // Seed TweakScale's baseline model scale with the prefab's, so it never
                     // captures an already-stretched model as its "unscaled" size.
-                    FieldInfo d = t.GetField("defaultTransformScale", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    var d = t.GetField("defaultTransformScale", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
                     if (d != null && d.FieldType == typeof(Vector3))
                     {
                         Vector3 v = (Vector3)d.GetValue(m);
-                        if (v.x == 0f) d.SetValue(m, prefabModelScale);
+                        if (v.x == 0f)
+                        {
+                            d.SetValue(m, prefabModelScale);
+                        }
                     }
                     return;
                 }
@@ -1098,7 +1328,10 @@ namespace PartSculptor
         [KSPEvent(guiActive = false, guiActiveEditor = false, active = true)]
         public void OnPartScaleChanged(BaseEventDetails data)
         {
-            if (!initialized) return;
+            if (!initialized)
+            {
+                return;
+            }
             // This runs in the middle of TweakScale's own rescale (before it moves on
             // to child parts), so it must never throw and must not fire editor events.
             try
@@ -1111,22 +1344,22 @@ namespace PartSculptor
             }
         }
 
-        void OnMatchNodeSizesModified(object value)
+        private void OnMatchNodeSizesModified(object value)
         {
             MatchNodeSizesGlobal = matchNodeSizes;
         }
 
-        void OnMatchAttachedFacesModified(object value)
+        private void OnMatchAttachedFacesModified(object value)
         {
             MatchAttachedFacesGlobal = matchAttachedFaces;
         }
 
-        void OnCopyAttachedMorphStepsModified(object value)
+        private void OnCopyAttachedMorphStepsModified(object value)
         {
             CopyAttachedMorphStepsGlobal = copyAttachedMorphSteps;
         }
 
-        void OnScaleChildrenModified(object value)
+        private void OnScaleChildrenModified(object value)
         {
             ScaleDebug.Change(part, "ui", "Stretch children", ScaleChildrenGlobal, scaleChildren);
             ScaleChildrenGlobal = scaleChildren;
@@ -1137,8 +1370,14 @@ namespace PartSculptor
             base.OnWasCopied(copyPartModule, asSymCounterpart);
             ModulePartSculptor copy = copyPartModule as ModulePartSculptor;
             if (copy == null || copy == this || copy.part == null || copy.part == part)
+            {
                 return;
-            if (IgnoreKerbalOrFlag || IsKerbalOrFlagPart(copy.part)) return;
+            }
+
+            if (IgnoreKerbalOrFlag || IsKerbalOrFlagPart(copy.part))
+            {
+                return;
+            }
             // Deep-copy the procedural parameters: symmetry and Alt-copies may
             // otherwise accidentally edit the source part's list of rings.
             copy.scalePreset = scalePreset;
@@ -1150,22 +1389,32 @@ namespace PartSculptor
             copy.proceduralVertices = new List<ProceduralVertex>(proceduralVertices);
             copy.proceduralVertexVolumeFactor = proceduralVertexVolumeFactor;
             // A copied PartModule must never retain its source's morph support.
-            if (ReferenceEquals(copy.faceMorph, faceMorph)) copy.faceMorph = null;
+            if (ReferenceEquals(copy.faceMorph, faceMorph))
+            {
+                copy.faceMorph = null;
+            }
             // A copy which has already constructed its own support is isolated;
             // replacing its assigned meshes would break subsequent morph edits.
-            if (copy.faceMorph != null && copy.faceMorph.Valid) return;
+            if (copy.faceMorph != null && copy.faceMorph.Valid)
+            {
+                return;
+            }
             // Both Alt-copy (independent part) and symmetry copies require
             // independent mesh ownership. Symmetry only shares face VALUES.
             FaceMorphSupport.ReleaseDetachedMorphMeshes(copy.part,
                 copy.copiedMorphMeshInstances);
-            List<Mesh> detached = FaceMorphSupport.DetachCopiedMorphMeshes(copy.part);
+            var detached = FaceMorphSupport.DetachCopiedMorphMeshes(copy.part);
             if (copy.copiedMorphMeshInstances == null)
+            {
                 copy.copiedMorphMeshInstances = detached;
+            }
             else
+            {
                 copy.copiedMorphMeshInstances.AddRange(detached);
+            }
         }
 
-        void OnDestroy()
+        private void OnDestroy()
         {
             ScaleGizmo.HideFor(this);
             FaceMorphGizmo.HideFor(this);
@@ -1175,23 +1424,46 @@ namespace PartSculptor
             ScalePresetsWindow.CloseFor(this);
             scaledValuesWindow.Close();
             CloseControlsWindowFor(this);
-            if (faceMorph != null) { faceMorph.Dispose(); faceMorph = null; }
+            faceMorph?.Dispose();
+            faceMorph = null;
             // This part is going away, so none of its copied-only meshes can
             // remain referenced by a live PartSculptor owner.
             if (copiedMorphMeshInstances != null)
             {
-                foreach (Mesh copiedMesh in copiedMorphMeshInstances)
-                    if (copiedMesh != null) UnityEngine.Object.Destroy(copiedMesh);
+                foreach (var copiedMesh in copiedMorphMeshInstances)
+                {
+                    if (copiedMesh != null)
+                    {
+                        UnityEngine.Object.Destroy(copiedMesh);
+                    }
+                }
+
                 copiedMorphMeshInstances.Clear();
             }
-            BaseField f = Fields != null ? Fields["scaleChildren"] : null;
-            if (f != null) f.OnValueModified -= OnScaleChildrenModified;
-            f = Fields != null ? Fields["matchNodeSizes"] : null;
-            if (f != null) f.OnValueModified -= OnMatchNodeSizesModified;
-            f = Fields != null ? Fields["matchAttachedFaces"] : null;
-            if (f != null) f.OnValueModified -= OnMatchAttachedFacesModified;
-            f = Fields != null ? Fields["copyAttachedMorphSteps"] : null;
-            if (f != null) f.OnValueModified -= OnCopyAttachedMorphStepsModified;
+            var f = Fields?["scaleChildren"];
+            if (f != null)
+            {
+                f.OnValueModified -= OnScaleChildrenModified;
+            }
+
+            f = Fields?["matchNodeSizes"];
+            if (f != null)
+            {
+                f.OnValueModified -= OnMatchNodeSizesModified;
+            }
+
+            f = Fields?["matchAttachedFaces"];
+            if (f != null)
+            {
+                f.OnValueModified -= OnMatchAttachedFacesModified;
+            }
+
+            f = Fields?["copyAttachedMorphSteps"];
+            if (f != null)
+            {
+                f.OnValueModified -= OnCopyAttachedMorphStepsModified;
+            }
+
             editorModules.Remove(this);
             dynamicEditorModules.Remove(this);
             // Unsubscribe only after the last PartSculptor part goes away.
@@ -1200,21 +1472,21 @@ namespace PartSculptor
             {
                 if (editorShipListenerRegistered)
                 {
-                    if (GameEvents.onEditorShipModified != null)
-                        GameEvents.onEditorShipModified.Remove(editorShipModifiedListener.OnShipModified);
+                    GameEvents.onEditorShipModified?.Remove(editorShipModifiedListener.OnShipModified);
+
                     editorShipListenerRegistered = false;
                 }
                 if (editorPlacedListenerRegistered)
                 {
-                    if (GameEvents.onEditorPartPlaced != null)
-                        GameEvents.onEditorPartPlaced.Remove(editorShipModifiedListener.OnPartPlaced);
+                    GameEvents.onEditorPartPlaced?.Remove(editorShipModifiedListener.OnPartPlaced);
+
                     editorPlacedListenerRegistered = false;
                 }
                 shipNotificationPending = false;
             }
         }
 
-        void AfterTweakScale()
+        private void AfterTweakScale()
         {
             ScaleDebug.Change(part, "tweakscale", "base scale", lastBase, BaseFactor);
             lastBase = BaseFactor;
@@ -1229,9 +1501,21 @@ namespace PartSculptor
         public override void OnLoad(ConfigNode node)
         {
             base.OnLoad(node);
-            if (IgnoreKerbalOrFlag) return;
-            if (node != null && node.HasValue("lockAxes")) hasSavedLockAxes = true;
-            if (node != null && node.HasValue("lockMorphXZ")) hasSavedLockMorphXZ = true;
+            if (IgnoreKerbalOrFlag)
+            {
+                return;
+            }
+
+            if (node != null && node.HasValue("lockAxes"))
+            {
+                hasSavedLockAxes = true;
+            }
+
+            if (node != null && node.HasValue("lockMorphXZ"))
+            {
+                hasSavedLockMorphXZ = true;
+            }
+
             partVolumeDirty = true;
             attachmentFix.Load(node);
             nodeHistory.Load(node);
@@ -1241,12 +1525,16 @@ namespace PartSculptor
             flightStaticGeometryPrepared = false;
             flightProceduralRestorePending = false;
             flightGeometryRetries = 0;
-            if (node == null) return;
+            if (node == null)
+            {
+                return;
+            }
+
             loadedPresetDisplay = node.GetValue("scalePreset");
             presetRestorePending = true;
             lastAppliedPreset = node.GetValue("lastAppliedPreset");
             bool.TryParse(node.GetValue("lastAppliedRelative"), out lastAppliedRelative);
-            foreach (ConfigNode ringNode in node.GetNodes(PROCEDURAL_RING_NODE))
+            foreach (var ringNode in node.GetNodes(PROCEDURAL_RING_NODE))
             {
                 float height, width, depth, tiltX = 0f, tiltZ = 0f;
                 if (!float.TryParse(ringNode.GetValue("height"), NumberStyles.Float,
@@ -1254,7 +1542,11 @@ namespace PartSculptor
                     !float.TryParse(ringNode.GetValue("width"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out width) ||
                     !float.TryParse(ringNode.GetValue("depth"), NumberStyles.Float,
-                        CultureInfo.InvariantCulture, out depth)) continue;
+                        CultureInfo.InvariantCulture, out depth))
+                {
+                    continue;
+                }
+
                 float.TryParse(ringNode.GetValue("tiltX"), NumberStyles.Float,
                     CultureInfo.InvariantCulture, out tiltX);
                 float.TryParse(ringNode.GetValue("tiltZ"), NumberStyles.Float,
@@ -1268,9 +1560,10 @@ namespace PartSculptor
                     (part != null ? part.name : "unknown part") + "; ignoring them");
                 proceduralRings.Clear();
             }
-            foreach (ConfigNode vertexNode in node.GetNodes(PROCEDURAL_VERTEX_NODE))
+            foreach (var vertexNode in node.GetNodes(PROCEDURAL_VERTEX_NODE))
             {
-                int submesh; Vector3 anchor, offset;
+                int submesh;
+                Vector3 anchor, offset;
                 string meshKey = vertexNode.GetValue("mesh");
                 if (string.IsNullOrEmpty(meshKey) ||
                     !int.TryParse(vertexNode.GetValue("submesh"), NumberStyles.Integer,
@@ -1281,7 +1574,8 @@ namespace PartSculptor
                     proceduralVertices.Count >= ProceduralMeshBuilder.MaxIndividualVertices)
                 {
                     Log.Warning("Invalid saved individual vertex data; ignoring vertex edits");
-                    proceduralVertices.Clear(); break;
+                    proceduralVertices.Clear();
+                    break;
                 }
                 float radius = 0f;
                 if (vertexNode.HasValue("influenceRadius") &&
@@ -1290,31 +1584,43 @@ namespace PartSculptor
                      !ProceduralMeshBuilder.ValidInfluenceRadius(radius)))
                 {
                     Log.Warning("Invalid saved vertex influence radius; ignoring vertex edits");
-                    proceduralVertices.Clear(); break;
+                    proceduralVertices.Clear();
+                    break;
                 }
                 proceduralVertices.Add(new ProceduralVertex(meshKey, submesh, anchor, offset, radius));
             }
             double savedVertexVolume;
             if (proceduralVertices.Count != 0 && double.TryParse(node.GetValue("proceduralVertexVolumeFactor"),
                 NumberStyles.Float, CultureInfo.InvariantCulture, out savedVertexVolume) && Valid(savedVertexVolume))
+            {
                 proceduralVertexVolumeFactor = savedVertexVolume;
+            }
+
             if (HasProceduralGeometry && HighLogic.LoadedSceneIsFlight)
+            {
                 ScaleDebug.Info(part, "launch geometry", "OnLoad rings=" + proceduralRings.Count +
                     "; vertices=" + proceduralVertices.Count + "; saved vertex volume=" +
                     ScaleDebug.Format(proceduralVertexVolumeFactor));
+            }
+
             double volume;
             if (double.TryParse(node.GetValue("lastAppliedResourceVolume"),
                 NumberStyles.Float, CultureInfo.InvariantCulture, out volume) && Valid(volume))
+            {
                 lastAppliedResourceVolume = volume;
+            }
 
             savedExponentBaselines.Clear();
-            foreach (ConfigNode entry in node.GetNodes(EXPONENT_BASE_NODE))
+            foreach (var entry in node.GetNodes(EXPONENT_BASE_NODE))
             {
                 string path = entry.GetValue("path");
-                if (!string.IsNullOrEmpty(path)) savedExponentBaselines[path] = entry;
+                if (!string.IsNullOrEmpty(path))
+                {
+                    savedExponentBaselines[path] = entry;
+                }
             }
             b9BaseVolumes.Clear();
-            foreach (ConfigNode entry in node.GetNodes(B9_VOLUME_NODE))
+            foreach (var entry in node.GetNodes(B9_VOLUME_NODE))
             {
                 string key = entry.GetValue("key");
                 double native;
@@ -1322,10 +1628,12 @@ namespace PartSculptor
                     double.TryParse(entry.GetValue("nativeBaseVolume"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out native) &&
                     native >= 0d && !double.IsInfinity(native) && !double.IsNaN(native))
+                {
                     b9BaseVolumes[key] = native;
+                }
             }
             b9ParentVolumes.Clear();
-            foreach (ConfigNode entry in node.GetNodes(B9_PARENT_VOLUME_NODE))
+            foreach (var entry in node.GetNodes(B9_PARENT_VOLUME_NODE))
             {
                 string switchKey = entry.GetValue("switchKey");
                 string subtype = entry.GetValue("subtype");
@@ -1336,11 +1644,13 @@ namespace PartSculptor
                         NumberStyles.Float, CultureInfo.InvariantCulture, out native) &&
                     !double.IsNaN(native) && !double.IsInfinity(native) &&
                     native >= -float.MaxValue && native <= float.MaxValue)
+                {
                     b9ParentVolumes[B9PartSwitchSupport.ResourceKey(switchKey, subtype)] = native;
+                }
             }
             b9NodeBaselines.Clear();
             b9ConfiguredStackNodes.Clear();
-            foreach (ConfigNode entry in node.GetNodes(B9_NODE_BASELINE))
+            foreach (var entry in node.GetNodes(B9_NODE_BASELINE))
             {
                 string signature = entry.GetValue("signature");
                 string id = entry.GetValue("id");
@@ -1351,12 +1661,21 @@ namespace PartSculptor
                     !ReadB9Vector(entry, "original", out orig) ||
                     !ReadB9Vector(entry, "orientation", out normal) ||
                     !int.TryParse(entry.GetValue("size"), NumberStyles.Integer,
-                        CultureInfo.InvariantCulture, out size)) continue;
-                b9NodeBaselines[B9NodeKey(signature, id)] = new B9NodeData {
-                    position = pos, original = orig, orientation = normal, size = size };
+                        CultureInfo.InvariantCulture, out size))
+                {
+                    continue;
+                }
+
+                b9NodeBaselines[B9NodeKey(signature, id)] = new B9NodeData
+                {
+                    position = pos,
+                    original = orig,
+                    orientation = normal,
+                    size = size
+                };
             }
             b9ResourceBaselines.Clear();
-            foreach (ConfigNode entry in node.GetNodes(B9_RESOURCE_NODE))
+            foreach (var entry in node.GetNodes(B9_RESOURCE_NODE))
             {
                 string signature = entry.GetValue("signature");
                 string name = entry.GetValue("name");
@@ -1364,10 +1683,12 @@ namespace PartSculptor
                 if (!string.IsNullOrEmpty(signature) && !string.IsNullOrEmpty(name) &&
                     double.TryParse(entry.GetValue("nativeCapacity"),
                         NumberStyles.Float, CultureInfo.InvariantCulture, out native) && Valid(native))
+                {
                     b9ResourceBaselines[B9PartSwitchSupport.ResourceKey(signature, name)] = native;
+                }
             }
             mftNativeVolumes.Clear();
-            foreach (ConfigNode entry in node.GetNodes(MFT_VOLUME_NODE))
+            foreach (var entry in node.GetNodes(MFT_VOLUME_NODE))
             {
                 string id = entry.GetValue("id");
                 double native;
@@ -1375,10 +1696,12 @@ namespace PartSculptor
                     double.TryParse(entry.GetValue("nativeVolume"), NumberStyles.Float,
                         CultureInfo.InvariantCulture, out native) &&
                     ScaleMath.PositiveFinite(native))
+                {
                     mftNativeVolumes[id] = native;
+                }
             }
             fuelSwitchResourceBases.Clear();
-            foreach (ConfigNode entry in node.GetNodes(FUEL_SWITCH_RESOURCE_NODE))
+            foreach (var entry in node.GetNodes(FUEL_SWITCH_RESOURCE_NODE))
             {
                 string signature = entry.GetValue("signature");
                 string name = entry.GetValue("name");
@@ -1387,25 +1710,36 @@ namespace PartSculptor
                     double.TryParse(entry.GetValue("nativeCapacity"),
                         NumberStyles.Float, CultureInfo.InvariantCulture, out native) &&
                     FuelSwitchMath.FinitePositive(native))
+                {
                     fuelSwitchResourceBases[FuelSwitchSupport.Key(signature, name)] = native;
+                }
             }
             savedResourceBases.Clear();
-            foreach (ConfigNode entry in node.GetNodes(RESOURCE_NODE))
+            foreach (var entry in node.GetNodes(RESOURCE_NODE))
             {
                 string name = entry.GetValue("name");
                 double baseline;
                 if (!string.IsNullOrEmpty(name) &&
                     double.TryParse(entry.GetValue("nativeCapacity"),
                         NumberStyles.Float, CultureInfo.InvariantCulture, out baseline) && Valid(baseline))
+                {
                     savedResourceBases[name] = baseline;
+                }
             }
         }
 
         public override void OnSave(ConfigNode node)
         {
             base.OnSave(node);
-            if (IgnoreKerbalOrFlag) return;
-            if (node == null) return;
+            if (IgnoreKerbalOrFlag)
+            {
+                return;
+            }
+
+            if (node == null)
+            {
+                return;
+            }
             // Persist the display identity independently of the axes. Saving
             // before initialization must not lose a pending loaded preset.
             string savedDisplay = ScalePresetMath.ResolveDisplay(
@@ -1417,12 +1751,15 @@ namespace PartSculptor
                 (savedDisplay == "Custom" ? "1x uniform" : savedDisplay), true);
             node.SetValue("lastAppliedRelative", lastAppliedRelative.ToString(), true);
             if (initialized && HighLogic.LoadedSceneIsEditor && stockServo != null)
+            {
                 RepairStockServoNodes();
+            }
+
             attachmentFix.Save(node, part, initialized);
             node.RemoveNodes(PROCEDURAL_RING_NODE);
-            foreach (ProceduralRing ring in proceduralRings)
+            foreach (var ring in proceduralRings)
             {
-                ConfigNode ringNode = node.AddNode(PROCEDURAL_RING_NODE);
+                var ringNode = node.AddNode(PROCEDURAL_RING_NODE);
                 ringNode.AddValue("height", ring.Height.ToString("R", CultureInfo.InvariantCulture));
                 ringNode.AddValue("width", ring.Width.ToString("R", CultureInfo.InvariantCulture));
                 ringNode.AddValue("depth", ring.Depth.ToString("R", CultureInfo.InvariantCulture));
@@ -1432,9 +1769,9 @@ namespace PartSculptor
             node.SetValue("proceduralVertexVolumeFactor",
                 proceduralVertexVolumeFactor.ToString("R", CultureInfo.InvariantCulture), true);
             node.RemoveNodes(PROCEDURAL_VERTEX_NODE);
-            foreach (ProceduralVertex vertex in proceduralVertices)
+            foreach (var vertex in proceduralVertices)
             {
-                ConfigNode vertexNode = node.AddNode(PROCEDURAL_VERTEX_NODE);
+                var vertexNode = node.AddNode(PROCEDURAL_VERTEX_NODE);
                 vertexNode.AddValue("mesh", vertex.MeshKey);
                 vertexNode.AddValue("submesh", vertex.Submesh.ToString(CultureInfo.InvariantCulture));
                 SaveB9Vector(vertexNode, "anchor", vertex.Anchor);
@@ -1461,38 +1798,47 @@ namespace PartSculptor
                 // Preserve loaded baselines if a disabled/not-yet-started part
                 // is saved without running the exponent binder.
                 node.RemoveNodes(EXPONENT_BASE_NODE);
-                foreach (ConfigNode saved in savedExponentBaselines.Values)
+                foreach (var saved in savedExponentBaselines.Values)
+                {
                     node.AddNode(saved);
+                }
             }
             node.RemoveNodes(B9_VOLUME_NODE);
-            foreach (KeyValuePair<string, double> entry in b9BaseVolumes)
+            foreach (var entry in b9BaseVolumes)
             {
-                ConfigNode record = node.AddNode(B9_VOLUME_NODE);
+                var record = node.AddNode(B9_VOLUME_NODE);
                 record.AddValue("key", entry.Key);
                 record.AddValue("nativeBaseVolume",
                     entry.Value.ToString("R", CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(B9_PARENT_VOLUME_NODE);
-            foreach (KeyValuePair<string, double> entry in b9ParentVolumes)
+            foreach (var entry in b9ParentVolumes)
             {
                 // ResourceKey contains a control-character separator; never
                 // write it directly into a craft ConfigNode value.
                 string switchKey, subtype;
                 if (!B9PartSwitchSupport.SplitResourceKey(entry.Key,
-                    out switchKey, out subtype)) continue;
-                ConfigNode record = node.AddNode(B9_PARENT_VOLUME_NODE);
+                    out switchKey, out subtype))
+                {
+                    continue;
+                }
+
+                var record = node.AddNode(B9_PARENT_VOLUME_NODE);
                 record.AddValue("switchKey", switchKey);
                 record.AddValue("subtype", subtype);
                 record.AddValue("nativeVolumeAddedToParent",
                     entry.Value.ToString("R", CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(B9_NODE_BASELINE);
-            foreach (KeyValuePair<string, B9NodeData> entry in b9NodeBaselines)
+            foreach (var entry in b9NodeBaselines)
             {
                 string signature, id;
                 if (!B9PartSwitchSupport.SplitResourceKey(entry.Key, out signature, out id))
+                {
                     continue;
-                ConfigNode record = node.AddNode(B9_NODE_BASELINE);
+                }
+
+                var record = node.AddNode(B9_NODE_BASELINE);
                 record.AddValue("signature", signature);
                 record.AddValue("id", id);
                 SaveB9Vector(record, "position", entry.Value.position);
@@ -1501,66 +1847,88 @@ namespace PartSculptor
                 record.AddValue("size", entry.Value.size.ToString(CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(B9_RESOURCE_NODE);
-            foreach (KeyValuePair<string, double> entry in b9ResourceBaselines)
+            foreach (var entry in b9ResourceBaselines)
             {
                 string signature, name;
                 if (!B9PartSwitchSupport.SplitResourceKey(entry.Key, out signature, out name))
+                {
                     continue;
-                ConfigNode record = node.AddNode(B9_RESOURCE_NODE);
+                }
+
+                var record = node.AddNode(B9_RESOURCE_NODE);
                 record.AddValue("signature", signature);
                 record.AddValue("name", name);
                 record.AddValue("nativeCapacity", entry.Value.ToString("R", CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(MFT_VOLUME_NODE);
-            foreach (KeyValuePair<string, double> entry in mftNativeVolumes)
+            foreach (var entry in mftNativeVolumes)
             {
-                ConfigNode record = node.AddNode(MFT_VOLUME_NODE);
+                var record = node.AddNode(MFT_VOLUME_NODE);
                 record.AddValue("id", entry.Key);
                 record.AddValue("nativeVolume",
                     entry.Value.ToString("R", CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(FUEL_SWITCH_RESOURCE_NODE);
-            foreach (KeyValuePair<string, double> entry in fuelSwitchResourceBases)
+            foreach (var entry in fuelSwitchResourceBases)
             {
                 string signature, name;
-                if (!FuelSwitchSupport.SplitKey(entry.Key, out signature, out name)) continue;
-                ConfigNode record = node.AddNode(FUEL_SWITCH_RESOURCE_NODE);
+                if (!FuelSwitchSupport.SplitKey(entry.Key, out signature, out name))
+                {
+                    continue;
+                }
+
+                var record = node.AddNode(FUEL_SWITCH_RESOURCE_NODE);
                 record.AddValue("signature", signature);
                 record.AddValue("name", name);
                 record.AddValue("nativeCapacity", entry.Value.ToString("R", CultureInfo.InvariantCulture));
             }
             node.RemoveNodes(RESOURCE_NODE);
-            foreach (ResourceScaleData data in liveResourceScale.Values)
+            foreach (var data in liveResourceScale.Values)
             {
-                if (data.resource == null || !Valid(data.nativeCapacity)) continue;
-                ConfigNode entry = node.AddNode(RESOURCE_NODE);
+                if (data.resource == null || !Valid(data.nativeCapacity))
+                {
+                    continue;
+                }
+
+                var entry = node.AddNode(RESOURCE_NODE);
                 entry.AddValue("name", data.name);
                 entry.AddValue("nativeCapacity",
                     data.nativeCapacity.ToString("R", CultureInfo.InvariantCulture));
             }
         }
 
-        static void OnAnyEditorShipModified(ShipConstruct ship)
+        private static void OnAnyEditorShipModified(ShipConstruct ship)
         {
             WeldedPartExportWindow.MarkWeldDirty();
-            if (dispatchingShipNotification) return;
+            if (dispatchingShipNotification)
+            {
+                return;
+            }
             // Known resource switchers only. Stock tanks get a direct
             // OnPartResourceChanged callback; optionally include all tanks
             // using checkAllResourcesPeriodically in Settings.cfg.
-            foreach (ModulePartSculptor module in dynamicEditorModules)
+            foreach (var module in dynamicEditorModules)
+            {
                 if (module != null && module.initialized)
+                {
                     module.resourceCheckPending = true;
+                }
+            }
         }
 
         // Unlike a parent-reference transition, KSP's placed event also fires
         // when a newly created part's parent was assigned before OnStart.
         // The module may not have completed OnStart yet; NodeAttachWatcher
         // preserves the event across Seed() and handles the join in Update.
-        static void OnAnyEditorPartPlaced(Part placed)
+        private static void OnAnyEditorPartPlaced(Part placed)
         {
-            if (!HighLogic.LoadedSceneIsEditor || placed == null) return;
+            if (!HighLogic.LoadedSceneIsEditor || placed == null)
+            {
+                return;
+            }
+
             WeldedPartExportWindow.MarkWeldDirty();
-            ModulePartSculptor module = placed.FindModuleImplementing<ModulePartSculptor>();
+            var module = placed.FindModuleImplementing<ModulePartSculptor>();
             if (module != null)
             {
                 // A newly placed/re-attached part may have a different roll
@@ -1568,12 +1936,18 @@ namespace PartSculptor
                 module.connectedSideMaps.Clear();
                 if (placed.parent != null)
                 {
-                    ModulePartSculptor parentModule =
+                    var parentModule =
                         placed.parent.FindModuleImplementing<ModulePartSculptor>();
                     if (parentModule != null && placed.parent.attachNodes != null)
-                        foreach (AttachNode node in placed.parent.attachNodes)
+                    {
+                        foreach (var node in placed.parent.attachNodes)
+                        {
                             if (node != null && node.attachedPart == placed)
+                            {
                                 parentModule.connectedSideMaps.Remove(node);
+                            }
+                        }
+                    }
                 }
                 module.nodeAttachWatcher.Placed(placed.parent);
                 ScaleDebug.Info(placed, "face match", "editor placement queued");
@@ -1583,10 +1957,13 @@ namespace PartSculptor
         // Called once on editor part startup, and retried in Update only if
         // KSP has not initialized these events yet. Multiple parts share one
         // registered callback; nobody subscribes per-part.
-        static void EnsureEditorListener()
+        private static void EnsureEditorListener()
         {
             if (editorModules.Count == 0 || !HighLogic.LoadedSceneIsEditor)
+            {
                 return;
+            }
+
             if (!editorShipListenerRegistered && GameEvents.onEditorShipModified != null)
             {
                 GameEvents.onEditorShipModified.Add(editorShipModifiedListener.OnShipModified);
@@ -1599,11 +1976,14 @@ namespace PartSculptor
             }
         }
 
-        void RegisterEditorListener()
+        private void RegisterEditorListener()
         {
             editorModules.Add(this);
             if (hasDynamicResourceProvider || Settings.CheckAllResourcesPeriodically)
+            {
                 dynamicEditorModules.Add(this);
+            }
+
             EnsureEditorListener();
         }
 
@@ -1614,10 +1994,12 @@ namespace PartSculptor
         public void OnPartResourceChanged(BaseEventDetails details)
         {
             if (!writingResources && initialized)
+            {
                 resourceCheckPending = true;
+            }
         }
 
-        static bool Valid(double n)
+        private static bool Valid(double n)
         {
             return n > 0d && !double.IsNaN(n) && !double.IsInfinity(n);
         }
@@ -1627,53 +2009,65 @@ namespace PartSculptor
         // stretched, even before OnStartFinished sets initialized.
         private static bool HasStockServo(Part owner)
         {
-            if (owner == null || owner.Modules == null) return false;
-            foreach (PartModule module in owner.Modules)
+            if (owner == null || owner.Modules == null)
+            {
+                return false;
+            }
+
+            foreach (var module in owner.Modules)
+            {
                 if (module != null)
-                    for (Type t = module.GetType(); t != null; t = t.BaseType)
-                        if (t.FullName == "Expansions.Serenity.BaseServo") return true;
+                {
+                    for (var t = module.GetType(); t != null; t = t.BaseType)
+                    {
+                        if (t.FullName == "Expansions.Serenity.BaseServo")
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
             return false;
         }
 
-        private bool HasRequestedStretch
-        {
-            get { return (Target - Vector3.one).sqrMagnitude > 1e-10f; }
-        }
+        private bool HasRequestedStretch => (Target - Vector3.one).sqrMagnitude > 1e-10f;
 
         // Identity flight parts must not undo stock runtime mass allocation.
-        private bool UntouchedFlightPart
-        {
-            get { return HighLogic.LoadedSceneIsFlight && !HasRequestedStretch &&
-                !HasFaceMorph && !HasProceduralGeometry; }
-        }
+        private bool UntouchedFlightPart => HighLogic.LoadedSceneIsFlight && !HasRequestedStretch &&
+                !HasFaceMorph && !HasProceduralGeometry;
 
-        private bool PassiveFlightServo
-        {
-            get { return UntouchedFlightPart && HasStockServo(part) && !NeedsStockServoRecovery; }
-        }
+        private bool PassiveFlightServo => UntouchedFlightPart && HasStockServo(part) && !NeedsStockServoRecovery;
 
         // Weld geometry is already baked into model.mu. An identity weld
         // should not rewrite stock physics, resources, nodes or transforms
         // during flight startup. Saved stretch/morph edits still restore normally.
-        private bool PassiveFlightWeld
-        {
-            get { return UntouchedFlightPart && part != null &&
-                part.FindModuleImplementing<Welded>() != null; }
-        }
+        private bool PassiveFlightWeld => UntouchedFlightPart && part != null &&
+                part.FindModuleImplementing<Welded>() != null;
 
         internal bool NeedsStockServoRecovery
         {
             get
             {
-                if (part == null || (stockServo == null && !HasStockServo(part))) return false;
-                if (HasRequestedStretch) return true;
+                if (part == null || (stockServo == null && !HasStockServo(part)))
+                {
+                    return false;
+                }
+
+                if (HasRequestedStretch)
+                {
+                    return true;
+                }
                 // Restrict the extension to consecutive stock servo parents,
                 // not arbitrary unscaled parts elsewhere on the vessel.
-                for (Part ancestor = part.parent; ancestor != null && HasStockServo(ancestor);
+                for (var ancestor = part.parent; ancestor != null && HasStockServo(ancestor);
                     ancestor = ancestor.parent)
                 {
-                    ModulePartSculptor scaler = ancestor.FindModuleImplementing<ModulePartSculptor>();
-                    if (scaler != null && scaler.HasRequestedStretch) return true;
+                    var scaler = ancestor.FindModuleImplementing<ModulePartSculptor>();
+                    if (scaler != null && scaler.HasRequestedStretch)
+                    {
+                        return true;
+                    }
                 }
                 return false;
             }
@@ -1682,12 +2076,24 @@ namespace PartSculptor
         private bool PrepareFlightServoModel()
         {
             if (!HighLogic.LoadedSceneIsFlight || part == null ||
-                IsKerbalOrFlagPart(part) || !NeedsStockServoRecovery) return false;
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
-            if (prefab == null || prefab == part) return false;
-            Transform liveModel = part.transform.Find("model");
-            Transform nativeModel = prefab.transform.Find("model");
-            if (liveModel == null || nativeModel == null) return false;
+                IsKerbalOrFlagPart(part) || !NeedsStockServoRecovery)
+            {
+                return false;
+            }
+
+            var prefab = part.partInfo?.partPrefab;
+            if (prefab == null || prefab == part)
+            {
+                return false;
+            }
+
+            var liveModel = part.transform.Find("model");
+            var nativeModel = prefab.transform.Find("model");
+            if (liveModel == null || nativeModel == null)
+            {
+                return false;
+            }
+
             Settings.Load();
             Vector3 requested = new Vector3(Clamp(scaleX), Clamp(scaleY), Clamp(scaleZ));
             model = liveModel;
@@ -1696,7 +2102,10 @@ namespace PartSculptor
             // An unscaled downstream rotor needs node recovery, not a new
             // model scale. Leave its stock/TweakScale model untouched.
             if ((requested - Vector3.one).sqrMagnitude > 1e-10f)
+            {
                 model.localScale = Vector3.Scale(prefabModelScale, requested * BaseFactor);
+            }
+
             ApplyStockPistonTravel(requested.y, false);
             return true;
         }
@@ -1712,7 +2121,10 @@ namespace PartSculptor
         public override void OnStartBeforePartAttachJoint(StartState state)
         {
             base.OnStartBeforePartAttachJoint(state);
-            if (!HighLogic.LoadedSceneIsFlight || part == null || IsKerbalOrFlagPart(part)) return;
+            if (!HighLogic.LoadedSceneIsFlight || part == null || IsKerbalOrFlagPart(part))
+            {
+                return;
+            }
             // OnInitialize may run before saved module data is present or
             // before stock has activated the model. Recheck before joints.
             PrepareFlightStaticGeometry();
@@ -1720,7 +2132,7 @@ namespace PartSculptor
             // probe's callback also refreshes its immediate rotor parent.
             if (part.parent != null)
             {
-                ModulePartSculptor parentModule = part.parent.FindModuleImplementing<ModulePartSculptor>();
+                var parentModule = part.parent.FindModuleImplementing<ModulePartSculptor>();
                 if (parentModule != null)
                 {
                     parentModule.PrepareFlightStaticGeometry();
@@ -1745,17 +2157,18 @@ namespace PartSculptor
         // Non-servo children with untouched PartSculptor geometry can use their
         // current stock node pose before OnStartFinished. Do not guess at a
         // resized/morphed child's not-yet-restored attachment coordinates.
-        internal bool FlightPlainChildReady
-        {
-            get { return !HasStockServo(part) && !HasRequestedStretch &&
-                !HasFaceMorph && !HasProceduralGeometry; }
-        }
+        internal bool FlightPlainChildReady => !HasStockServo(part) && !HasRequestedStretch &&
+                !HasFaceMorph && !HasProceduralGeometry;
 
-        internal bool IsStockServoPart { get { return HasStockServo(part); } }
+        internal bool IsStockServoPart => HasStockServo(part);
 
         private void RestoreFlightServoNodesBeforeJoint()
         {
-            if (!PrepareFlightServoModel()) return;
+            if (!PrepareFlightServoModel())
+            {
+                return;
+            }
+
             if (stockServo == null)
             {
                 CapturePrefabNodes(part.partInfo.partPrefab);
@@ -1771,18 +2184,34 @@ namespace PartSculptor
         {
             if (!HighLogic.LoadedSceneIsFlight || part == null || initialized ||
                 IsKerbalOrFlagPart(part) || HasStockServo(part) ||
-                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry)) return;
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
-            if (prefab == null || prefab == part) return;
-            Transform liveModel = part.transform.Find("model");
-            Transform nativeModel = prefab.transform.Find("model");
-            if (liveModel == null || nativeModel == null) return;
+                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry))
+            {
+                return;
+            }
+
+            var prefab = part.partInfo?.partPrefab;
+            if (prefab == null || prefab == part)
+            {
+                return;
+            }
+
+            var liveModel = part.transform.Find("model");
+            var nativeModel = prefab.transform.Find("model");
+            if (liveModel == null || nativeModel == null)
+            {
+                return;
+            }
+
             Settings.Load();
             // Do not capture a geometry-switching module's intermediate model
             // or collider baselines. Those parts retain normal startup order.
-            foreach (PartModule other in part.Modules)
+            foreach (var other in part.Modules)
             {
-                if (other == null || other == this) continue;
+                if (other == null || other == this)
+                {
+                    continue;
+                }
+
                 string name = other.moduleName ?? other.GetType().Name;
                 if (B9FaceMorphCompatibility.IsB9(other) ||
                     name.IndexOf("TweakScale", StringComparison.OrdinalIgnoreCase) >= 0 ||
@@ -1804,7 +2233,11 @@ namespace PartSculptor
             if (flightStaticGeometryPrepared &&
                 (!HasFaceMorph && !HasProceduralGeometry ||
                  faceMorph != null && !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count)) &&
-                (model.localScale - Vector3.Scale(prefabModelScale, requested)).sqrMagnitude < 1e-10f) return;
+                (model.localScale - Vector3.Scale(prefabModelScale, requested)).sqrMagnitude < 1e-10f)
+            {
+                return;
+            }
+
             LogLaunchGeometryBounds("before early restore");
             // Always use the prefab scale, not a relative multiplier.
             model.localScale = Vector3.Scale(prefabModelScale, requested);
@@ -1822,14 +2255,22 @@ namespace PartSculptor
                     faceMorph.Apply(GetMorphFace(0), GetMorphFace(1), false, geometryOnly: true);
                     error = faceMorph.Error;
                 }
-                else if (string.IsNullOrEmpty(error)) error = morphFailure;
+                else if (string.IsNullOrEmpty(error))
+                {
+                    error = morphFailure;
+                }
+
                 flightProceduralRestorePending = !string.IsNullOrEmpty(error) || faceMorph == null ||
                     faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
                 if (flightProceduralRestorePending)
+                {
                     ScaleDebug.RestoreWarning("[launch geometry] early restore failed on " + part.name + ": " + error);
+                }
                 else
+                {
                     ScaleDebug.Info(part, "launch geometry", "early restore complete; rings=" + proceduralRings.Count +
                         "; vertices=" + proceduralVertices.Count);
+                }
             }
             flightStaticGeometryPrepared = !flightProceduralRestorePending;
             // Do not mark a failed preparation complete.
@@ -1842,7 +2283,10 @@ namespace PartSculptor
         private void LogLaunchGeometryBounds(string phase)
         {
             if (!ScaleDebug.Enabled || !HighLogic.LoadedSceneIsFlight || part == null ||
-                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry)) return;
+                (!HasRequestedStretch && !HasFaceMorph && !HasProceduralGeometry))
+            {
+                return;
+            }
             // Avoid asking stock to enumerate/cache its collider list during early loading.
             ScaleDebug.Info(part, "launch geometry", "phase=" + phase +
                 "; scale=" + ScaleDebug.Format(model != null ? model.localScale : Vector3.one) +
@@ -1851,10 +2295,14 @@ namespace PartSculptor
                 "; fallback=" + Settings.GenerateVertexCollisionFallback +
                 "; pending=" + flightProceduralRestorePending +
                 "; error=" + (faceMorph != null ? faceMorph.Error : morphFailure));
-            foreach (Collider c in part.GetComponentsInChildren<Collider>(true))
+            foreach (var c in part.GetComponentsInChildren<Collider>(true))
             {
-                if (c == null || c.GetComponentInParent<Part>() != part) continue;
-                Bounds b = c.bounds;
+                if (c == null || c.GetComponentInParent<Part>() != part)
+                {
+                    continue;
+                }
+
+                var b = c.bounds;
                 ScaleDebug.Info(part, "launch geometry", "phase=" + phase +
                     "; collider=" + c.name + "; type=" + c.GetType().Name +
                     "; centerRelative=" + ScaleDebug.Format(b.center - part.transform.position) +
@@ -1869,9 +2317,13 @@ namespace PartSculptor
             prefabNodeOrigPos.Clear();
             prefabNodeOrientation.Clear();
             prefabNodeSize.Clear();
-            foreach (AttachNode n in prefab.attachNodes)
+            foreach (var n in prefab.attachNodes)
             {
-                if (n == null || string.IsNullOrEmpty(n.id) || prefabNodePos.ContainsKey(n.id)) continue;
+                if (n == null || string.IsNullOrEmpty(n.id) || prefabNodePos.ContainsKey(n.id))
+                {
+                    continue;
+                }
+
                 prefabNodePos[n.id] = n.position;
                 prefabNodeOrigPos[n.id] = n.originalPosition;
                 prefabNodeOrientation[n.id] = n.orientation;
@@ -1889,10 +2341,13 @@ namespace PartSculptor
         public override void OnStart(StartState state)
         {
             base.OnStart(state);
-            if (SkipKerbalOrFlagStartup()) return;
+            if (SkipKerbalOrFlagStartup())
+            {
+                return;
+            }
 
             model = part.transform.Find("model");
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            var prefab = part.partInfo?.partPrefab;
             if (model == null || prefab == null)
             {
                 ScaleDebug.RestoreWarning("No 'model' transform or prefab on " + part.name + "; disabling.");
@@ -1900,7 +2355,7 @@ namespace PartSculptor
                 return;
             }
 
-            Transform prefabModel = prefab.transform.Find("model");
+            var prefabModel = prefab.transform.Find("model");
             prefabModelScale = prefabModel != null ? prefabModel.localScale : Vector3.one;
 
             CapturePrefabNodes(prefab);
@@ -1910,17 +2365,23 @@ namespace PartSculptor
                 ScaleDebug.Info(part, "weld-flight", "passive startup: baked geometry retained");
                 return;
             }
-            if (PassiveFlightServo) return;
+            if (PassiveFlightServo)
+            {
+                return;
+            }
 
             Settings.Load();
             ScalePresetRegistry.EnsureLoaded();
             if (ScaleDebug.Enabled)
+            {
                 ScaleDebug.Info(part, "load", "axes=" + ScaleDebug.Format(Target) +
                     "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
                     "; fallback=" + Settings.GenerateVertexCollisionFallback +
                     "; saved resource baselines=" + savedResourceBases.Count +
                     "; saved exponent baselines=" + savedExponentBaselines.Count +
                     "; last resource volume=" + ScaleDebug.Format(lastAppliedResourceVolume));
+            }
+
             if (!globalInit)
             {
                 globalInit = true;
@@ -1934,10 +2395,15 @@ namespace PartSculptor
             matchAttachedFaces = MatchAttachedFacesGlobal;
             copyAttachedMorphSteps = CopyAttachedMorphStepsGlobal;
             if (!hasSavedLockAxes)
+            {
                 lockAxes = Settings.LockProportionsDefault;
+            }
+
             DetectWheelProportions();
             if (!hasSavedLockMorphXZ)
+            {
                 lockMorphXZ = Settings.LockMorphXZDefault;
+            }
             // Saved craft are seeded as already joined. OnEditorPartPlaced
             // is the separate authority for newly placed parts, even if KSP
             // connected them before OnStart; Seed preserves that notification.
@@ -1945,16 +2411,24 @@ namespace PartSculptor
             foreach (string f in new[] { "scaleX", "scaleY", "scaleZ" })
             {
                 UI_FloatEdit c = Fields[f].uiControlEditor as UI_FloatEdit;
-                if (c == null) continue;
+                if (c == null)
+                {
+                    continue;
+                }
+
                 c.minValue = Settings.MinScale;
                 c.maxValue = Settings.MaxScale;
                 c.incrementLarge = Settings.IncrementLarge;
                 c.incrementSmall = Settings.IncrementSmall;
                 c.incrementSlide = Settings.IncrementSlide;
             }
-            scaleX = Clamp(scaleX); scaleY = Clamp(scaleY); scaleZ = Clamp(scaleZ);
+            scaleX = Clamp(scaleX);
+            scaleY = Clamp(scaleY);
+            scaleZ = Clamp(scaleZ);
             RestorePresetDisplay();
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             lastLoggedLockAxes = lockAxes;
 
             prefabResourceCapacity.Clear();
@@ -1963,39 +2437,52 @@ namespace PartSculptor
             resourceCheckPending = true;
             resourceDisplayDirty = false;
             hasDynamicResourceProvider = false;
-            foreach (PartResource resource in prefab.Resources)
+            foreach (var resource in prefab.Resources)
             {
                 if (resource != null && Valid(resource.maxAmount) &&
                     !string.IsNullOrEmpty(resource.resourceName))
+                {
                     prefabResourceCapacity[resource.resourceName] = resource.maxAmount;
+                }
             }
-            foreach (PartModule module in part.Modules)
+            foreach (var module in part.Modules)
             {
-                if (module == this) continue;
+                if (module == this)
+                {
+                    continue;
+                }
+
                 string typeName = module.GetType().Name;
                 if (typeName.IndexOf("Switch", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     typeName.IndexOf("FuelTank", StringComparison.OrdinalIgnoreCase) >= 0 ||
                     typeName.IndexOf("TankManager", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
                     hasDynamicResourceProvider = true;
+                }
             }
             // B9 is optional: locate ModuleB9PartSwitch by its PartModule name
             // and use KSP's modifier interfaces. No B9 binary reference.
             b9Support = B9PartSwitchSupport.Create(part, b9BaseVolumes,
                 b9ParentVolumes, StretchVolumeFactor);
-            b9Signature = b9Support != null ? b9Support.Signature : null;
+            b9Signature = b9Support?.Signature;
             if (b9Support != null)
+            {
                 ScaleDebug.Info(part, "B9", "detected B9PartSwitch; selected=" +
                     b9Support.SelectedSubtypes + "; saved resource variants=" +
                     b9ResourceBaselines.Count + "; saved node variants=" +
                     b9NodeBaselines.Count);
+            }
+
             b9SubtypeChangePending = false;
             fuelSwitchSupport = FuelSwitchSupport.Create(part);
-            fuelSwitchSignature = fuelSwitchSupport != null ? fuelSwitchSupport.Signature : null;
+            fuelSwitchSignature = fuelSwitchSupport?.Signature;
             fuelSwitchChangePending = false;
             fuelSwitchResourceRebasePending = false;
             if (fuelSwitchSupport != null)
+            {
                 ScaleDebug.Info(part, "fuel switch", "detected " + fuelSwitchSupport.Description +
                     "; saved variant capacities=" + fuelSwitchResourceBases.Count);
+            }
             // Stagger compatibility passes for many tanks in the same craft.
             nextResourceCheckTime = Time.realtimeSinceStartup +
                 Settings.ResourceFallbackSeconds + (part.GetInstanceID() & 31) * 0.05f;
@@ -2030,16 +2517,38 @@ namespace PartSculptor
                 Fields["numericTiltXDegrees"].uiControlEditor.onFieldChanged = OnNumericTiltInputChanged;
                 Fields["numericTiltZDegrees"].uiControlEditor.onFieldChanged = OnNumericTiltInputChanged;
                 RegisterEditorListener();
-                if (!string.IsNullOrEmpty(restrictedReason)) HideRestrictedControls();
+                if (!string.IsNullOrEmpty(restrictedReason))
+                {
+                    HideRestrictedControls();
+                }
+
                 if (PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms"))
                 {
                     foreach (string key in new[] { "ToggleFaceMorphGizmo", "ResetFaceMorph", "ApplyNumericFaceTilt", "MatchFaceToParentNow" })
-                        if (Events[key] != null) Events[key].guiActiveEditor = false;
+                    {
+                        if (Events[key] != null)
+                        {
+                            Events[key].guiActiveEditor = false;
+                        }
+                    }
+
                     foreach (string key in new[] { "numericTiltFace", "numericTiltXDegrees", "numericTiltZDegrees" })
-                        if (Fields[key] != null) Fields[key].guiActiveEditor = false;
+                    {
+                        if (Fields[key] != null)
+                        {
+                            Fields[key].guiActiveEditor = false;
+                        }
+                    }
                 }
-                if ((PartSculptorWhiteBlacklist.Locked(part, "lockWelding") || WeldRules.ExcludedModule(part) != null) && Events["WeldParts"] != null) Events["WeldParts"].guiActiveEditor = false;
-                if (PartSculptorWhiteBlacklist.Locked(part, "lockPart")) HideFields();
+                if ((PartSculptorWhiteBlacklist.Locked(part, "lockWelding") || WeldRules.ExcludedModule(part) != null) && Events["WeldParts"] != null)
+                {
+                    Events["WeldParts"].guiActiveEditor = false;
+                }
+
+                if (PartSculptorWhiteBlacklist.Locked(part, "lockPart"))
+                {
+                    HideFields();
+                }
             }
 
         }
@@ -2048,9 +2557,21 @@ namespace PartSculptor
         public override void OnStartFinished(StartState state)
         {
             base.OnStartFinished(state);
-            if (SkipKerbalOrFlagStartup()) return;
-            if (model == null || prefabNodePos == null) return;
-            if (PassiveFlightWeld) return;
+            if (SkipKerbalOrFlagStartup())
+            {
+                return;
+            }
+
+            if (model == null || prefabNodePos == null)
+            {
+                return;
+            }
+
+            if (PassiveFlightWeld)
+            {
+                return;
+            }
+
             if (PassiveFlightServo)
             {
                 // Keep stock servo transforms, nodes, resources and runtime fields intact.
@@ -2067,7 +2588,10 @@ namespace PartSculptor
             exponentScaler = new PartExponentScaler(part, this,
                 (float)Math.Pow(StretchVolumeFactor, 1d / 3d), BaseFactor);
             if (exponentScaler.HasCrewRule)
+            {
                 crewCapacityScaling = new CrewCapacityScaling(part, exponentScaler.CrewExponent);
+            }
+
             ScaleDebug.Info(part, "startup", "axes=" + ScaleDebug.Format(Target) +
                 "; prefab mass=" + ScaleDebug.Format(NativeDryMass(part.mass)) +
                 "; prefab dry cost=" + ScaleDebug.Format(BaseDryCost(0f)) +
@@ -2079,14 +2603,17 @@ namespace PartSculptor
             // OnStart. Preserve those as the geometry baselines, not the
             // unrelated part-prefab nodes, whenever they differ.
             if (b9Support != null)
+            {
                 RefreshB9NodeBaselines(true);
+            }
+
             InitializeStockServo();
             InitializeNodeHistory();
             // Capture stock and optional Waterfall effect trees after every
             // PartModule has initialized. Effects under the model are scaled
             // automatically; off-model effect roots get absolute-scale wrappers.
             visualEffects = new EngineEffectScaling(part, model);
-            Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+            var prefab = part.partInfo?.partPrefab;
             dockingPorts = DockingPortScaling.Create(part, prefab);
             // Initial application never moves neighbours: the craft file / save /
             // clone already holds the correct part positions.
@@ -2121,7 +2648,9 @@ namespace PartSculptor
                         proceduralVertexVolumeFactor = 1d;
                         if (!faceMorph.SetProceduralGeometry(proceduralRings,
                             new List<ProceduralVertex>(), out proceduralError))
+                        {
                             Log.Warning("Cannot restore procedural rings: " + proceduralError);
+                        }
                     }
                 }
                 else
@@ -2141,9 +2670,11 @@ namespace PartSculptor
                     flightProceduralRestorePending |= faceMorph == null ||
                         faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
                     if (flightProceduralRestorePending)
+                    {
                         ScaleDebug.RestoreWarning("[launch geometry] post-start incomplete on " + part.name +
                             "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
                             "; error=" + (faceMorph == null ? morphFailure : faceMorph.Error));
+                    }
                 }
                 LogLaunchGeometryBounds("post-start");
             }
@@ -2153,9 +2684,15 @@ namespace PartSculptor
             lastAcceptedScale = Target;
             initialized = true;
             if (HighLogic.LoadedSceneIsFlight && part.parent != null)
+            {
                 AttachmentLoadFix.LogFlightServoJoin(part, part.parent, "post-start");
+            }
+
             if (HighLogic.LoadedSceneIsEditor && NeedsStockServoRecovery)
+            {
                 RepairStockServoNodes();
+            }
+
             UpdateCalculatedValues();
             ApplyPAWControlsVisibility();
             // A craft launched from the editor can already contain the correct
@@ -2166,9 +2703,13 @@ namespace PartSculptor
             if (HighLogic.LoadedSceneIsFlight && part.Resources != null &&
                 Math.Abs(StretchVolumeFactor - 1d) > 1e-6d)
             {
-                foreach (PartResource resource in part.Resources)
+                foreach (var resource in part.Resources)
                 {
-                    if (resource == null) continue;
+                    if (resource == null)
+                    {
+                        continue;
+                    }
+
                     resourceDisplayDirty = true;
                     break;
                 }
@@ -2177,7 +2718,9 @@ namespace PartSculptor
             // before this module restores scaled attachment nodes. Once the
             // complete editor craft is initialized, align each stack join once.
             if ((HasStretchedGeometry || HasFaceMorph || NeedsStockServoRecovery) && HighLogic.LoadedSceneIsEditor)
+            {
                 AttachmentLoadFix.Schedule();
+            }
         }
 
         // Keep the requested ring and vertex lists intact. If startup collision
@@ -2193,13 +2736,18 @@ namespace PartSculptor
                 faceMorph.SetProceduralGeometry(proceduralRings, proceduralVertices, out error);
             flightProceduralRestorePending = !restored;
             if (!restored)
+            {
                 ScaleDebug.RestoreWarning("[launch geometry] " + phase + " failed on " + part.name +
                     "; rings=" + proceduralRings.Count + "; vertices=" + proceduralVertices.Count +
                     "; fallback=" + Settings.GenerateVertexCollisionFallback + "; error=" +
                     (string.IsNullOrEmpty(error) ? morphFailure : error));
+            }
             else
+            {
                 ScaleDebug.Info(part, "launch geometry", phase + " complete; rings=" + proceduralRings.Count +
                     "; vertices=" + proceduralVertices.Count);
+            }
+
             return restored;
         }
 
@@ -2207,7 +2755,11 @@ namespace PartSculptor
         {
             if ((!HasFaceMorph && !HasProceduralGeometry) || flightGeometryRetries >= MaxFlightGeometryRetries ||
                 (!flightProceduralRestorePending && faceMorph != null &&
-                 !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count))) return;
+                 !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count)))
+            {
+                return;
+            }
+
             ++flightGeometryRetries;
             if (RestoreFlightProceduralState("retry " + flightGeometryRetries))
             {
@@ -2216,66 +2768,104 @@ namespace PartSculptor
                 flightProceduralRestorePending = faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count);
             }
             if (flightProceduralRestorePending && flightGeometryRetries == MaxFlightGeometryRetries)
+            {
                 ScaleDebug.RestoreWarning("[launch geometry] retries exhausted on " + part.name +
                     "; saved geometry retained; error=" + (faceMorph == null ? morphFailure : faceMorph.Error));
+            }
+
             LogLaunchGeometryBounds("retry " + flightGeometryRetries);
         }
 
-        void HideFields()
+        private void HideFields()
         {
-            foreach (BaseField f in Fields) f.guiActiveEditor = false;
-            if (Fields["displayPartVolume"] != null) Fields["displayPartVolume"].guiActive = false;
-            foreach (BaseEvent e in Events) e.guiActiveEditor = false;
+            foreach (var f in Fields)
+            {
+                f.guiActiveEditor = false;
+            }
+
+            if (Fields["displayPartVolume"] != null)
+            {
+                Fields["displayPartVolume"].guiActive = false;
+            }
+
+            foreach (var e in Events)
+            {
+                e.guiActiveEditor = false;
+            }
         }
 
         // A restriction blocks NEW editor resizes; it never silently alters
         // already-stretched crafts during loading or flight.
-        string FindRestriction()
+        private string FindRestriction()
         {
-            if (part == null || part.Modules == null) return null;
-            foreach (PartModule module in part.Modules)
+            if (part == null || part.Modules == null)
             {
-                if (module == null || module == this) continue;
+                return null;
+            }
+
+            foreach (var module in part.Modules)
+            {
+                if (module == null || module == this)
+                {
+                    continue;
+                }
+
                 string name = module.moduleName ?? module.GetType().Name;
                 if (Settings.RestrictWheels &&
                     (name.StartsWith("ModuleWheel", StringComparison.OrdinalIgnoreCase) ||
                      name.StartsWith("KSPWheel", StringComparison.OrdinalIgnoreCase)))
+                {
                     return "Wheel module: " + name;
+                }
+
                 if (Settings.RestrictDockingPorts &&
                     name.IndexOf("DockingNode", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
                     return "Docking port: " + name;
+                }
+
                 if (Settings.RestrictAnimatedParts &&
                     (name.StartsWith("ModuleAnimate", StringComparison.OrdinalIgnoreCase) ||
                      name.StartsWith("ModuleAnimation", StringComparison.OrdinalIgnoreCase) ||
                      name.StartsWith("ModuleDeployable", StringComparison.OrdinalIgnoreCase)))
+                {
                     return "Animation: " + name;
+                }
             }
             return PartSculptorWhiteBlacklist.Locked(part, "lockScaling") ? "PartSculptor config: scaling locked" : null;
         }
 
-        void HideRestrictedControls()
+        private void HideRestrictedControls()
         {
             if (Events["ToggleScalingGizmo"] != null)
+            {
                 Events["ToggleScalingGizmo"].guiActiveEditor = false;
+            }
+
             foreach (string name in new[] { "scaleX", "scaleY", "scaleZ", "lockAxes", "scalePreset" })
+            {
                 Fields[name].guiActiveEditor = false;
+            }
+
             foreach (string name in new[] { "ShowPresets", "RepeatPreset", "ResetScale", "SwapXZ" })
             {
-                BaseEvent action = Events[name];
-                if (action != null) action.guiActiveEditor = false;
+                var action = Events[name];
+                if (action != null)
+                {
+                    action.guiActiveEditor = false;
+                }
             }
             Log.Warning("Editing disabled on " + part.name + ": " + restrictedReason);
         }
 
-        static float Clamp(float v)
+        private static float Clamp(float v)
         {
-            if (float.IsNaN(v) || v <= 0f) return 1f;
-            return Mathf.Clamp(v, Settings.MinScale, Settings.MaxScale);
+            return float.IsNaN(v) || v <= 0f ? 1f : Mathf.Clamp(v, Settings.MinScale, Settings.MaxScale);
         }
 
         // ------------------------------------------------------------------ UI
 
-        void OnAxisChanged(BaseField field, object oldValue)
+        private void OnAxisChanged(BaseField field, object oldValue)
         {
             float uiValue = (float)field.GetValue(this);
             ScaleDebug.Info(part, "ui", "axis edit " + field.name +
@@ -2288,18 +2878,29 @@ namespace PartSculptor
             if (WheelProportionsRequired)
             {
                 int axis = field.name == "scaleX" ? 0 : field.name == "scaleY" ? 1 : 2;
-                ScaleMath.Axes target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                var target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     axis, uiValue, true, Settings.MinScale, Settings.MaxScale);
-                scaleX = (float)target.X; scaleY = (float)target.Y; scaleZ = (float)target.Z;
+                scaleX = (float)target.X;
+                scaleY = (float)target.Y;
+                scaleZ = (float)target.Z;
             }
             else if (lockAxes)
             {
                 float oldV, newV;
                 switch (field.name)
                 {
-                    case "scaleX": oldV = lastX; newV = scaleX; break;
-                    case "scaleY": oldV = lastY; newV = scaleY; break;
-                    default: oldV = lastZ; newV = scaleZ; break;
+                    case "scaleX":
+                        oldV = lastX;
+                        newV = scaleX;
+                        break;
+                    case "scaleY":
+                        oldV = lastY;
+                        newV = scaleY;
+                        break;
+                    default:
+                        oldV = lastZ;
+                        newV = scaleZ;
+                        break;
                 }
                 if (oldV > 0f && !Mathf.Approximately(oldV, newV))
                 {
@@ -2319,39 +2920,49 @@ namespace PartSculptor
             }
             else if (linkedXZ)
             {
-                ScaleMath.Axes target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
+                var target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
                     field.name == "scaleX" ? 0 : 2, uiValue, Settings.MinScale, Settings.MaxScale);
                 scaleX = (float)target.X;
                 scaleY = before.y;
                 scaleZ = (float)target.Z;
             }
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             bool altered = !Mathf.Approximately((float)field.GetValue(this), uiValue);
             CommitChange(before, altered || linkedXZ ? null : field.name, linkedXZ);
         }
 
-        void OnSymAxisChanged(BaseField field, object oldValue)
+        private void OnSymAxisChanged(BaseField field, object oldValue)
         {
             if (PartSculptorWhiteBlacklist.Locked(part, "lockScaling"))
             {
-                scaleX = lastX; scaleY = lastY; scaleZ = lastZ;
+                scaleX = lastX;
+                scaleY = lastY;
+                scaleZ = lastZ;
                 return;
             }
             ScaleDebug.Change(part, "symmetry", field.name, oldValue,
                 field.GetValue(this), "symmetry counterpart");
             // Values are pushed explicitly by the originating part; geometry is
             // applied in Update().
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
         }
 
         // KSP's float-edit PAW widget never re-reads its field, so after changing values
         // from code we have to redraw it ourselves (UpdateDisplay is private).
-        static MethodInfo updateDisplay;
-        static bool updateDisplayLooked;
+        private static MethodInfo updateDisplay;
+        private static bool updateDisplayLooked;
 
-        void RefreshDisplays(string skip = null)
+        private void RefreshDisplays(string skip = null)
         {
-            if (!HighLogic.LoadedSceneIsEditor) return;
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (!updateDisplayLooked)
             {
                 updateDisplayLooked = true;
@@ -2363,9 +2974,20 @@ namespace PartSculptor
             {
                 try
                 {
-                    if (skip != "scaleX") RefreshField("scaleX", scaleX);
-                    if (skip != "scaleY") RefreshField("scaleY", scaleY);
-                    if (skip != "scaleZ") RefreshField("scaleZ", scaleZ);
+                    if (skip != "scaleX")
+                    {
+                        RefreshField("scaleX", scaleX);
+                    }
+
+                    if (skip != "scaleY")
+                    {
+                        RefreshField("scaleY", scaleY);
+                    }
+
+                    if (skip != "scaleZ")
+                    {
+                        RefreshField("scaleZ", scaleZ);
+                    }
                 }
                 catch (System.Exception e)
                 {
@@ -2374,20 +2996,24 @@ namespace PartSculptor
                 }
             }
             if (!ok && part.PartActionWindow != null)
+            {
                 MonoUtilities.RefreshPartContextWindow(part);
+            }
         }
 
-        void RefreshField(string name, float value)
+        private void RefreshField(string name, float value)
         {
-            UI_Control c = Fields[name].uiControlEditor;
-            UIPartActionFloatEdit item = c != null ? c.partActionItem as UIPartActionFloatEdit : null;
+            var c = Fields[name].uiControlEditor;
+            var item = c != null ? c.partActionItem as UIPartActionFloatEdit : null;
             if (item != null && item.gameObject.activeInHierarchy)
+            {
                 updateDisplay.Invoke(item, new object[] { value, null });
+            }
         }
 
         // A user-driven change: update this part and its symmetry counterparts, and
         // if "Scale children" is on, stretch every descendant by the same ratio.
-        void CommitChange(Vector3 before, string skipLocal, bool linkedXZ = false)
+        private void CommitChange(Vector3 before, string skipLocal, bool linkedXZ = false)
         {
             ScaleDebug.Change(part, "axes", "requested", before, Target,
                 "proportions locked=" + ProportionsLocked + "; children=" + scaleChildren);
@@ -2404,23 +3030,36 @@ namespace PartSculptor
             // invalidates the displayed absolute preset. Applying a named
             // absolute preset or Reset scale overrides this AFTER CommitChange.
             if ((Target - before).sqrMagnitude > 1e-10f)
+            {
                 SetPresetDisplay("Custom");
+            }
+
             Vector3 ratio = new Vector3(Div(scaleX, before.x), Div(scaleY, before.y), Div(scaleZ, before.z));
             // If the requested field was clamped by a safety limit, refresh
             // that float-edit widget instead of leaving its input text stale.
             PushToSymmetry(string.IsNullOrEmpty(limitWarning) ? skipLocal : null);
 
-            var roots = new List<ModulePartSculptor> { this };
-            foreach (Part p in part.symmetryCounterparts)
+            List<ModulePartSculptor> roots = new List<ModulePartSculptor> { this };
+            foreach (var p in part.symmetryCounterparts)
             {
-                ModulePartSculptor m = p != null ? p.FindModuleImplementing<ModulePartSculptor>() : null;
-                if (m != null && m.initialized && m.model != null && !PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling")) roots.Add(m);
+                var m = p?.FindModuleImplementing<ModulePartSculptor>();
+                if (m != null && m.initialized && m.model != null && !PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling"))
+                {
+                    roots.Add(m);
+                }
             }
-            foreach (ModulePartSculptor m in roots) m.Apply(true, true, false);
+            foreach (var m in roots)
+            {
+                m.Apply(true, true, false);
+            }
 
             if (scaleChildren && (ratio - Vector3.one).sqrMagnitude >= 1e-12f)
-                foreach (ModulePartSculptor m in roots)
+            {
+                foreach (var m in roots)
+                {
                     ScaleDescendants(m.part, m.part.transform, ratio);
+                }
+            }
 
             // One notification per user action, even when dozens of descendants
             // and symmetry counterparts are updated.
@@ -2431,36 +3070,51 @@ namespace PartSculptor
         // (the part the user edited). Each child gets that stretch expressed along its
         // own axes, so rotated children are handled too. Parents are applied before
         // their children, so every part re-seats itself on an already-final parent.
-        static void ScaleDescendants(Part p, Transform frame, Vector3 ratio)
+        private static void ScaleDescendants(Part p, Transform frame, Vector3 ratio)
         {
-            foreach (Part child in p.children)
+            foreach (var child in p.children)
             {
-                if (child == null) continue;
-                ModulePartSculptor m = child.FindModuleImplementing<ModulePartSculptor>();
+                if (child == null)
+                {
+                    continue;
+                }
+
+                var m = child.FindModuleImplementing<ModulePartSculptor>();
                 if (m == null || !m.initialized || m.model == null ||
-                    !string.IsNullOrEmpty(m.restrictedReason)) continue; // stop at unscalable parts
+                    !string.IsNullOrEmpty(m.restrictedReason))
+                {
+                    continue; // stop at unscalable parts
+                }
                 // If a safety limit clipped the child's requested scale,
                 // stop at that child rather than stretching its descendants
                 // by a larger factor than their immediate parent received.
                 if (m.ScaleBy(frame, ratio))
+                {
                     ScaleDescendants(child, frame, ratio);
+                }
             }
         }
 
-        bool ScaleBy(Transform frame, Vector3 ratio)
+        private bool ScaleBy(Transform frame, Vector3 ratio)
         {
-            Transform t = part.transform;
-            Vector3 before = Target;
+            var t = part.transform;
+            var before = Target;
             Vector3 factors = new Vector3(AxisFactor(frame, t.right, ratio),
                 AxisFactor(frame, t.up, ratio), AxisFactor(frame, t.forward, ratio));
             if (WheelProportionsRequired)
             {
                 // A nonuniform parent edit must not distort a wheel or propagate
                 // through an unscaled wheel to its descendants.
-                if (!ScaleMath.SameScaleFactor(factors.x, factors.y, factors.z)) return false;
-                ScaleMath.Axes uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                if (!ScaleMath.SameScaleFactor(factors.x, factors.y, factors.z))
+                {
+                    return false;
+                }
+
+                var uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     0, before.x * factors.x, true, Settings.MinScale, Settings.MaxScale);
-                scaleX = (float)uniform.X; scaleY = (float)uniform.Y; scaleZ = (float)uniform.Z;
+                scaleX = (float)uniform.X;
+                scaleY = (float)uniform.Y;
+                scaleZ = (float)uniform.Z;
             }
             else
             {
@@ -2468,7 +3122,7 @@ namespace PartSculptor
                 scaleY = Clamp(scaleY * AxisFactor(frame, t.up, ratio));
                 scaleZ = Clamp(scaleZ * AxisFactor(frame, t.forward, ratio));
             }
-            Vector3 requested = Target;
+            var requested = Target;
             if (!ValidateScaleChange(before, null))
             {
                 RefreshDisplays();
@@ -2477,40 +3131,64 @@ namespace PartSculptor
             bool fullyApplied = (Target - requested).sqrMagnitude < 1e-10f &&
                 (!WheelProportionsRequired ||
                  (Target - Vector3.Scale(before, factors)).sqrMagnitude < 1e-8f);
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             if ((Target - before).sqrMagnitude > 1e-10f)
+            {
                 SetPresetDisplay("Custom");
+            }
+
             Apply(true, true, false);
             RefreshDisplays();
             return fullyApplied;
         }
 
-        static float AxisFactor(Transform frame, Vector3 worldAxis, Vector3 ratio)
+        private static float AxisFactor(Transform frame, Vector3 worldAxis, Vector3 ratio)
         {
-            Vector3 d = frame.InverseTransformDirection(worldAxis);
+            var d = frame.InverseTransformDirection(worldAxis);
             return Vector3.Scale(d, ratio).magnitude;
         }
 
-        void PushToSymmetry(string skipLocal = null)
+        private void PushToSymmetry(string skipLocal = null)
         {
-            foreach (Part p in part.symmetryCounterparts)
+            foreach (var p in part.symmetryCounterparts)
             {
-                if (p == null) continue;
-                ModulePartSculptor m = p.FindModuleImplementing<ModulePartSculptor>();
-                if (m == null || PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling")) continue;
-                m.scaleX = scaleX; m.scaleY = scaleY; m.scaleZ = scaleZ;
-                m.lastX = scaleX; m.lastY = scaleY; m.lastZ = scaleZ;
+                if (p == null)
+                {
+                    continue;
+                }
+
+                var m = p.FindModuleImplementing<ModulePartSculptor>();
+                if (m == null || PartSculptorWhiteBlacklist.Locked(m.part, "lockScaling"))
+                {
+                    continue;
+                }
+
+                m.scaleX = scaleX;
+                m.scaleY = scaleY;
+                m.scaleZ = scaleZ;
+                m.lastX = scaleX;
+                m.lastY = scaleY;
+                m.lastZ = scaleZ;
                 m.RefreshDisplays();
             }
             RefreshDisplays(skipLocal);
         }
 
-        static void FireEditorShipModified()
+        private static void FireEditorShipModified()
         {
             if (!HighLogic.LoadedSceneIsEditor || EditorLogic.fetch == null ||
-                EditorLogic.fetch.ship == null) return;
+                EditorLogic.fetch.ship == null)
+            {
+                return;
+            }
+
             if (!shipNotificationPending)
+            {
                 shipNotificationQueuedFrame = Time.frameCount;
+            }
+
             shipNotificationPending = true;
         }
 
@@ -2519,41 +3197,73 @@ namespace PartSculptor
         // that send, preventing a refresh cascade across a large craft.
         public void LateUpdate()
         {
-            if (ignoredKerbalOrFlag) return;
+            if (ignoredKerbalOrFlag)
+            {
+                return;
+            }
             // Stock can rewrite moving nodes later in the frame, after a
             // scale edit. Resolve from the actual posed model after Update,
             // even after the initial reload-recovery window has expired.
             if (initialized && stockServo != null && HighLogic.LoadedSceneIsEditor && NeedsStockServoRecovery)
+            {
                 RepairStockServoNodes();
+            }
             else if (initialized && stockServo != null && HighLogic.LoadedSceneIsFlight &&
                 NeedsStockServoRecovery && part.vessel != null && !part.vessel.packed)
+            {
                 RepairStockServoNodes();
+            }
+
             if (HighLogic.LoadedSceneIsFlight && stockServo != null &&
                 (initialized || PassiveFlightServo))
             {
-                if (initialized && !PassiveFlightServo) CorrectPistonFlightReference();
+                if (initialized && !PassiveFlightServo)
+                {
+                    CorrectPistonFlightReference();
+                }
+
                 LogPistonFlightSample();
             }
             // Bounded diagnostics only: stock may pose the servo after this
             // part's startup callback. Never move the child in live physics.
             if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled && part.parent != null &&
                 (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
+            {
                 AttachmentLoadFix.LogFlightServoJoin(part, part.parent,
                     "frame+" + (Time.frameCount - geometryInitializedFrame));
-            if (faceMorph != null && HasProceduralGeometry) faceMorph.SyncRingColliderStates();
+            }
+
+            if (faceMorph != null && HasProceduralGeometry)
+            {
+                faceMorph.SyncRingColliderStates();
+            }
+
             if (initialized && HighLogic.LoadedSceneIsFlight && ScaleDebug.Enabled &&
                 (Time.frameCount - geometryInitializedFrame == 10 || Time.frameCount - geometryInitializedFrame == 60))
+            {
                 LogLaunchGeometryBounds("frame+" + (Time.frameCount - geometryInitializedFrame));
+            }
             // Keep shared notification dispatch independent of per-part geometry.
             UnityEngine.Profiling.Profiler.BeginSample("PartSculptor.PartVolume");
-            try { RefreshPartVolumeDisplay(); } // after Update and the live geometry edits
+            try
+            {
+                RefreshPartVolumeDisplay();
+            } // after Update and the live geometry edits
             finally { UnityEngine.Profiling.Profiler.EndSample(); }
             if (!shipNotificationPending || dispatchingShipNotification ||
                 !HighLogic.LoadedSceneIsEditor ||
-                Time.frameCount < shipNotificationQueuedFrame) return;
+                Time.frameCount < shipNotificationQueuedFrame)
+            {
+                return;
+            }
+
             shipNotificationPending = false;
             if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null ||
-                GameEvents.onEditorShipModified == null) return;
+                GameEvents.onEditorShipModified == null)
+            {
+                return;
+            }
+
             try
             {
                 dispatchingShipNotification = true;
@@ -2566,30 +3276,44 @@ namespace PartSculptor
         // Relative presets are available only in the full Presets window.
         internal static void RefreshPresetOptionsAll()
         {
-            foreach (ModulePartSculptor module in editorModules)
-                if (module != null) module.RefreshPresetOptions();
+            foreach (var module in editorModules)
+            {
+                module?.RefreshPresetOptions();
+            }
         }
 
         // Display-state only: Custom is not a preset and does not modify the
         // last-applied preset used by Repeat preset. Keep symmetry PAWs in sync.
-        void SetPresetDisplay(string name)
+        private void SetPresetDisplay(string name)
         {
-            if (part == null) return;
+            if (part == null)
+            {
+                return;
+            }
+
             scalePreset = name;
             if (part.PartActionWindow != null)
-                part.PartActionWindow.displayDirty = true;
-            foreach (Part counterpart in part.symmetryCounterparts)
             {
-                ModulePartSculptor other = counterpart != null ?
-                    counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                if (other == null) continue;
+                part.PartActionWindow.displayDirty = true;
+            }
+
+            foreach (var counterpart in part.symmetryCounterparts)
+            {
+                var other = counterpart?.FindModuleImplementing<ModulePartSculptor>();
+                if (other == null)
+                {
+                    continue;
+                }
+
                 other.scalePreset = name;
                 if (counterpart.PartActionWindow != null)
+                {
                     counterpart.PartActionWindow.displayDirty = true;
+                }
             }
         }
 
-        void RestorePresetDisplay()
+        private void RestorePresetDisplay()
         {
             scalePreset = ScalePresetMath.ResolveDisplay(ScalePresetRegistry.AbsolutePresets(),
                 presetRestorePending ? loadedPresetDisplay : scalePreset,
@@ -2605,12 +3329,20 @@ namespace PartSculptor
             loadedPresetDisplay = null;
         }
 
-        void RefreshPresetOptions()
+        private void RefreshPresetOptions()
         {
-            if (!HighLogic.LoadedSceneIsEditor || Fields == null) return;
-            BaseField f = Fields["scalePreset"];
-            UI_ChooseOption choice = f != null ? f.uiControlEditor as UI_ChooseOption : null;
-            if (choice == null) return;
+            if (!HighLogic.LoadedSceneIsEditor || Fields == null)
+            {
+                return;
+            }
+
+            var f = Fields["scalePreset"];
+            var choice = f != null ? f.uiControlEditor as UI_ChooseOption : null;
+            if (choice == null)
+            {
+                return;
+            }
+
             string[] options = ScalePresetRegistry.AbsoluteOptionNames();
             refreshingPresetOptions = true;
             try
@@ -2620,19 +3352,29 @@ namespace PartSculptor
                 choice.options = options;
                 scalePreset = display;
                 if (Array.IndexOf(options, scalePreset) < 0)
+                {
                     scalePreset = "Custom";
+                }
             }
             finally { refreshingPresetOptions = false; }
             if (part != null && part.PartActionWindow != null)
+            {
                 part.PartActionWindow.displayDirty = true;
+            }
         }
 
-        void OnPresetChanged(BaseField field, object oldValue)
+        private void OnPresetChanged(BaseField field, object oldValue)
         {
-            if (refreshingPresetOptions || presetRestorePending || !initialized) return;
-            ScalePresetDefinition selected = ScalePresetRegistry.Find(scalePreset);
+            if (refreshingPresetOptions || presetRestorePending || !initialized)
+            {
+                return;
+            }
+
+            var selected = ScalePresetRegistry.Find(scalePreset);
             if (selected != null && !selected.Relative)
+            {
                 ApplyPreset(scalePreset);
+            }
         }
 
         // Full browser (including relative presets), separate from the
@@ -2642,62 +3384,90 @@ namespace PartSculptor
         public void ShowPresets()
         {
             if (!initialized || !HighLogic.LoadedSceneIsEditor ||
-                !string.IsNullOrEmpty(restrictedReason)) return;
+                !string.IsNullOrEmpty(restrictedReason))
+            {
+                return;
+            }
+
             ScalePresetsWindow.Toggle(this);
         }
 
         private string morphFailure = "";
-        internal string FaceMorphFailure { get { return morphFailure; } }
-        internal FaceMorphSupport FaceMorph { get { return faceMorph; } }
-        internal bool HasFaceMorph
-        {
-            get { return !FaceMorphMath.IsIdentity(GetMorphFace(0)) ||
-                !FaceMorphMath.IsIdentity(GetMorphFace(1)); }
-        }
+        internal string FaceMorphFailure => morphFailure;
+        internal FaceMorphSupport FaceMorph => faceMorph;
+        internal bool HasFaceMorph => !FaceMorphMath.IsIdentity(GetMorphFace(0)) ||
+                !FaceMorphMath.IsIdentity(GetMorphFace(1));
 
         // Commit a cross-section operation through the same initialization,
         // resource and symmetry paths as ordinary PartSculptor morph editing.
         // There is exactly one native editor undo checkpoint per operation.
         internal bool TrySetProceduralRings(IList<ProceduralRing> requested, out string error)
-        { return TrySetProceduralGeometry(requested, proceduralVertices, false, out error); }
+        {
+            return TrySetProceduralGeometry(requested, proceduralVertices, false, out error);
+        }
 
         internal bool TrySetProceduralVertices(IList<ProceduralVertex> requested, out string error)
-        { return TrySetProceduralGeometry(proceduralRings, requested, true, out error); }
+        {
+            return TrySetProceduralGeometry(proceduralRings, requested, true, out error);
+        }
 
         private bool TrySetProceduralGeometry(IList<ProceduralRing> requested,
             IList<ProceduralVertex> vertices, bool editingVertices, out string error)
         {
             error = "";
             if (!CanEditBase || (editingVertices ? !CanEditVertices : !CanEditGeometry))
-            { error = "Procedural geometry operation is locked or unavailable"; return false; }
+            {
+                error = "Procedural geometry operation is locked or unavailable";
+                return false;
+            }
             var ordered = requested != null ? new List<ProceduralRing>(requested) :
                 new List<ProceduralRing>();
             ordered.Sort((a, b) => a.Height.CompareTo(b.Height));
-            var individual = new List<ProceduralVertex>(vertices);
+            List<ProceduralVertex> individual = new List<ProceduralVertex>(vertices);
             if (individual.Count > ProceduralMeshBuilder.MaxIndividualVertices)
-            { error = "Maximum of 64 individual vertices"; return false; }
+            {
+                error = "Maximum of 64 individual vertices";
+                return false;
+            }
             if (!ProceduralMeshBuilder.Valid(ordered))
-            { error = "Invalid ring positions or sizes (0%-100%, minimum separation 1.5%, X/Z 0.1-4.0)"; return false; }
-            var targets = new List<ModulePartSculptor> { this };
+            {
+                error = "Invalid ring positions or sizes (0%-100%, minimum separation 1.5%, X/Z 0.1-4.0)";
+                return false;
+            }
+            List<ModulePartSculptor> targets = new List<ModulePartSculptor> { this };
             if (part != null && part.symmetryCounterparts != null)
-                foreach (Part counterpart in part.symmetryCounterparts)
+            {
+                foreach (var counterpart in part.symmetryCounterparts)
                 {
-                    ModulePartSculptor other = counterpart != null ?
-                        counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
+                    var other = counterpart?.FindModuleImplementing<ModulePartSculptor>();
                     if (other == null || !other.EnsureFaceMorph())
-                    { error = "Symmetry counterpart does not support procedural geometry"; return false; }
+                    {
+                        error = "Symmetry counterpart does not support procedural geometry";
+                        return false;
+                    }
                     targets.Add(other);
                 }
-            foreach (ModulePartSculptor module in targets)
+            }
+
+            foreach (var module in targets)
             {
                 if (!(editingVertices ? module.CanEditVertices : module.CanEditGeometry) || !module.EnsureFaceMorph())
-                { error = "Procedural geometry locked or unavailable on " + module.part.name; return false; }
+                {
+                    error = "Procedural geometry locked or unavailable on " + module.part.name;
+                    return false;
+                }
                 if (!module.faceMorph.CanSetProceduralGeometry(ordered, individual, out error))
-                { error = module.part.name + ": topology: " + error; return false; }
+                {
+                    error = module.part.name + ": topology: " + error;
+                    return false;
+                }
                 double vertexVolume;
                 if (!module.faceMorph.TryEvaluateVertexVolume(ordered, individual,
                     module.GetMorphFace(0), module.GetMorphFace(1), out vertexVolume, out error))
-                { error = module.part.name + ": collision/volume: " + error; return false; }
+                {
+                    error = module.part.name + ": collision/volume: " + error;
+                    return false;
+                }
                 double volume = (double)module.scaleX * module.scaleY * module.scaleZ *
                     FaceMorphMath.VolumeFactor(module.GetMorphFace(0), module.GetMorphFace(1)) *
                     ProceduralMeshBuilder.VolumeFactor(ordered) * vertexVolume;
@@ -2705,22 +3475,34 @@ namespace PartSculptor
                     Math.Max(1e-8d, Math.Pow(module.BaseFactor, 3d));
                 CareerScaleLimit career;
                 if (ModulePartSculptor.TryGetCareerLimits(out career))
+                {
                     ceiling = Math.Min(ceiling, career.maxVolume);
+                }
+
                 double massExponent = module.exponentScaler != null ? module.exponentScaler.MassExponent : 3d;
                 if (massExponent > 0d)
+                {
                     ceiling = Math.Min(ceiling, Math.Pow(Settings.MaxMassMultiplier, 3d / massExponent));
+                }
+
                 if (volume > ceiling * (1d + 1e-6d) &&
                     volume > module.StretchVolumeFactor * (1d + 1e-6d))
-                { error = module.part.name + ": procedural profile exceeds the configured volume or mass limit"; return false; }
+                {
+                    error = module.part.name + ": procedural profile exceeds the configured volume or mass limit";
+                    return false;
+                }
             }
             EditorUndoSupport.RecordBeforeChange();
-            foreach (ModulePartSculptor module in targets)
+            foreach (var module in targets)
             {
                 // SetProceduralGeometry can replace the old mesh topology.
                 // Capture the surface contacts before that happens.
                 var surfaceMotions = module.faceMorph.CaptureSurfaceAttachments();
                 if (!module.faceMorph.SetProceduralGeometry(ordered, individual, out error))
+                {
                     return false; // prevalidated for every target above
+                }
+
                 module.partVolumeDirty = true;
                 module.proceduralRings = new List<ProceduralRing>(ordered);
                 module.proceduralVertices = new List<ProceduralVertex>(individual);
@@ -2740,20 +3522,27 @@ namespace PartSculptor
         // pose. Refresh all volume consumers without resetting geometry again.
         private void RefreshProceduralResources()
         {
-            if (b9Support != null)
-                b9Support.ApplyBaseVolumes(part, StretchVolumeFactor, HighLogic.LoadedSceneIsEditor);
+            b9Support?.ApplyBaseVolumes(part, StretchVolumeFactor, HighLogic.LoadedSceneIsEditor);
+
             if (mftVolumeSupport != null && mftVolumeSupport.Apply(part, StretchVolumeFactor,
                 Math.Pow(BaseFactor, 3d), HighLogic.LoadedSceneIsEditor))
+            {
                 resourceDisplayDirty = true;
+            }
+
             ApplyResourceScaling(false);
             if (b9Support != null && b9Support.ReconcileManagedCapacities(part))
             {
                 resourceDisplayDirty = true;
                 if (HighLogic.LoadedSceneIsEditor && part.PartActionWindow != null)
+                {
                     part.PartActionWindow.displayDirty = true;
+                }
             }
-            if (exponentScaler != null) exponentScaler.Apply(scaleX, scaleY, scaleZ);
-            if (crewCapacityScaling != null) crewCapacityScaling.Apply(StretchVolumeFactor);
+            exponentScaler?.Apply(scaleX, scaleY, scaleZ);
+
+            crewCapacityScaling?.Apply(StretchVolumeFactor);
+
             UpdateCalculatedValues();
         }
 
@@ -2771,14 +3560,14 @@ namespace PartSculptor
         // would otherwise make a flat face appear to have a morph angle.
         internal FaceTiltAngles GetFaceTiltDegrees(int face)
         {
-            MorphFace values = GetMorphFace(face);
+            var values = GetMorphFace(face);
             return FaceMorphCore.GetTiltDegrees(values.Width, values.Depth,
                 values.TiltX, values.TiltZ, scaleX, scaleY, scaleZ);
         }
 
         internal string GetFaceTiltDisplay(int face)
         {
-            FaceTiltAngles degrees = GetFaceTiltDegrees(face);
+            var degrees = GetFaceTiltDegrees(face);
             return degrees.Total.ToString("0.0", CultureInfo.InvariantCulture) + "°" +
                 " (X " + degrees.X.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "°" +
                 ", Z " + degrees.Z.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "°)";
@@ -2786,14 +3575,14 @@ namespace PartSculptor
 
         // PAW selector changes load the selected end's CURRENT angles, rather
         // than reusing values typed for the other end. Edits remain staged.
-        void OnNumericTiltFaceChanged(BaseField field, object oldValue)
+        private void OnNumericTiltFaceChanged(BaseField field, object oldValue)
         {
             numericTiltPending = false;
             numericTiltStatus = "Select a face, enter X/Z angles, then Apply";
             LoadNumericTiltFromFace(true);
         }
 
-        void OnNumericTiltInputChanged(BaseField field, object oldValue)
+        private void OnNumericTiltInputChanged(BaseField field, object oldValue)
         {
             // Keep the active float-edit control and its keyboard focus alive;
             // rebuilding the PAW on every keystroke would interrupt typing.
@@ -2804,17 +3593,23 @@ namespace PartSculptor
         private void MarkNumericTiltPAWDirty()
         {
             if (part != null && part.PartActionWindow != null)
+            {
                 part.PartActionWindow.displayDirty = true;
+            }
         }
 
         private void LoadNumericTiltFromFace(bool refreshPAW)
         {
-            FaceTiltAngles actual = GetFaceTiltDegrees(numericTiltFace == "Bottom" ? 0 : 1);
+            var actual = GetFaceTiltDegrees(numericTiltFace == "Bottom" ? 0 : 1);
             float x = (float)actual.X;
             float z = (float)actual.Z;
             if (!numericTiltPending &&
                 Mathf.Abs(numericTiltXDegrees - x) < 0.0001f &&
-                Mathf.Abs(numericTiltZDegrees - z) < 0.0001f) return;
+                Mathf.Abs(numericTiltZDegrees - z) < 0.0001f)
+            {
+                return;
+            }
+
             numericTiltXDegrees = x;
             numericTiltZDegrees = z;
             numericTiltPending = false;
@@ -2861,7 +3656,7 @@ namespace PartSculptor
                 NumericTiltError("Select Top or Bottom face");
                 return;
             }
-            MorphFace current = GetMorphFace(faceIndex);
+            var current = GetMorphFace(faceIndex);
             double xTilt, zTilt;
             if (!FaceMorphCore.TryTiltFromDegrees(current.Width, current.Depth,
                 scaleX, scaleY, scaleZ, numericTiltXDegrees, numericTiltZDegrees,
@@ -2870,7 +3665,7 @@ namespace PartSculptor
                 NumericTiltError("Angle exceeds maxFaceTilt or has invalid face dimensions");
                 return;
             }
-            MorphFace requested = current;
+            var requested = current;
             requested.TiltX = (float)xTilt;
             requested.TiltZ = (float)zTilt;
             if (!MorphFacesDiffer(current, requested))
@@ -2885,8 +3680,8 @@ namespace PartSculptor
             // Record once BEFORE the complete change. SetMorphFaces owns mesh,
             // node, symmetry, attached-face propagation and editor notification.
             EditorUndoSupport.RecordBeforeChange();
-            MorphFace bottom = faceIndex == 0 ? requested : GetMorphFace(0);
-            MorphFace top = faceIndex == 1 ? requested : GetMorphFace(1);
+            var bottom = faceIndex == 0 ? requested : GetMorphFace(0);
+            var top = faceIndex == 1 ? requested : GetMorphFace(1);
             SetMorphFaces(bottom, top);
             if (MorphFacesDiffer(GetMorphFace(faceIndex), requested))
             {
@@ -2911,16 +3706,25 @@ namespace PartSculptor
 
         internal bool EnsureFaceMorph()
         {
-            if (faceMorph != null) return faceMorph.Valid;
+            if (faceMorph != null)
+            {
+                return faceMorph.Valid;
+            }
+
             if (part == null || model == null)
             {
                 morphFailure = "Part is missing a model transform";
                 return false;
             }
             if (part.Modules != null)
-                foreach (PartModule other in part.Modules)
+            {
+                foreach (var other in part.Modules)
                 {
-                    if (other == null || other == this) continue;
+                    if (other == null || other == this)
+                    {
+                        continue;
+                    }
+
                     string name = other.moduleName ?? other.GetType().Name;
                     if (B9FaceMorphCompatibility.IsB9(other))
                     {
@@ -2950,6 +3754,8 @@ namespace PartSculptor
                         return false;
                     }
                 }
+            }
+
             faceMorph = new FaceMorphSupport(part, model);
             if (faceMorph.Valid)
             {
@@ -2968,7 +3774,11 @@ namespace PartSculptor
             bool updateConnectedFaces = true, bool notifyEditor = true,
             bool updateSymmetry = true, Part stationaryConnectedChild = null)
         {
-            if (!CanEditGeometry) return;
+            if (!CanEditGeometry)
+            {
+                return;
+            }
+
             bottom = FaceMorphMath.Clamp(bottom);
             top = FaceMorphMath.Clamp(top);
             // Morphing changes real volume and effective face dimensions.
@@ -2979,60 +3789,98 @@ namespace PartSculptor
             string vertexError;
             if (proceduralVertices.Count != 0 && (!EnsureFaceMorph() ||
                 !faceMorph.TryEvaluateVertexVolume(proceduralRings, proceduralVertices,
-                    bottom, top, out desiredVertexVolume, out vertexError))) return;
+                    bottom, top, out desiredVertexVolume, out vertexError)))
+            {
+                return;
+            }
+
             double desiredVolume = (double)scaleX * scaleY * scaleZ *
                 FaceMorphMath.VolumeFactor(bottom, top) *
                 ProceduralMeshBuilder.VolumeFactor(proceduralRings) * desiredVertexVolume;
             double ceiling = Settings.MaxVolumeMultiplier /
                 Math.Max(1e-8d, Math.Pow(BaseFactor, 3d));
-            if (career) ceiling = Math.Min(ceiling, limits.maxVolume);
+            if (career)
+            {
+                ceiling = Math.Min(ceiling, limits.maxVolume);
+            }
             // A grandfathered craft may reduce a previously oversized morph.
             if (desiredVolume > ceiling * (1d + 1e-6d) &&
-                desiredVolume > StretchVolumeFactor * (1d + 1e-6d)) return;
+                desiredVolume > StretchVolumeFactor * (1d + 1e-6d))
+            {
+                return;
+            }
+
             if (career)
             {
                 MorphFace[] faces = { bottom, top };
-                foreach (MorphFace face in faces)
+                foreach (var face in faces)
                 {
                     double x = scaleX * face.Width;
                     double z = scaleZ * face.Depth;
                     if ((x > limits.maxAxis && x > scaleX * GetMorphFace(0).Width) ||
                         (z > limits.maxAxis && z > scaleZ * GetMorphFace(0).Depth))
+                    {
                         return;
+                    }
                 }
             }
-            if (!EnsureFaceMorph()) return;
-            var targets = new List<ModulePartSculptor> { this };
+            if (!EnsureFaceMorph())
+            {
+                return;
+            }
+
+            List<ModulePartSculptor> targets = new List<ModulePartSculptor> { this };
             if (updateSymmetry)
-                foreach (Part counterpart in part.symmetryCounterparts)
+            {
+                foreach (var counterpart in part.symmetryCounterparts)
                 {
-                    ModulePartSculptor m = counterpart != null ?
-                        counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                    if (m == null || !m.CanEditGeometry || !m.EnsureFaceMorph()) return; // all-or-nothing
+                    var m = counterpart?.FindModuleImplementing<ModulePartSculptor>();
+                    if (m == null || !m.CanEditGeometry || !m.EnsureFaceMorph())
+                    {
+                        return; // all-or-nothing
+                    }
+
                     targets.Add(m);
                 }
-            foreach (ModulePartSculptor m in targets)
+            }
+
+            foreach (var m in targets)
             {
-                if (m.proceduralVertices.Count == 0) continue;
+                if (m.proceduralVertices.Count == 0)
+                {
+                    continue;
+                }
+
                 double correction;
                 if (!m.faceMorph.TryEvaluateVertexVolume(m.proceduralRings, m.proceduralVertices,
-                    bottom, top, out correction, out vertexError)) return;
+                    bottom, top, out correction, out vertexError))
+                {
+                    return;
+                }
+
                 double targetVolume = (double)m.scaleX * m.scaleY * m.scaleZ *
                     FaceMorphMath.VolumeFactor(bottom, top) *
                     ProceduralMeshBuilder.VolumeFactor(m.proceduralRings) * correction;
                 double targetCeiling = Settings.MaxVolumeMultiplier / Math.Max(1e-8d, Math.Pow(m.BaseFactor, 3d));
-                if (career) targetCeiling = Math.Min(targetCeiling, limits.maxVolume);
+                if (career)
+                {
+                    targetCeiling = Math.Min(targetCeiling, limits.maxVolume);
+                }
+
                 if (targetVolume > targetCeiling * (1d + 1e-6d) &&
-                    targetVolume > m.StretchVolumeFactor * (1d + 1e-6d)) return;
+                    targetVolume > m.StretchVolumeFactor * (1d + 1e-6d))
+                {
+                    return;
+                }
             }
             // Snapshot the morph parameters and relative axes BEFORE any part
             // moves. In Copy mode mirror each incremental edit across the
             // stack joint: the same visible X/Z side receives the step, but
             // its Y (face-tilt) movement is reversed. This is deliberately
             // different from Match, which reproduces the driver's geometry.
-            var changedFaces = new List<int>(targets.Count);
-            var mirroredConnections = new List<List<ConnectedFaceSnapshot>>(targets.Count);
-            foreach (ModulePartSculptor m in targets)
+            List<int> changedFaces = new List<int>(targets.Count);
+            List<List<ConnectedFaceSnapshot>> mirroredConnections = new List<List<ConnectedFaceSnapshot>>(targets.Count);
+            foreach (var m in targets)
             {
                 int changed = (MorphFacesDiffer(m.GetMorphFace(0), bottom) ? 1 : 0) |
                     (MorphFacesDiffer(m.GetMorphFace(1), top) ? 2 : 0);
@@ -3041,7 +3889,7 @@ namespace PartSculptor
                     HighLogic.LoadedSceneIsEditor && changed != 0 ?
                     m.CaptureConnectedFaceSnapshots(changed) : null);
             }
-            foreach (ModulePartSculptor m in targets)
+            foreach (var m in targets)
             {
                 m.partVolumeDirty = true;
                 m.morphBottomX = bottom.Width;
@@ -3073,13 +3921,20 @@ namespace PartSculptor
                 (MatchAttachedFacesGlobal || CopyAttachedMorphStepsGlobal) &&
                 HighLogic.LoadedSceneIsEditor)
             {
-                var updated = new HashSet<Part>();
+                HashSet<Part> updated = new HashSet<Part>();
                 for (int i = 0; i < targets.Count; ++i)
+                {
                     if (changedFaces[i] != 0)
+                    {
                         targets[i].MatchConnectedFaces(changedFaces[i], updated,
                             mirroredConnections[i]);
+                    }
+                }
             }
-            if (notifyEditor) FireEditorShipModified();
+            if (notifyEditor)
+            {
+                FireEditorShipModified();
+            }
         }
 
         private static bool MorphFacesDiffer(MorphFace a, MorphFace b)
@@ -3117,17 +3972,24 @@ namespace PartSculptor
             if (connectedSideMaps.TryGetValue(node, out cached) &&
                 cached.Other == neighbor && cached.OtherNode == neighborNode &&
                 node.attachedPart == neighbor && neighborNode.attachedPart == part)
+            {
                 return cached;
+            }
+
             connectedSideMaps.Remove(node);
 
             Vector3 sx = part.transform.right, sy = part.transform.up,
                 sz = part.transform.forward;
             Vector3 rx = neighbor.transform.right, ry = neighbor.transform.up,
                 rz = neighbor.transform.forward;
-            cached = new ConnectedSideMap {
-                Other = neighbor, OtherNode = neighborNode,
-                XFromX = Vector3.Dot(rx, sx), XFromZ = Vector3.Dot(rx, sz),
-                ZFromX = Vector3.Dot(rz, sx), ZFromZ = Vector3.Dot(rz, sz),
+            cached = new ConnectedSideMap
+            {
+                Other = neighbor,
+                OtherNode = neighborNode,
+                XFromX = Vector3.Dot(rx, sx),
+                XFromZ = Vector3.Dot(rx, sz),
+                ZFromX = Vector3.Dot(rz, sx),
+                ZFromZ = Vector3.Dot(rz, sz),
                 YFromY = Vector3.Dot(ry, sy)
             };
             // Only preserve a mapping with a recognized 0/90/180/270-degree
@@ -3137,19 +3999,28 @@ namespace PartSculptor
             if (!FaceMorphStepCore.TryMapMirrored(new MorphStep(0, 0, 0, 0, 0, 0),
                 cached.XFromX, cached.XFromZ, cached.ZFromX,
                 cached.ZFromZ, cached.YFromY, out check))
+            {
                 return cached;
+            }
 
             connectedSideMaps[node] = cached;
             // Register the reciprocal direction too: the next drag may begin
             // on the CHILD rather than the original source.  Dot products
             // transpose when source and recipient are exchanged.
             if (other != null)
-                other.connectedSideMaps[neighborNode] = new ConnectedSideMap {
-                    Other = part, OtherNode = node,
-                    XFromX = cached.XFromX, XFromZ = cached.ZFromX,
-                    ZFromX = cached.XFromZ, ZFromZ = cached.ZFromZ,
+            {
+                other.connectedSideMaps[neighborNode] = new ConnectedSideMap
+                {
+                    Other = part,
+                    OtherNode = node,
+                    XFromX = cached.XFromX,
+                    XFromZ = cached.ZFromX,
+                    ZFromX = cached.XFromZ,
+                    ZFromZ = cached.ZFromZ,
                     YFromY = cached.YFromY
                 };
+            }
+
             return cached;
         }
 
@@ -3181,42 +4052,65 @@ namespace PartSculptor
 
         private List<ConnectedFaceSnapshot> CaptureConnectedFaceSnapshots(int changedFaces)
         {
-            var result = new List<ConnectedFaceSnapshot>();
+            List<ConnectedFaceSnapshot> result = new List<ConnectedFaceSnapshot>();
             if (part == null || part.attachNodes == null || !EnsureFaceMorph())
-                return result;
-            foreach (AttachNode sourceNode in part.attachNodes)
             {
-                Part neighbor = sourceNode != null ? sourceNode.attachedPart : null;
+                return result;
+            }
+
+            foreach (var sourceNode in part.attachNodes)
+            {
+                var neighbor = sourceNode?.attachedPart;
                 if (neighbor == null ||
-                    (neighbor != part.parent && neighbor.parent != part)) continue;
+                    (neighbor != part.parent && neighbor.parent != part))
+                {
+                    continue;
+                }
+
                 int sourceFace;
                 if (!faceMorph.TryGetEndFace(sourceNode, out sourceFace) ||
-                    (changedFaces & (1 << sourceFace)) == 0) continue;
-                ModulePartSculptor other = neighbor.FindModuleImplementing<ModulePartSculptor>();
-                if (other == null || !other.initialized || !other.EnsureFaceMorph()) continue;
-                AttachNode neighborNode = FindReciprocalStackNode(part, sourceNode, neighbor);
+                    (changedFaces & (1 << sourceFace)) == 0)
+                {
+                    continue;
+                }
+
+                var other = neighbor.FindModuleImplementing<ModulePartSculptor>();
+                if (other == null || !other.initialized || !other.EnsureFaceMorph())
+                {
+                    continue;
+                }
+
+                var neighborNode = FindReciprocalStackNode(part, sourceNode, neighbor);
                 int neighborFace;
                 if (neighborNode == null ||
-                    !other.faceMorph.TryGetEndFace(neighborNode, out neighborFace)) continue;
+                    !other.faceMorph.TryGetEndFace(neighborNode, out neighborFace))
+                {
+                    continue;
+                }
                 // Use the original side correspondence for this exact stack
                 // joint.  Recomputing these dot products after each child
                 // rigid rotation causes Copy to stop at roughly 22 degrees.
-                ConnectedSideMap axes = GetOrRememberConnectedSideMap(
+                var axes = GetOrRememberConnectedSideMap(
                     sourceNode, neighbor, neighborNode, other);
                 bool sourceIsParent = neighbor.parent == part;
-                Part jointParent = sourceIsParent ? part : neighbor;
-                Part jointChild = sourceIsParent ? neighbor : part;
-                AttachNode parentNode = sourceIsParent ? sourceNode : neighborNode;
-                AttachNode childNode = sourceIsParent ? neighborNode : sourceNode;
-                result.Add(new ConnectedFaceSnapshot {
-                    JointParent = jointParent, JointChild = jointChild,
-                    ParentNode = parentNode, ChildNode = childNode,
+                var jointParent = sourceIsParent ? part : neighbor;
+                var jointChild = sourceIsParent ? neighbor : part;
+                var parentNode = sourceIsParent ? sourceNode : neighborNode;
+                var childNode = sourceIsParent ? neighborNode : sourceNode;
+                result.Add(new ConnectedFaceSnapshot
+                {
+                    JointParent = jointParent,
+                    JointChild = jointChild,
+                    ParentNode = parentNode,
+                    ChildNode = childNode,
                     ParentNormalBefore = jointParent.transform.TransformDirection(parentNode.orientation),
                     ChildNormalBefore = jointChild.transform.TransformDirection(childNode.orientation),
                     ParentAnchorBefore = jointParent.transform.TransformPoint(parentNode.position),
                     ChildAnchorBefore = jointChild.transform.TransformPoint(childNode.position),
-                    SourceNode = sourceNode, NeighborNode = neighborNode,
-                    Neighbor = neighbor, SourceFace = sourceFace,
+                    SourceNode = sourceNode,
+                    NeighborNode = neighborNode,
+                    Neighbor = neighbor,
+                    SourceFace = sourceFace,
                     NeighborFace = neighborFace,
                     SourceBefore = ToMorphStep(GetMorphFace(sourceFace)),
                     NeighborBefore = ToMorphStep(other.GetMorphFace(neighborFace)),
@@ -3236,20 +4130,40 @@ namespace PartSculptor
         private void MatchConnectedFaces(int changedFaces, HashSet<Part> updated,
             List<ConnectedFaceSnapshot> mirroredConnections)
         {
-            if (part == null || part.attachNodes == null || !EnsureFaceMorph()) return;
-            foreach (AttachNode joint in part.attachNodes)
+            if (part == null || part.attachNodes == null || !EnsureFaceMorph())
             {
-                Part neighbor = joint != null ? joint.attachedPart : null;
+                return;
+            }
+
+            foreach (var joint in part.attachNodes)
+            {
+                var neighbor = joint?.attachedPart;
                 if (neighbor == null || updated.Contains(neighbor) ||
-                    (neighbor != part.parent && neighbor.parent != part)) continue;
+                    (neighbor != part.parent && neighbor.parent != part))
+                {
+                    continue;
+                }
+
                 int sourceFace;
                 if (!faceMorph.TryGetEndFace(joint, out sourceFace) ||
-                    (changedFaces & (1 << sourceFace)) == 0) continue;
-                ModulePartSculptor other =
+                    (changedFaces & (1 << sourceFace)) == 0)
+                {
+                    continue;
+                }
+
+                var other =
                     neighbor.FindModuleImplementing<ModulePartSculptor>();
-                if (other == null || !other.initialized) continue;
-                AttachNode neighborNode = FindReciprocalStackNode(part, joint, neighbor);
-                if (neighborNode == null) continue;
+                if (other == null || !other.initialized)
+                {
+                    continue;
+                }
+
+                var neighborNode = FindReciprocalStackNode(part, joint, neighbor);
+                if (neighborNode == null)
+                {
+                    continue;
+                }
+
                 try
                 {
                     string reason;
@@ -3258,20 +4172,34 @@ namespace PartSculptor
                     {
                         ConnectedFaceSnapshot old = null;
                         if (mirroredConnections != null)
-                            foreach (ConnectedFaceSnapshot entry in mirroredConnections)
+                        {
+                            foreach (var entry in mirroredConnections)
+                            {
                                 if (entry.SourceNode == joint && entry.NeighborNode == neighborNode &&
-                                    entry.Neighbor == neighbor) { old = entry; break; }
+                                    entry.Neighbor == neighbor)
+                                {
+                                    old = entry;
+                                    break;
+                                }
+                            }
+                        }
+
                         if (old == null)
                         {
                             reason = "Could not snapshot touching faces before the morph";
                             succeeded = false;
                         }
                         else
+                        {
                             succeeded = other.MirrorFaceStepFromNeighbor(this, old, out reason);
+                        }
                     }
                     else
+                    {
                         succeeded = other.MatchFaceFromNeighbor(this, neighborNode, joint,
                             out reason, false);
+                    }
+
                     if (succeeded)
                     {
                         updated.Add(neighbor);
@@ -3279,8 +4207,10 @@ namespace PartSculptor
                             neighbor.name + ": " + reason);
                     }
                     else
+                    {
                         ScaleDebug.Info(part, "linked face morph",
                             "skipped " + neighbor.name + ": " + reason);
+                    }
                 }
                 catch (Exception e)
                 {
@@ -3361,8 +4291,15 @@ namespace PartSculptor
                 (float)proposed.TiltZ, (float)proposed.OffsetX,
                 (float)proposed.OffsetZ);
             MorphFace bottom = GetMorphFace(0), top = GetMorphFace(1);
-            if (receiverFace == 0) bottom = replacement;
-            else top = replacement;
+            if (receiverFace == 0)
+            {
+                bottom = replacement;
+            }
+            else
+            {
+                top = replacement;
+            }
+
             if (!MorphFacesDiffer(GetMorphFace(receiverFace), replacement))
             {
                 // The primary may already have rotated the child's body;
@@ -3375,7 +4312,7 @@ namespace PartSculptor
             }
             // If a child is the driver, keep it stationary while its parent
             // processes the attached-face change (avoid moving it twice).
-            Part keepChildStationary = driver.part.parent == part ? driver.part : null;
+            var keepChildStationary = driver.part.parent == part ? driver.part : null;
             SetMorphFaces(bottom, top, false, false, false, keepChildStationary);
             if (MorphFacesDiffer(GetMorphFace(receiverFace), replacement))
             {
@@ -3387,12 +4324,12 @@ namespace PartSculptor
             // rotation while the driver's node was moving. Complete the joint
             // rotation through the editor rotation path, not by changing the
             // face parameters (which must remain exactly the v0.0.4.113 copy).
-            FaceTiltAngles childTiltBeforeRotation = GetFaceTiltDegrees(receiverFace);
+            var childTiltBeforeRotation = GetFaceTiltDegrees(receiverFace);
             bool followed = ApplyMirroredChildEditorRotation(before);
             if (ScaleDebug.Enabled)
             {
-                FaceTiltAngles parentTilt = driver.GetFaceTiltDegrees(driverFace);
-                FaceTiltAngles childTiltAfterRotation = GetFaceTiltDegrees(receiverFace);
+                var parentTilt = driver.GetFaceTiltDegrees(driverFace);
+                var childTiltAfterRotation = GetFaceTiltDegrees(receiverFace);
                 ScaleDebug.Info(part, "mirrored face inclination",
                     "source=" + parentTilt.Total.ToString("0.0", CultureInfo.InvariantCulture) +
                     " deg; receiver before rotation=" +
@@ -3429,32 +4366,38 @@ namespace PartSculptor
                 before.JointChild.parent != before.JointParent ||
                 before.ParentNode.attachedPart != before.JointChild ||
                 before.ChildNode.attachedPart != before.JointParent)
+            {
                 return false;
+            }
 
-            Vector3 parentOld = before.ParentNormalBefore;
-            Vector3 childOld = before.ChildNormalBefore;
-            Vector3 parentNow = before.JointParent.transform.TransformDirection(
+            var parentOld = before.ParentNormalBefore;
+            var childOld = before.ChildNormalBefore;
+            var parentNow = before.JointParent.transform.TransformDirection(
                 before.ParentNode.orientation);
-            Vector3 childNow = before.JointChild.transform.TransformDirection(
+            var childNow = before.JointChild.transform.TransformDirection(
                 before.ChildNode.orientation);
             if (parentOld.sqrMagnitude < 1e-8f || childOld.sqrMagnitude < 1e-8f ||
                 parentNow.sqrMagnitude < 1e-8f || childNow.sqrMagnitude < 1e-8f)
+            {
                 return false;
+            }
 
             Quaternion parentTurn = Quaternion.FromToRotation(parentOld, parentNow);
-            Vector3 childDesiredNormal = parentTurn * childOld;
+            var childDesiredNormal = parentTurn * childOld;
             Quaternion additionalTurn = Quaternion.FromToRotation(childNow, childDesiredNormal);
             if (Quaternion.Angle(Quaternion.identity, additionalTurn) > 150f)
+            {
                 return false; // Degenerate joint orientation: do not flip a subtree.
+            }
 
-            Vector3 parentAnchor = before.JointParent.transform.TransformPoint(
+            var parentAnchor = before.JointParent.transform.TransformPoint(
                 before.ParentNode.position);
-            Vector3 childAnchor = before.JointChild.transform.TransformPoint(
+            var childAnchor = before.JointChild.transform.TransformPoint(
                 before.ChildNode.position);
             // Preserve deliberate node offsets, including joints in parts
             // whose visible mesh face does not pass through the attach node.
-            Vector3 oldOffset = before.ChildAnchorBefore - before.ParentAnchorBefore;
-            Vector3 desiredChildAnchor = parentAnchor + parentTurn * oldOffset;
+            var oldOffset = before.ChildAnchorBefore - before.ParentAnchorBefore;
+            var desiredChildAnchor = parentAnchor + parentTurn * oldOffset;
 
             // The editor already owns the undo checkpoint for the current
             // Morph drag; another SetBackup here would create an undo entry
@@ -3470,16 +4413,28 @@ namespace PartSculptor
             AttachNode ownerNode, Part neighbor)
         {
             if (owner == null || ownerNode == null || neighbor == null ||
-                neighbor.attachNodes == null) return null;
-            Vector3 anchor = owner.transform.TransformPoint(ownerNode.position);
+                neighbor.attachNodes == null)
+            {
+                return null;
+            }
+
+            var anchor = owner.transform.TransformPoint(ownerNode.position);
             AttachNode closest = null;
             float best = float.MaxValue;
-            foreach (AttachNode candidate in neighbor.attachNodes)
+            foreach (var candidate in neighbor.attachNodes)
             {
-                if (candidate == null || candidate.attachedPart != owner) continue;
+                if (candidate == null || candidate.attachedPart != owner)
+                {
+                    continue;
+                }
+
                 float delta = (neighbor.transform.TransformPoint(candidate.position) -
                     anchor).sqrMagnitude;
-                if (delta < best) { best = delta; closest = candidate; }
+                if (delta < best)
+                {
+                    best = delta;
+                    closest = candidate;
+                }
             }
             return closest;
         }
@@ -3488,10 +4443,16 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ToggleFaceMorphGizmo()
         {
-            if (FaceMorphGizmo.IsFor(this)) FaceMorphGizmo.Hide();
+            if (FaceMorphGizmo.IsFor(this))
+            {
+                FaceMorphGizmo.Hide();
+            }
             else if (CanEditGeometry)
             {
-                if (EnsureFaceMorph()) FaceMorphGizmo.Show(this);
+                if (EnsureFaceMorph())
+                {
+                    FaceMorphGizmo.Show(this);
+                }
                 else
                 {
                     Log.Warning("Face morph unavailable: " + morphFailure);
@@ -3511,38 +4472,45 @@ namespace PartSculptor
 
         // Revert only PartSculptor-owned deformation. Other mods' native
         // variants, TweakScale base size and fuel selections remain in place.
-        internal bool CanRevertToStock
-        {
-            get { return initialized && part != null && model != null &&
+        internal bool CanRevertToStock => initialized && part != null && model != null &&
                 !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor &&
-                !PartSculptorWhiteBlacklist.Locked(part, "lockScaling") && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms") && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation"); }
-        }
+                !PartSculptorWhiteBlacklist.Locked(part, "lockScaling") && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms") && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation");
 
         [KSPEvent(guiActiveEditor = true, guiName = "Revert to stock",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void RevertToStock()
         {
-            if (!CanRevertToStock) return;
-            var targets = new List<ModulePartSculptor> { this };
-            foreach (Part counterpart in part.symmetryCounterparts)
+            if (!CanRevertToStock)
             {
-                ModulePartSculptor other = counterpart != null ?
-                    counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
+                return;
+            }
+
+            List<ModulePartSculptor> targets = new List<ModulePartSculptor> { this };
+            foreach (var counterpart in part.symmetryCounterparts)
+            {
+                var other = counterpart?.FindModuleImplementing<ModulePartSculptor>();
                 if (other == null || !other.CanRevertToStock)
                 {
                     ReportStockRevert("Cannot revert: symmetry counterpart unavailable");
                     return;
                 }
-                if (!targets.Contains(other)) targets.Add(other);
+                if (!targets.Contains(other))
+                {
+                    targets.Add(other);
+                }
             }
 
-            var emptyRings = new List<ProceduralRing>();
-            var emptyVertices = new List<ProceduralVertex>();
+            List<ProceduralRing> emptyRings = new List<ProceduralRing>();
+            List<ProceduralVertex> emptyVertices = new List<ProceduralVertex>();
             // Check every target before modifying the craft. Purely scaled
             // parts need not support face morphing (e.g. animated parts).
-            foreach (ModulePartSculptor m in targets)
+            foreach (var m in targets)
             {
-                if (!m.HasFaceMorph && !m.HasProceduralGeometry) continue;
+                if (!m.HasFaceMorph && !m.HasProceduralGeometry)
+                {
+                    continue;
+                }
+
                 if (!m.EnsureFaceMorph())
                 {
                     ReportStockRevert("Cannot revert " + m.part.name + ": " + m.FaceMorphFailure);
@@ -3561,8 +4529,8 @@ namespace PartSculptor
                 ReportStockRevert("Cannot revert: editor undo backup unavailable");
                 return;
             }
-            var identity = new MorphFace(1f, 1f, 0f, 0f);
-            foreach (ModulePartSculptor m in targets)
+            MorphFace identity = new MorphFace(1f, 1f, 0f, 0f);
+            foreach (var m in targets)
             {
                 if (m.HasFaceMorph || m.HasProceduralGeometry)
                 {
@@ -3611,7 +4579,11 @@ namespace PartSculptor
                 m.UpdateCalculatedValues();
                 if (controlsWindowOwner == m)
                 {
-                    for (int axis = 0; axis < 3; ++axis) controlsScaleDirty[axis] = false;
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        controlsScaleDirty[axis] = false;
+                    }
+
                     controlsPresetDirty = false;
                     m.RefreshControlsWindowEdits(true);
                 }
@@ -3622,23 +4594,24 @@ namespace PartSculptor
 
         private void ReportStockRevert(string message)
         {
-            if (controlsWindowOwner == this) controlsStatus = message;
+            if (controlsWindowOwner == this)
+            {
+                controlsStatus = message;
+            }
+
             PartSculptorScreenMessages.Post(part, message, Settings.screenMessageTime,
                 ScreenMessageStyle.UPPER_CENTER, "RevertToStock");
         }
 
         // A single editor gizmo is active at a time. PAW and gizmo both call
         // CommitChange, preserving the same safety, symmetry and child scaling.
-        internal bool CanEditGeometry { get { return CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms"); } }
-        internal bool CanEditVertices { get { return CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation"); } }
-        internal bool CanEditBase { get { return initialized && part != null && model != null && HighLogic.LoadedSceneIsEditor &&
-            !PartSculptorWhiteBlacklist.Locked(part, "lockPart") && (string.IsNullOrEmpty(restrictedReason) || restrictedReason == "PartSculptor config: scaling locked"); } }
+        internal bool CanEditGeometry => CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms");
+        internal bool CanEditVertices => CanEditBase && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation");
+        internal bool CanEditBase => initialized && part != null && model != null && HighLogic.LoadedSceneIsEditor &&
+            !PartSculptorWhiteBlacklist.Locked(part, "lockPart") && (string.IsNullOrEmpty(restrictedReason) || restrictedReason == "PartSculptor config: scaling locked");
 
-        internal bool CanUseScaleGizmo
-        {
-            get { return initialized && part != null && model != null &&
-                string.IsNullOrEmpty(restrictedReason) && HighLogic.LoadedSceneIsEditor && !PartSculptorWhiteBlacklist.Locked(part, "lockScaling"); }
-        }
+        internal bool CanUseScaleGizmo => initialized && part != null && model != null &&
+                string.IsNullOrEmpty(restrictedReason) && HighLogic.LoadedSceneIsEditor && !PartSculptorWhiteBlacklist.Locked(part, "lockScaling");
 
         // A selected part can have PartSculptor installed but still be unable
         // to open the morph gizmo. Show a useful reason instead of silently
@@ -3647,16 +4620,25 @@ namespace PartSculptor
         {
             get
             {
-                if (part == null) return "Part is unavailable";
-                if (!HighLogic.LoadedSceneIsEditor) return "Editor mode is required";
-                if (!initialized) return "PartSculptor has not initialized on this part";
-                if (model == null) return "Part has no model transform";
-                if (!string.IsNullOrEmpty(restrictedReason)) return restrictedReason;
-                return "Morph gizmo is unavailable";
+                if (part == null)
+                {
+                    return "Part is unavailable";
+                }
+
+                if (!HighLogic.LoadedSceneIsEditor)
+                {
+                    return "Editor mode is required";
+                }
+
+                return !initialized
+                    ? "PartSculptor has not initialized on this part"
+                    : model == null
+                    ? "Part has no model transform"
+                    : !string.IsNullOrEmpty(restrictedReason) ? restrictedReason : "Morph gizmo is unavailable";
             }
         }
 
-        internal Vector3 GizmoScale { get { return Target; } }
+        internal Vector3 GizmoScale => Target;
 
         internal void SetGizmoAxis(int axis, float value)
         {
@@ -3674,8 +4656,12 @@ namespace PartSculptor
         internal void SetGizmoAxis(int axis, float value,
             bool temporaryLockProportions, bool temporaryLockXZ)
         {
-            if (!CanUseScaleGizmo || axis < 0 || axis > 2) return;
-            Vector3 before = Target;
+            if (!CanUseScaleGizmo || axis < 0 || axis > 2)
+            {
+                return;
+            }
+
+            var before = Target;
             ScaleMath.Axes target;
             if (WheelProportionsRequired)
             {
@@ -3683,17 +4669,24 @@ namespace PartSculptor
                 temporaryLockXZ = false;
             }
             if (temporaryLockProportions)
+            {
                 target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     axis, value, true, Settings.MinScale, Settings.MaxScale);
+            }
             else if (temporaryLockXZ)
+            {
                 target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
                     axis, value, Settings.MinScale, Settings.MaxScale);
-            else if (!lockAxes && lockMorphXZ && axis != 1)
-                target = ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
-                    axis, value, Settings.MinScale, Settings.MaxScale);
+            }
             else
-                target = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+            {
+                target = !lockAxes && lockMorphXZ && axis != 1
+                    ? ScaleMath.GizmoXZAxes(before.x, before.y, before.z,
+                    axis, value, Settings.MinScale, Settings.MaxScale)
+                    : ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     axis, value, lockAxes, Settings.MinScale, Settings.MaxScale);
+            }
+
             bool linkedXZ = axis != 1 && !temporaryLockProportions &&
                 (temporaryLockXZ || (!lockAxes && lockMorphXZ));
             SetGizmoScale(new Vector3((float)target.X, (float)target.Y, (float)target.Z), linkedXZ);
@@ -3701,23 +4694,41 @@ namespace PartSculptor
 
         internal void SetGizmoScale(Vector3 target, bool linkedXZ = false)
         {
-            if (!CanUseScaleGizmo) return;
-            Vector3 before = Target;
+            if (!CanUseScaleGizmo)
+            {
+                return;
+            }
+
+            var before = Target;
             scaleX = Clamp(target.x);
             scaleY = Clamp(target.y);
             scaleZ = Clamp(target.z);
-            if ((Target - before).sqrMagnitude < 1e-10f) return;
+            if ((Target - before).sqrMagnitude < 1e-10f)
+            {
+                return;
+            }
+
             CommitChange(before, null, linkedXZ);
         }
 
         internal void UpdateGizmoPAWLabel()
         {
-            if (Events == null) return;
-            BaseEvent action = Events["ToggleScalingGizmo"];
-            if (action == null) return;
+            if (Events == null)
+            {
+                return;
+            }
+
+            var action = Events["ToggleScalingGizmo"];
+            if (action == null)
+            {
+                return;
+            }
+
             action.guiName = ScaleGizmo.IsFor(this) ? "Hide scaling gizmo" : "Show scaling gizmo";
             if (part != null && part.PartActionWindow != null)
+            {
                 part.PartActionWindow.displayDirty = true;
+            }
         }
 
         [KSPEvent(guiActiveEditor = true, guiName = "Show scaling gizmo",
@@ -3734,12 +4745,16 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ShowScaledValues()
         {
-            if (!initialized || !HighLogic.LoadedSceneIsEditor) return;
+            if (!initialized || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             scaledValuesWindow.Toggle(part);
         }
 
         // Unity IMGUI: each PartModule draws only its own window when opened.
-        void OnGUI()
+        private void OnGUI()
         {
             if (!HighLogic.LoadedSceneIsEditor)
             {
@@ -3750,14 +4765,17 @@ namespace PartSculptor
                 return;
             }
             if (initialized && part != null)
+            {
                 scaledValuesWindow.Draw(this);
+            }
+
             ScalePresetEditor.DrawFor(this);
             MorphedPartExportWindow.DrawFor(this);
             WeldedPartExportWindow.DrawFor(this);
             ScalePresetsWindow.DrawFor(this);
         }
 
-        void OnDisable()
+        private void OnDisable()
         {
             ScaleGizmo.HideFor(this);
             FaceMorphGizmo.HideFor(this);
@@ -3772,7 +4790,10 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void RepeatPreset()
         {
-            if (IgnoreKerbalOrFlag) return;
+            if (IgnoreKerbalOrFlag)
+            {
+                return;
+            }
             // The last applied preset may be relative and must not appear in
             // the PAW's absolute-only choices.
             ApplyPreset(ScalePresetRegistry.Find(lastAppliedPreset, lastAppliedRelative));
@@ -3781,40 +4802,56 @@ namespace PartSculptor
         // Shared by the Presets window and the custom preset editor.
         internal void ApplyNamedPresetFromEditor(string name)
         {
-            ScalePresetDefinition selected = ScalePresetRegistry.Find(name);
-            if (selected != null) ApplyNamedPresetFromEditor(name, selected.Relative);
+            var selected = ScalePresetRegistry.Find(name);
+            if (selected != null)
+            {
+                ApplyNamedPresetFromEditor(name, selected.Relative);
+            }
         }
 
         internal void ApplyNamedPresetFromEditor(string name, bool relative)
         {
-            if (!HighLogic.LoadedSceneIsEditor || !string.IsNullOrEmpty(restrictedReason)) return;
-            ScalePresetDefinition selected = ScalePresetRegistry.Find(name, relative);
-            if (selected == null) return;
+            if (!HighLogic.LoadedSceneIsEditor || !string.IsNullOrEmpty(restrictedReason))
+            {
+                return;
+            }
+
+            var selected = ScalePresetRegistry.Find(name, relative);
+            if (selected == null)
+            {
+                return;
+            }
             // Applying either mode updates the display after CommitChange.
             // A relative preset always displays Custom, even if a same-named
             // absolute preset is present in the quick selector.
             ApplyPreset(selected);
         }
 
-        void ApplyPreset(string preset)
+        private void ApplyPreset(string preset)
         {
             ApplyPreset(ScalePresetRegistry.Find(preset, false));
         }
 
-        void ApplyPreset(ScalePresetDefinition definition)
+        private void ApplyPreset(ScalePresetDefinition definition)
         {
-            if (!CanUseScaleGizmo || definition == null || !ScalePresetMath.Valid(definition)) return;
+            if (!CanUseScaleGizmo || definition == null || !ScalePresetMath.Valid(definition))
+            {
+                return;
+            }
+
             lastAppliedPreset = definition.Name;
             lastAppliedRelative = definition.Relative;
             ScaleDebug.Info(part, "ui", "preset requested: " + definition.Name +
                 (definition.Relative ? " [relative]" : " [absolute]"));
-            Vector3 before = Target;
-            ScaleMath.Axes next = ScalePresetMath.Apply(definition,
+            var before = Target;
+            var next = ScalePresetMath.Apply(definition,
                 before.x, before.y, before.z);
             scaleX = Clamp((float)next.X);
             scaleY = Clamp((float)next.Y);
             scaleZ = Clamp((float)next.Z);
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             CommitChange(before, null);
             // Relative commands have no absolute scale identity. If a Career
             // or safety limit clamped an absolute preset, show Custom too.
@@ -3824,20 +4861,29 @@ namespace PartSculptor
                 Mathf.Approximately(scaleZ, (float)next.Z);
             SetPresetDisplay(matches ? definition.Name : "Custom");
             if (part != null)
-                foreach (Part counterpart in part.symmetryCounterparts)
+            {
+                foreach (var counterpart in part.symmetryCounterparts)
                 {
-                    ModulePartSculptor other = counterpart != null ?
-                        counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                    if (other == null) continue;
+                    var other = counterpart?.FindModuleImplementing<ModulePartSculptor>();
+                    if (other == null)
+                    {
+                        continue;
+                    }
+
                     other.lastAppliedPreset = lastAppliedPreset;
                     other.lastAppliedRelative = lastAppliedRelative;
                 }
+            }
         }
 
         [KSPEvent(guiActiveEditor = true, guiName = "Reset scale", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ResetScale()
         {
-            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo) return;
+            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo)
+            {
+                return;
+            }
+
             if (WheelProportionsRequired && !ScaleMath.SameScaleFactor(scaleX, scaleY, scaleZ))
             {
                 limitWarning = "Wheel parts require proportional scaling; use Revert part to stock to restore original dimensions";
@@ -3845,7 +4891,7 @@ namespace PartSculptor
                 return;
             }
             ScaleDebug.Info(part, "ui", "reset scale requested");
-            Vector3 before = Target;
+            var before = Target;
             scaleX = scaleY = scaleZ = 1f;
             lastX = lastY = lastZ = 1f;
             CommitChange(before, null);
@@ -3857,11 +4903,14 @@ namespace PartSculptor
             // Keep symmetry counterparts' repeat-preset command in sync.
             if (part != null)
             {
-                foreach (Part counterpart in part.symmetryCounterparts)
+                foreach (var counterpart in part.symmetryCounterparts)
                 {
-                    ModulePartSculptor module = counterpart != null ?
-                        counterpart.FindModuleImplementing<ModulePartSculptor>() : null;
-                    if (module == null) continue;
+                    var module = counterpart?.FindModuleImplementing<ModulePartSculptor>();
+                    if (module == null)
+                    {
+                        continue;
+                    }
+
                     module.scalePreset = "1x uniform";
                     module.lastAppliedPreset = "1x uniform";
                     module.lastAppliedRelative = false;
@@ -3873,25 +4922,40 @@ namespace PartSculptor
         [KSPEvent(guiActiveEditor = true, guiName = "Swap X / Z", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void SwapXZ()
         {
-            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo) return;
-            if (WheelProportionsRequired) return;
+            if (IgnoreKerbalOrFlag || !CanUseScaleGizmo)
+            {
+                return;
+            }
+
+            if (WheelProportionsRequired)
+            {
+                return;
+            }
+
             ScaleDebug.Info(part, "ui", "swap X/Z requested");
-            Vector3 before = Target;
-            float t = scaleX; scaleX = scaleZ; scaleZ = t;
-            lastX = scaleX; lastZ = scaleZ;
+            var before = Target;
+            float t = scaleX;
+            scaleX = scaleZ;
+            scaleZ = t;
+            lastX = scaleX;
+            lastZ = scaleZ;
             CommitChange(before, null);
         }
 
         // Apply after B9 has finished its own subtype transition. This is an
         // explicit rebase of *externally replaced* values, not the automatic
         // per-click rebasing that previously caused runaway mass and thrust.
-        void OnB9SubtypeChanged()
+        private void OnB9SubtypeChanged()
         {
-            if (!b9SubtypeChangePending) return;
+            if (!b9SubtypeChangePending)
+            {
+                return;
+            }
+
             b9SubtypeChangePending = false;
             b9ResourceRebasePending = true;
-            if (exponentScaler != null)
-                exponentScaler.RebaseExternallyChangedFields(scaleX, scaleY, scaleZ);
+            exponentScaler?.RebaseExternallyChangedFields(scaleX, scaleY, scaleZ);
+
             RefreshB9NodeBaselines();
             resourceCheckPending = true;
             // Applies the saved face deformation using the existing meshes of
@@ -3903,36 +4967,53 @@ namespace PartSculptor
                 Time.frameCount - geometryInitializedFrame > 30;
             Apply(moveForeign, moveForeign, false, NodeApplyReason.Foreign);
             if (HighLogic.LoadedSceneIsEditor)
+            {
                 FireEditorShipModified();
+            }
         }
 
         // Firespitter / IFS select numbered fuel setups; MFT changes the
         // definition and utilization. Wait one frame to allow the external
         // module to finish rebuilding resources before capturing new baselines.
-        void OnFuelSwitchChanged()
+        private void OnFuelSwitchChanged()
         {
-            if (!fuelSwitchChangePending) return;
+            if (!fuelSwitchChangePending)
+            {
+                return;
+            }
+
             fuelSwitchChangePending = false;
             fuelSwitchResourceRebasePending = true;
             resourceCheckPending = true;
             // Reconcile the owning tank's physical volume before resources.
-            if (mftVolumeSupport != null)
-                mftVolumeSupport.Apply(part, StretchVolumeFactor,
+            mftVolumeSupport?.Apply(part, StretchVolumeFactor,
                     Math.Pow(BaseFactor, 3d), HighLogic.LoadedSceneIsEditor);
+
             ApplyResourceScaling(false);
-            if (HighLogic.LoadedSceneIsEditor) FireEditorShipModified();
+            if (HighLogic.LoadedSceneIsEditor)
+            {
+                FireEditorShipModified();
+            }
         }
 
         // Only record node baselines if B9 has actually moved/replaced the
         // node. Unchanged nodes retain the original prefab baseline.
-        void RefreshB9NodeBaselines(bool onLoad = false)
+        private void RefreshB9NodeBaselines(bool onLoad = false)
         {
-            if (part == null || b9Support == null) return;
-            Vector3 total = Target * BaseFactor;
-            bool alreadyStretched = (Target - Vector3.one).sqrMagnitude > 1e-8f;
-            foreach (AttachNode node in part.attachNodes)
+            if (part == null || b9Support == null)
             {
-                if (node == null || string.IsNullOrEmpty(node.id)) continue;
+                return;
+            }
+
+            var total = Target * BaseFactor;
+            bool alreadyStretched = (Target - Vector3.one).sqrMagnitude > 1e-8f;
+            foreach (var node in part.attachNodes)
+            {
+                if (node == null || string.IsNullOrEmpty(node.id))
+                {
+                    continue;
+                }
+
                 Vector3 native, nativeOriginal;
                 if (!prefabNodePos.TryGetValue(node.id, out native))
                 {
@@ -3959,7 +5040,7 @@ namespace PartSculptor
                     prefabNodePos[node.id] = configuredPosition;
                     prefabNodeOrigPos[node.id] = configuredPosition;
                     prefabNodeSize[node.id] = configuredSize;
-                    NodeGeometryHistory.Record history = nodeHistory.Find(node.id);
+                    var history = nodeHistory.Find(node.id);
                     if (history != null)
                     {
                         history.NativePosition = configuredPosition;
@@ -3972,8 +5053,10 @@ namespace PartSculptor
                         // but fix even an older save's incorrect position.
                         prefabNodeOrientation[node.id] = recorded.orientation;
                     }
-                    b9NodeBaselines[key] = new B9NodeData {
-                        position = configuredPosition, original = configuredPosition,
+                    b9NodeBaselines[key] = new B9NodeData
+                    {
+                        position = configuredPosition,
+                        original = configuredPosition,
                         orientation = prefabNodeOrientation[node.id],
                         size = prefabNodeSize[node.id]
                     };
@@ -4000,13 +5083,17 @@ namespace PartSculptor
                     expectedSize != node.size);
                 // A legacy scaled craft has no saved B9 baseline. Its current
                 // nodes may already be stretched; never capture them as raw.
-                if (onLoad && alreadyStretched) continue;
+                if (onLoad && alreadyStretched)
+                {
+                    continue;
+                }
+
                 if (b9Changed)
                 {
                     // B9 may change ONLY originalPosition, node size, or
                     // orientation. The remaining live values may still be our
                     // morphed results: never learn those as a fresh B9 base.
-                    NodeGeometryHistory.Record previous = nodeHistory.Find(node.id);
+                    var previous = nodeHistory.Find(node.id);
                     bool hadWritten = previous != null && previous.HasWritten;
                     prefabNodePos[node.id] = hadWritten &&
                         NodeGeometryHistory.Near(node.position, previous.WrittenPosition)
@@ -4020,7 +5107,8 @@ namespace PartSculptor
                     prefabNodeSize[node.id] = hadWritten && node.size == previous.WrittenSize
                         ? previous.NativeSize : node.size;
                 }
-                b9NodeBaselines[key] = new B9NodeData {
+                b9NodeBaselines[key] = new B9NodeData
+                {
                     position = prefabNodePos[node.id],
                     original = prefabNodeOrigPos[node.id],
                     orientation = prefabNodeOrientation[node.id],
@@ -4029,7 +5117,7 @@ namespace PartSculptor
             }
             if (hasSrfNode && part.srfAttachNode != null)
             {
-                AttachNode surface = part.srfAttachNode;
+                var surface = part.srfAttachNode;
                 string key = B9NodeKey(b9Signature, "$surface");
                 B9NodeData recorded;
                 if (onLoad && b9NodeBaselines.TryGetValue(key, out recorded))
@@ -4039,13 +5127,17 @@ namespace PartSculptor
                     prefabSrfSize = recorded.size;
                     return;
                 }
-                if (onLoad && alreadyStretched) return;
+                if (onLoad && alreadyStretched)
+                {
+                    return;
+                }
+
                 Vector3 expected = Vector3.Scale(prefabSrfPos, total);
                 if (!nodeHistory.WasWritten(NodeGeometryHistory.SurfaceId, surface) &&
                     ((expected - surface.position).sqrMagnitude > 1e-6f ||
                     ScaledNodeSize(prefabSrfSize, prefabSrfOrientation, total) != surface.size))
                 {
-                    NodeGeometryHistory.Record previous = nodeHistory.Find(
+                    var previous = nodeHistory.Find(
                         NodeGeometryHistory.SurfaceId);
                     bool hadWritten = previous != null && previous.HasWritten;
                     prefabSrfPos = hadWritten && NodeGeometryHistory.Near(
@@ -4057,9 +5149,12 @@ namespace PartSculptor
                     prefabSrfSize = hadWritten && surface.size == previous.WrittenSize
                         ? previous.NativeSize : surface.size;
                 }
-                b9NodeBaselines[key] = new B9NodeData {
-                    position = prefabSrfPos, original = prefabSrfPos,
-                    orientation = prefabSrfOrientation, size = prefabSrfSize
+                b9NodeBaselines[key] = new B9NodeData
+                {
+                    position = prefabSrfPos,
+                    original = prefabSrfPos,
+                    orientation = prefabSrfOrientation,
+                    size = prefabSrfSize
                 };
             }
         }
@@ -4068,7 +5163,10 @@ namespace PartSculptor
         // other mods, undo) and applies the geometry once.
         public void Update()
         {
-            if (!initialized || model == null) return;
+            if (!initialized || model == null)
+            {
+                return;
+            }
             // In-place reload/undo can restore only the label, with no axis
             // change to trigger the ordinary geometry application path.
             if (presetRestorePending && (Target - lastAcceptedScale).sqrMagnitude <= 1e-10f)
@@ -4094,7 +5192,9 @@ namespace PartSculptor
                     resourceCheckPending = true;
                 }
                 if (b9SubtypeChangePending && Time.frameCount > b9SubtypeChangedFrame)
+                {
                     OnB9SubtypeChanged();
+                }
             }
             if (fuelSwitchSupport != null)
             {
@@ -4109,7 +5209,9 @@ namespace PartSculptor
                     resourceCheckPending = true;
                 }
                 if (fuelSwitchChangePending && Time.frameCount > fuelSwitchChangedFrame)
+                {
                     OnFuelSwitchChanged();
+                }
             }
             // B9 may recreate the selected subtype's PartResource during its
             // own Start or on a later subtype update, after we scaled the tank.
@@ -4124,7 +5226,9 @@ namespace PartSculptor
                 {
                     resourceDisplayDirty = true;
                     if (HighLogic.LoadedSceneIsEditor && part.PartActionWindow != null)
+                    {
                         part.PartActionWindow.displayDirty = true;
+                    }
                 }
             }
             // A late MFT OnStart or tank-type change can restore its native
@@ -4142,7 +5246,7 @@ namespace PartSculptor
                     resourceCheckPending = true;
                 }
             }
-            if (visualEffects != null) visualEffects.Update();
+            visualEffects?.Update();
             // In flight the stock resource controls can retain their initial
             // prefab maxAmount even though the PartResource holds the correct
             // stretched capacity. Rebuild the resource UI once, after the
@@ -4158,19 +5262,31 @@ namespace PartSculptor
                     nextGeometryCheckFrame = Time.frameCount + 8;
                     RetryFlightProceduralState();
                     if (stockServo != null)
+                    {
                         RepairStockServoNodes();
+                    }
+
                     if ((stockServo == null && nodeHistory.ChangedExternally(part)) ||
                         (((Target - Vector3.one).sqrMagnitude > 1e-10f || HasFaceMorph) &&
                          (CurrentScale() - Target).sqrMagnitude > 1e-10f))
+                    {
                         Apply(false, false, false, NodeApplyReason.Foreign);
+                    }
                 }
                 return;
             }
-            if (!HighLogic.LoadedSceneIsEditor) return;
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (stockServo != null && NeedsStockServoRecovery &&
                 Time.frameCount >= nextGeometryCheckFrame &&
                 (Time.frameCount - geometryInitializedFrame < 150 || nodeHistory.ChangedExternally(part)))
+            {
                 RepairStockServoNodes();
+            }
+
             AttachmentLoadFix.Poll();
             if (lockAxes != lastLoggedLockAxes)
             {
@@ -4180,42 +5296,56 @@ namespace PartSculptor
 
             // OnStart can precede KSP's editor-event initialization.
             // Retry only until the single shared listener is registered.
-            if (!editorShipListenerRegistered || !editorPlacedListenerRegistered) EnsureEditorListener();
+            if (!editorShipListenerRegistered || !editorPlacedListenerRegistered)
+            {
+                EnsureEditorListener();
+            }
 
             if (resourceDisplayDirty)
             {
                 resourceDisplayDirty = false;
                 if (part.PartActionWindow != null)
+                {
                     part.PartActionWindow.displayDirty = true;
+                }
             }
 
             if (matchNodeSizes != MatchNodeSizesGlobal)
             {
                 matchNodeSizes = MatchNodeSizesGlobal;
-                UI_Control matchControl = Fields["matchNodeSizes"].uiControlEditor;
+                var matchControl = Fields["matchNodeSizes"].uiControlEditor;
                 if (matchControl != null && matchControl.partActionItem != null)
+                {
                     matchControl.partActionItem.UpdateItem();
+                }
             }
             if (matchAttachedFaces != MatchAttachedFacesGlobal)
             {
                 matchAttachedFaces = MatchAttachedFacesGlobal;
-                UI_Control faceControl = Fields["matchAttachedFaces"].uiControlEditor;
+                var faceControl = Fields["matchAttachedFaces"].uiControlEditor;
                 if (faceControl != null && faceControl.partActionItem != null)
+                {
                     faceControl.partActionItem.UpdateItem();
+                }
             }
             if (copyAttachedMorphSteps != CopyAttachedMorphStepsGlobal)
             {
                 copyAttachedMorphSteps = CopyAttachedMorphStepsGlobal;
-                UI_Control copyControl = Fields["copyAttachedMorphSteps"].uiControlEditor;
+                var copyControl = Fields["copyAttachedMorphSteps"].uiControlEditor;
                 if (copyControl != null && copyControl.partActionItem != null)
+                {
                     copyControl.partActionItem.UpdateItem();
+                }
             }
             CheckForNewStackAttachment();
             if (scaleChildren != ScaleChildrenGlobal)
             {
                 scaleChildren = ScaleChildrenGlobal;
-                UI_Control c = Fields["scaleChildren"].uiControlEditor;
-                if (c != null && c.partActionItem != null) c.partActionItem.UpdateItem();
+                var c = Fields["scaleChildren"].uiControlEditor;
+                if (c != null && c.partActionItem != null)
+                {
+                    c.partActionItem.UpdateItem();
+                }
             }
             // Geometry changes from our own controls apply immediately. This
             // staggered check only catches edits from other mods / undo.
@@ -4223,13 +5353,19 @@ namespace PartSculptor
             {
                 nextGeometryCheckFrame = Time.frameCount + 12 + (part.GetInstanceID() & 7);
                 if (!Mathf.Approximately(BaseFactor, lastBase))
+                {
                     AfterTweakScale();
+                }
                 else if (stockServo == null && nodeHistory.ChangedExternally(part))
                 {
                     // Check foreign nodes BEFORE model-scale recovery: a
                     // variant may replace the model and nodes together.
                     bool moveForeign = Time.frameCount - geometryInitializedFrame > 30;
-                    if (b9Support != null) RefreshB9NodeBaselines();
+                    if (b9Support != null)
+                    {
+                        RefreshB9NodeBaselines();
+                    }
+
                     Apply(moveForeign, moveForeign, moveForeign, NodeApplyReason.Foreign);
                 }
                 else if (((Target - Vector3.one).sqrMagnitude > 1e-10f || HasFaceMorph) &&
@@ -4244,8 +5380,11 @@ namespace PartSculptor
                 {
                     exponentScaler.Apply(scaleX, scaleY, scaleZ);
                     if (crewCapacityScaling != null && crewCapacityScaling.Apply(StretchVolumeFactor))
+                    {
                         FireEditorShipModified();
-                    if (dockingPorts != null) dockingPorts.Apply(Target * BaseFactor, b9Support != null);
+                    }
+
+                    dockingPorts?.Apply(Target * BaseFactor, b9Support != null);
                 }
             }
             // Resource events drive ordinary updates. A slower compatibility
@@ -4267,7 +5406,10 @@ namespace PartSculptor
         {
             if (!resourceDisplayDirty || part == null || part.PartActionWindow == null ||
                 !part.PartActionWindow.gameObject.activeInHierarchy)
+            {
                 return;
+            }
+
             resourceDisplayDirty = false;
             try
             {
@@ -4286,10 +5428,18 @@ namespace PartSculptor
         // A single new-parent transition handles BOTH independent connection
         // helpers. Loaded craft are seeded as already attached in OnStart;
         // node references may require several editor frames to become valid.
-        void CheckForNewStackAttachment()
+        private void CheckForNewStackAttachment()
         {
-            if (!HighLogic.LoadedSceneIsEditor || part == null) return;
-            if (!nodeAttachWatcher.Observe(part.parent) || !initialized) return;
+            if (!HighLogic.LoadedSceneIsEditor || part == null)
+            {
+                return;
+            }
+
+            if (!nodeAttachWatcher.Observe(part.parent) || !initialized)
+            {
+                return;
+            }
+
             if ((!MatchNodeSizesGlobal && !MatchAttachedFacesGlobal) ||
                 !string.IsNullOrEmpty(restrictedReason))
             {
@@ -4300,7 +5450,7 @@ namespace PartSculptor
             // parent module or filling attachment-node references yet.
             if (MatchAttachedFacesGlobal && part.parent != null)
             {
-                ModulePartSculptor parentMorph =
+                var parentMorph =
                     part.parent.FindModuleImplementing<ModulePartSculptor>();
                 if (parentMorph != null && !parentMorph.initialized)
                 {
@@ -4316,28 +5466,42 @@ namespace PartSculptor
             }
             nodeAttachWatcher.Complete(); // Never repeatedly reshape this join.
             if (MatchNodeSizesGlobal)
+            {
                 MatchNewStackNodeSize(source, destination);
+            }
+
             if (MatchAttachedFacesGlobal)
+            {
                 MatchNewStackFace(source, destination);
+            }
         }
 
-        void MatchNewStackNodeSize(AttachNode source, AttachNode destination)
+        private void MatchNewStackNodeSize(AttachNode source, AttachNode destination)
         {
             float desiredDiameter = (float)EffectiveNodeDiameter(part.parent, destination);
             float currentDiameter = (float)EffectiveNodeDiameter(part, source);
-            if (!(desiredDiameter > 0f && currentDiameter > 0f)) return;
-            double ratio = desiredDiameter / currentDiameter;
-            if (ratio < 1.005d && ratio > 0.995d) return;
+            if (!(desiredDiameter > 0f && currentDiameter > 0f))
+            {
+                return;
+            }
 
-            ScaleMath.Axes multiplier = ScaleMath.NodeMatchMultipliers(
+            double ratio = desiredDiameter / currentDiameter;
+            if (ratio < 1.005d && ratio > 0.995d)
+            {
+                return;
+            }
+
+            var multiplier = ScaleMath.NodeMatchMultipliers(
                 source.orientation.x, source.orientation.y, source.orientation.z,
                 desiredDiameter, currentDiameter);
-            Vector3 before = Target;
+            var before = Target;
             if (WheelProportionsRequired)
             {
-                ScaleMath.Axes uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
+                var uniform = ScaleMath.GizmoAxes(before.x, before.y, before.z,
                     0, before.x * ratio, true, Settings.MinScale, Settings.MaxScale);
-                scaleX = (float)uniform.X; scaleY = (float)uniform.Y; scaleZ = (float)uniform.Z;
+                scaleX = (float)uniform.X;
+                scaleY = (float)uniform.Y;
+                scaleZ = (float)uniform.Z;
             }
             else
             {
@@ -4345,7 +5509,11 @@ namespace PartSculptor
                 scaleY = Clamp((float)(before.y * multiplier.Y));
                 scaleZ = Clamp((float)(before.z * multiplier.Z));
             }
-            if ((Target - before).sqrMagnitude < 1e-10f) return;
+            if ((Target - before).sqrMagnitude < 1e-10f)
+            {
+                return;
+            }
+
             ScaleDebug.Info(part, "node match", "attached to " + part.parent.name +
                 "; target diameter=" + ScaleDebug.Format(desiredDiameter) +
                 "; original diameter=" + ScaleDebug.Format(currentDiameter) +
@@ -4361,19 +5529,32 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void MatchFaceToParentNow()
         {
-            if (IgnoreKerbalOrFlag) return;
-            if (!HighLogic.LoadedSceneIsEditor || part == null) return;
+            if (IgnoreKerbalOrFlag)
+            {
+                return;
+            }
+
+            if (!HighLogic.LoadedSceneIsEditor || part == null)
+            {
+                return;
+            }
+
             AttachNode source, destination;
             string reason;
             if (!FindConnectionNodes(part.parent, out source, out destination))
+            {
                 reason = "No stack-node attachment to a parent";
+            }
             else
+            {
                 MatchNewStackFace(source, destination, out reason);
+            }
+
             PartSculptorScreenMessages.Post(part, "PartSculptor: " + reason,
                 Settings.screenMessageTime, ScreenMessageStyle.UPPER_CENTER, "MatchFaceToParentNow");
         }
 
-        void MatchNewStackFace(AttachNode source, AttachNode destination)
+        private void MatchNewStackFace(AttachNode source, AttachNode destination)
         {
             string status;
             MatchNewStackFace(source, destination, out status);
@@ -4381,15 +5562,17 @@ namespace PartSculptor
 
         // Placement and the manual PAW action match the child to its parent.
         // Live face drags use the same fitter with either member as the source.
-        bool MatchNewStackFace(AttachNode source, AttachNode destination,
+        private bool MatchNewStackFace(AttachNode source, AttachNode destination,
             out string status)
         {
-            ModulePartSculptor parentMorph = part.parent != null ?
-                part.parent.FindModuleImplementing<ModulePartSculptor>() : null;
+            var parentMorph = part.parent?.FindModuleImplementing<ModulePartSculptor>();
             bool matched = MatchFaceFromNeighbor(parentMorph, source, destination,
                 out status, true);
             if (matched && status != "Attached face already matches")
+            {
                 FireEditorShipModified();
+            }
+
             return matched;
         }
 
@@ -4437,15 +5620,15 @@ namespace PartSculptor
                 return false;
             }
 
-            MorphFace parentBottom = parentMorph.GetMorphFace(0);
-            MorphFace parentTop = parentMorph.GetMorphFace(1);
+            var parentBottom = parentMorph.GetMorphFace(0);
+            var parentTop = parentMorph.GetMorphFace(1);
             MorphPoint[] corners = new MorphPoint[4];
             for (int i = 0; i < 4; ++i)
             {
-                Vector3 parentCorner = parentMorph.faceMorph.Corner(parentFace, i,
+                var parentCorner = parentMorph.faceMorph.Corner(parentFace, i,
                     parentBottom, parentTop);
-                Vector3 world = parentMorph.part.transform.TransformPoint(parentCorner);
-                Vector3 local = part.transform.InverseTransformPoint(world) - source.position;
+                var world = parentMorph.part.transform.TransformPoint(parentCorner);
+                var local = part.transform.InverseTransformPoint(world) - source.position;
                 corners[i] = new MorphPoint(local.x, local.y, local.z);
             }
             MorphFace low = GetMorphFace(0), high = GetMorphFace(1);
@@ -4461,8 +5644,11 @@ namespace PartSculptor
             {
                 status = "Face shape cannot safely fit this join";
                 if (error != double.MaxValue)
+                {
                     status += " (corner error " +
                         error.ToString("0.###", CultureInfo.InvariantCulture) + " m)";
+                }
+
                 ScaleDebug.Info(part, "face match", "skipped " + parentMorph.part.name +
                     ": " + status);
                 return false;
@@ -4470,14 +5656,20 @@ namespace PartSculptor
             MorphFace matched = new MorphFace((float)fitted.Width, (float)fitted.Depth,
                 (float)fitted.TiltX, (float)fitted.TiltZ,
                 (float)fitted.OffsetX, (float)fitted.OffsetZ);
-            MorphFace old = childFace == 0 ? low : high;
+            var old = childFace == 0 ? low : high;
             if (!MorphFacesDiffer(old, matched))
             {
                 status = "Attached face already matches";
                 return true;
             }
-            if (childFace == 0) low = matched;
-            else high = matched;
+            if (childFace == 0)
+            {
+                low = matched;
+            }
+            else
+            {
+                high = matched;
+            }
             // SetMorphFaces validates Career and volume limits, and updates
             // symmetry, attachment nodes, meshes, colliders and resources.
             // Never propagate this connected update a second time: it would
@@ -4486,7 +5678,7 @@ namespace PartSculptor
             // symmetry copies will fit its own neighbor separately, preserving
             // their independently morphed opposite faces.
             SetMorphFaces(low, high, false, false, requireMorphedSource);
-            MorphFace actual = GetMorphFace(childFace);
+            var actual = GetMorphFace(childFace);
             if (MorphFacesDiffer(actual, matched))
             {
                 status = "Face match rejected by size limits or symmetry";
@@ -4496,8 +5688,11 @@ namespace PartSculptor
             status = "Attached " + (childFace == 0 ? "bottom" : "top") +
                 " face matched";
             if (error > 0.001d)
+            {
                 status += " (closest fit; " +
                     error.ToString("0.###", CultureInfo.InvariantCulture) + " m corner error)";
+            }
+
             ScaleDebug.Info(part, "face match", status + " to " + parentMorph.part.name);
             return true;
         }
@@ -4510,12 +5705,16 @@ namespace PartSculptor
 
         // Prefer actual node connection references rather than guessing based
         // on node labels (top/bottom are not reliable for rotated parts).
-        bool FindConnectionNodes(Part parent, out AttachNode source, out AttachNode destination)
+        private bool FindConnectionNodes(Part parent, out AttachNode source, out AttachNode destination)
         {
             source = null;
             destination = null;
-            if (parent == null) return false;
-            foreach (AttachNode node in part.attachNodes)
+            if (parent == null)
+            {
+                return false;
+            }
+
+            foreach (var node in part.attachNodes)
             {
                 if (node != null && !string.IsNullOrEmpty(node.id) &&
                     node.attachedPart == parent)
@@ -4524,12 +5723,20 @@ namespace PartSculptor
                     break;
                 }
             }
-            if (source == null) return false; // Skip surface-attached parts.
-            float shortest = float.MaxValue;
-            Vector3 sourceWorld = part.transform.TransformPoint(source.position);
-            foreach (AttachNode node in parent.attachNodes)
+            if (source == null)
             {
-                if (node == null || node.attachedPart != part) continue;
+                return false; // Skip surface-attached parts.
+            }
+
+            float shortest = float.MaxValue;
+            var sourceWorld = part.transform.TransformPoint(source.position);
+            foreach (var node in parent.attachNodes)
+            {
+                if (node == null || node.attachedPart != part)
+                {
+                    continue;
+                }
+
                 float sqDistance = (parent.transform.TransformPoint(node.position) -
                     sourceWorld).sqrMagnitude;
                 if (sqDistance < shortest)
@@ -4541,31 +5748,39 @@ namespace PartSculptor
             return destination != null;
         }
 
-        double EffectiveNodeDiameter(Part owner, AttachNode node)
+        private double EffectiveNodeDiameter(Part owner, AttachNode node)
         {
-            if (owner == null || node == null) return 0d;
-            ModulePartSculptor scaler = owner.FindModuleImplementing<ModulePartSculptor>();
-            if (scaler == null || !scaler.initialized) return ScaleMath.NominalNodeDiameter(node.size);
+            if (owner == null || node == null)
+            {
+                return 0d;
+            }
+
+            var scaler = owner.FindModuleImplementing<ModulePartSculptor>();
+            if (scaler == null || !scaler.initialized)
+            {
+                return ScaleMath.NominalNodeDiameter(node.size);
+            }
+
             int originalTier;
             Vector3 normal;
             if (!scaler.prefabNodeSize.TryGetValue(node.id, out originalTier) ||
                 !scaler.prefabNodeOrientation.TryGetValue(node.id, out normal))
+            {
                 return ScaleMath.NominalNodeDiameter(node.size);
-            Vector3 axes = scaler.Target * scaler.BaseFactor;
+            }
+
+            var axes = scaler.Target * scaler.BaseFactor;
             return ScaleMath.NodeDiameter(originalTier, normal.x, normal.y, normal.z,
                 axes.x, axes.y, axes.z);
         }
 
         // ------------------------------------------------------------------ mass / cost / resources
 
-        double StretchVolumeFactor
-        {
-            get { return (double)scaleX * scaleY * scaleZ *
+        private double StretchVolumeFactor => (double)scaleX * scaleY * scaleZ *
                 FaceMorphMath.VolumeFactor(GetMorphFace(0), GetMorphFace(1)) *
-                ProceduralMeshBuilder.VolumeFactor(proceduralRings) * proceduralVertexVolumeFactor; }
-        }
+                ProceduralMeshBuilder.VolumeFactor(proceduralRings) * proceduralVertexVolumeFactor;
 
-        double ExponentFactor(double exponent)
+        private double ExponentFactor(double exponent)
         {
             // Cubic-root equivalent linear stretch. Uniform (s,s,s) exactly
             // reproduces TweakScale's s^exponent behavior.
@@ -4579,9 +5794,9 @@ namespace PartSculptor
         // multiplying the sum of other modules' dynamic mass modifiers by the
         // PartSculptor factor causes a feedback loop on fuel-switching tanks.
         // The part prefab's dry mass is stable across PAW edits and reloads.
-        float NativeDryMass(float fallbackMass)
+        private float NativeDryMass(float fallbackMass)
         {
-            Part prefab = part != null && part.partInfo != null ?
+            var prefab = part != null && part.partInfo != null ?
                 part.partInfo.partPrefab : null;
             return prefab != null ? prefab.mass : fallbackMass;
         }
@@ -4590,18 +5805,29 @@ namespace PartSculptor
         // PartSculptor multiplies the part's TweakScale-adjusted *base* mass,
         // not unrelated IPartMassModifier deltas, which may already be scaled.
         // Always query TweakScale using the ORIGINAL part mass, not part.mass.
-        float TweakScaleMassAdjustment(float nativeMass, ModifierStagingSituation sit,
+        private float TweakScaleMassAdjustment(float nativeMass, ModifierStagingSituation sit,
             bool logDebug = true)
         {
-            if (tsModule == null || !tsModule.isEnabled) return 0f;
+            if (tsModule == null || !tsModule.isEnabled)
+            {
+                return 0f;
+            }
+
             IPartMassModifier modifier = tsModule as IPartMassModifier;
-            if (modifier == null) return 0f;
+            if (modifier == null)
+            {
+                return 0f;
+            }
+
             try
             {
                 float delta = modifier.GetModuleMass(nativeMass, sit);
                 if (logDebug && ScaleDebug.Enabled)
+                {
                     ScaleDebug.Computed(tsModule, part, "mass", "TweakScale modifier", delta,
                         "native=" + ScaleDebug.Format(nativeMass));
+                }
+
                 return delta;
             }
             catch (Exception ex)
@@ -4614,7 +5840,7 @@ namespace PartSculptor
 
         // Absolute target for the mass portion owned by the base part and
         // TweakScale. Other modules' modifiers are deliberately left additive.
-        double ScaledDryMassTarget(float nativeMass, ModifierStagingSituation sit)
+        private double ScaledDryMassTarget(float nativeMass, ModifierStagingSituation sit)
         {
             return (nativeMass + TweakScaleMassAdjustment(nativeMass, sit)) *
                 ExponentFactor(exponentScaler != null ? exponentScaler.MassExponent : 3d);
@@ -4624,17 +5850,23 @@ namespace PartSculptor
         // the prefab's initially-filled resources, so subtract those to show
         // dry cost rather than accidentally charging for fuel twice.
         // GetModuleCost uses the game's supplied defaultCost instead.
-        float BaseDryCost(float fallbackCost)
+        private float BaseDryCost(float fallbackCost)
         {
-            if (part == null || part.partInfo == null) return fallbackCost;
+            if (part == null || part.partInfo == null)
+            {
+                return fallbackCost;
+            }
+
             double dryCost = part.partInfo.cost;
-            Part prefab = part.partInfo.partPrefab;
+            var prefab = part.partInfo.partPrefab;
             if (prefab != null && prefab.Resources != null)
             {
-                foreach (PartResource resource in prefab.Resources)
+                foreach (var resource in prefab.Resources)
                 {
                     if (resource != null && resource.info != null)
+                    {
                         dryCost -= resource.amount * resource.info.unitCost;
+                    }
                 }
             }
             return (float)dryCost;
@@ -4643,17 +5875,28 @@ namespace PartSculptor
         // Same rule as mass: TweakScale's dry-cost delta is part of the
         // stretchable base, while other modules' potentially dynamic cost
         // adjustments remain additive and are never multiplied repeatedly.
-        float TweakScaleCostAdjustment(float nativeCost, ModifierStagingSituation sit)
+        private float TweakScaleCostAdjustment(float nativeCost, ModifierStagingSituation sit)
         {
-            if (tsModule == null || !tsModule.isEnabled) return 0f;
+            if (tsModule == null || !tsModule.isEnabled)
+            {
+                return 0f;
+            }
+
             IPartCostModifier modifier = tsModule as IPartCostModifier;
-            if (modifier == null) return 0f;
+            if (modifier == null)
+            {
+                return 0f;
+            }
+
             try
             {
                 float delta = modifier.GetModuleCost(nativeCost, sit);
                 if (ScaleDebug.Enabled)
+                {
                     ScaleDebug.Computed(tsModule, part, "cost", "TweakScale modifier", delta,
                         "native=" + ScaleDebug.Format(nativeCost));
+                }
+
                 return delta;
             }
             catch (Exception ex)
@@ -4664,19 +5907,27 @@ namespace PartSculptor
             }
         }
 
-        bool calculatingMass;
-        bool calculatingCost;
+        private bool calculatingMass;
+        private bool calculatingCost;
 
-        float OtherMassAdjustments(float baseMass, ModifierStagingSituation sit)
+        private float OtherMassAdjustments(float baseMass, ModifierStagingSituation sit)
         {
-            if (calculatingMass || part == null) return 0f;
+            if (calculatingMass || part == null)
+            {
+                return 0f;
+            }
+
             calculatingMass = true;
             float total = 0f;
             try
             {
-                foreach (PartModule module in part.Modules)
+                foreach (var module in part.Modules)
                 {
-                    if (module == this || module == tsModule || !module.isEnabled) continue;
+                    if (module == this || module == tsModule || !module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartMassModifier modifier = module as IPartMassModifier;
                     if (modifier != null)
                     {
@@ -4685,9 +5936,11 @@ namespace PartSculptor
                             float contribution = modifier.GetModuleMass(baseMass, sit);
                             total += contribution;
                             if (ScaleDebug.Enabled)
+                            {
                                 ScaleDebug.Computed(module, part, "mass", "external module " +
                                     module.moduleName, contribution,
                                     "base=" + ScaleDebug.Format(baseMass));
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -4701,16 +5954,24 @@ namespace PartSculptor
             return total;
         }
 
-        float OtherCostAdjustments(float baseCost, ModifierStagingSituation sit)
+        private float OtherCostAdjustments(float baseCost, ModifierStagingSituation sit)
         {
-            if (calculatingCost || part == null) return 0f;
+            if (calculatingCost || part == null)
+            {
+                return 0f;
+            }
+
             calculatingCost = true;
             float total = 0f;
             try
             {
-                foreach (PartModule module in part.Modules)
+                foreach (var module in part.Modules)
                 {
-                    if (module == this || module == tsModule || !module.isEnabled) continue;
+                    if (module == this || module == tsModule || !module.isEnabled)
+                    {
+                        continue;
+                    }
+
                     IPartCostModifier modifier = module as IPartCostModifier;
                     if (modifier != null)
                     {
@@ -4719,9 +5980,11 @@ namespace PartSculptor
                             float contribution = modifier.GetModuleCost(baseCost, sit);
                             total += contribution;
                             if (ScaleDebug.Enabled)
+                            {
                                 ScaleDebug.Computed(module, part, "cost", "external module " +
                                     module.moduleName, contribution,
                                     "base=" + ScaleDebug.Format(baseCost));
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -4738,27 +6001,27 @@ namespace PartSculptor
         // B9's baseVolume already changes its live volume-derived mass/cost.
         // Apply only the remainder needed to reach the original-value exponent
         // target, including fixed subtype addedMass and addedCost.
-        double FuelSwitchExtraMass(float nativeMass, ModifierStagingSituation sit)
+        private double FuelSwitchExtraMass(float nativeMass, ModifierStagingSituation sit)
         {
             return fuelSwitchSupport == null ? 0d :
                 fuelSwitchSupport.NativeMass(nativeMass, sit) *
                 (ExponentFactor(exponentScaler != null ? exponentScaler.MassExponent : 3d) - 1d);
         }
 
-        double FuelSwitchExtraCost(float nativeCost, ModifierStagingSituation sit)
+        private double FuelSwitchExtraCost(float nativeCost, ModifierStagingSituation sit)
         {
             return fuelSwitchSupport == null ? 0d :
                 fuelSwitchSupport.NativeCost(nativeCost, sit) *
                 (ExponentFactor(exponentScaler != null ? exponentScaler.CostExponent : 3d) - 1d);
         }
 
-        double B9ExtraMass(float nativeMass, ModifierStagingSituation sit)
+        private double B9ExtraMass(float nativeMass, ModifierStagingSituation sit)
         {
             return b9Support == null ? 0d : b9Support.ExtraMass(nativeMass, sit,
                 ExponentFactor(exponentScaler != null ? exponentScaler.MassExponent : 3d));
         }
 
-        double B9ExtraCost(float nativeCost, ModifierStagingSituation sit)
+        private double B9ExtraCost(float nativeCost, ModifierStagingSituation sit)
         {
             return b9Support == null ? 0d : b9Support.ExtraCost(nativeCost, sit,
                 ExponentFactor(exponentScaler != null ? exponentScaler.CostExponent : 3d));
@@ -4766,7 +6029,10 @@ namespace PartSculptor
 
         public float GetModuleMass(float defaultMass, ModifierStagingSituation sit)
         {
-            if (IgnoreKerbalOrFlag || UntouchedFlightPart) return 0f;
+            if (IgnoreKerbalOrFlag || UntouchedFlightPart)
+            {
+                return 0f;
+            }
             // KSP adds each IPartMassModifier delta to the base mass supplied
             // to THAT query (including VesselDeltaV staging snapshots). Reach
             // the prefab-anchored target without sampling the live part.mass.
@@ -4796,7 +6062,10 @@ namespace PartSculptor
 
         public float GetModuleCost(float defaultCost, ModifierStagingSituation sit)
         {
-            if (IgnoreKerbalOrFlag || UntouchedFlightPart) return 0f;
+            if (IgnoreKerbalOrFlag || UntouchedFlightPart)
+            {
+                return 0f;
+            }
             // Anchor dry cost to the prefab, not to a possibly already-scaled
             // value returned by KSP or a dynamic part-cost modifier. Leave
             // other modules' cost deltas additive, just as for dry mass.
@@ -4809,12 +6078,15 @@ namespace PartSculptor
             float result = !double.IsNaN(delta) && !double.IsInfinity(delta) &&
                 Math.Abs(delta) <= float.MaxValue ? (float)delta : 0f;
             if (ScaleDebug.Enabled)
+            {
                 ScaleDebug.Computed(this, part, "cost", "KSP cost modifier delta", result,
                     "native=" + ScaleDebug.Format(nativeCost) +
                     "; defaultCost=" + ScaleDebug.Format(defaultCost) +
                     "; TweakScale delta=" + ScaleDebug.Format(tweakDelta) +
                     "; target=" + ScaleDebug.Format(target) +
                     "; exponent=" + ScaleDebug.Format(exponentScaler != null ? exponentScaler.CostExponent : 3d));
+            }
+
             return result;
         }
 
@@ -4823,7 +6095,7 @@ namespace PartSculptor
             return ModifierChangeWhen.CONSTANTLY;
         }
 
-        static bool AlmostEqual(double a, double b)
+        private static bool AlmostEqual(double a, double b)
         {
             return Math.Abs(a - b) <= Math.Max(1e-7d, Math.Max(Math.Abs(a), Math.Abs(b)) * 1e-7d);
         }
@@ -4832,19 +6104,34 @@ namespace PartSculptor
         // a resource or rewrites a capacity, adopt the new capacity as the native
         // value, then apply ONLY our non-uniform stretch. This avoids fighting
         // with third-party fuel selection, while keeping half-full tanks half-full.
-        void ApplyResourceScaling(bool notifyEditorShip = false)
+        private void ApplyResourceScaling(bool notifyEditorShip = false)
         {
-            if (part == null || part.Resources == null) return;
+            if (part == null || part.Resources == null)
+            {
+                return;
+            }
             // Never race B9's own resource/node/field updates during a switch.
-            if (b9SubtypeChangePending || fuelSwitchChangePending) return;
+            if (b9SubtypeChangePending || fuelSwitchChangePending)
+            {
+                return;
+            }
+
             double tweakVolume = Math.Pow(BaseFactor, 3d);
             // The TweakScale module owns the uniform factor; we apply only the
             // independent PartSculptor exponent on top of its capacities.
-            if (exponentScaler != null && !exponentScaler.ScaleResources) return;
+            if (exponentScaler != null && !exponentScaler.ScaleResources)
+            {
+                return;
+            }
+
             double stretch = ExponentFactor(exponentScaler != null ?
                 exponentScaler.CapacityExponent : 3d);
             double totalVolume = tweakVolume * stretch;
-            if (!Valid(totalVolume) || !Valid(stretch)) return;
+            if (!Valid(totalVolume) || !Valid(stretch))
+            {
+                return;
+            }
+
             if (mftVolumeSupport != null)
             {
                 // ModuleFuelTanks manages allocated fuel and utilization. Its
@@ -4860,15 +6147,22 @@ namespace PartSculptor
                 lastAppliedResourceVolume : 1d;
             bool changed = false;
             bool structureChanged = false;
-            var current = new HashSet<PartResource>();
-            foreach (PartResource resource in part.Resources)
+            HashSet<PartResource> current = new HashSet<PartResource>();
+            foreach (var resource in part.Resources)
             {
                 if (resource == null || string.IsNullOrEmpty(resource.resourceName) ||
-                    !Valid(resource.maxAmount)) continue;
+                    !Valid(resource.maxAmount))
+                {
+                    continue;
+                }
                 // B9's baseVolume and UpdateVolume now control B9 tank resources.
                 // Scaling maxAmount again here would apply the volume twice.
                 if (b9Support != null &&
-                    b9Support.OwnsScaledResource(resource.resourceName)) continue;
+                    b9Support.OwnsScaledResource(resource.resourceName))
+                {
+                    continue;
+                }
+
                 current.Add(resource);
                 ResourceScaleData data;
                 if (!liveResourceScale.TryGetValue(resource, out data))
@@ -4881,25 +6175,39 @@ namespace PartSculptor
                     double prefab;
                     if (!hasDynamicResourceProvider &&
                         savedResourceBases.TryGetValue(resource.resourceName, out saved))
+                    {
                         baseline = saved; // unchanged stock tank, even if KSP rewrote maxAmount
+                    }
                     else if (!hasDynamicResourceProvider &&
                         prefabResourceCapacity.TryGetValue(resource.resourceName, out prefab))
+                    {
                         baseline = prefab; // never infer stock tank baseline from scaled capacity
+                    }
                     else if (savedResourceBases.TryGetValue(resource.resourceName, out saved) &&
                         AlmostEqual(resource.maxAmount, saved * oldTotalVolume))
+                    {
                         baseline = saved;
+                    }
                     else if (prefabResourceCapacity.TryGetValue(resource.resourceName, out prefab) &&
                         AlmostEqual(resource.maxAmount, prefab * oldTotalVolume))
+                    {
                         baseline = prefab;
+                    }
                     else if (prefabResourceCapacity.TryGetValue(resource.resourceName, out prefab) &&
                         (AlmostEqual(resource.maxAmount, prefab * tweakVolume) ||
                          AlmostEqual(resource.maxAmount, prefab * totalVolume)))
+                    {
                         baseline = prefab; // also recovers old crafts without saved bases
+                    }
                     else if (!resourcesInitialized && oldTotalVolume > 1.000001d &&
                         savedResourceBases.Count == 0)
+                    {
                         baseline = resource.maxAmount / oldTotalVolume; // legacy craft
+                    }
                     else
+                    {
                         baseline = resource.maxAmount / tweakVolume; // new/switcher resource
+                    }
 
                     // Prefer the exact native baseline for this B9 subtype.
                     // Saved legacy baselines are still a fallback for pre-B9
@@ -4911,7 +6219,9 @@ namespace PartSculptor
                         if (b9ResourceBaselines.TryGetValue(
                             B9PartSwitchSupport.ResourceKey(b9Signature, resource.resourceName),
                             out cached) && Valid(cached))
+                        {
                             baseline = cached;
+                        }
                     }
                     if (fuelSwitchSupport != null)
                     {
@@ -4919,7 +6229,9 @@ namespace PartSculptor
                         if (fuelSwitchResourceBases.TryGetValue(
                             FuelSwitchSupport.Key(FuelSwitchKeySignature(), resource.resourceName),
                             out stored) && FuelSwitchMath.FinitePositive(stored))
+                        {
                             baseline = stored;
+                        }
                     }
                     data = new ResourceScaleData
                     {
@@ -4930,16 +6242,25 @@ namespace PartSculptor
                     };
                     liveResourceScale.Add(resource, data);
                     if (fuelSwitchSupport != null && FuelSwitchMath.FinitePositive(data.nativeCapacity))
+                    {
                         fuelSwitchResourceBases[FuelSwitchSupport.Key(
                             FuelSwitchKeySignature(), data.name)] = data.nativeCapacity;
+                    }
+
                     if (b9Support != null && Valid(data.nativeCapacity))
+                    {
                         b9ResourceBaselines[B9PartSwitchSupport.ResourceKey(
                             b9Signature, data.name)] = data.nativeCapacity;
+                    }
+
                     if (ScaleDebug.Enabled)
+                    {
                         ScaleDebug.Info(part, "resource", resource.resourceName +
                         " baseline captured=" + ScaleDebug.Format(baseline) +
                         "; live capacity=" + ScaleDebug.Format(resource.maxAmount) +
                         "; volume factor=" + ScaleDebug.Format(totalVolume));
+                    }
+
                     structureChanged = true;
                 }
                 else if (data.name != resource.resourceName)
@@ -4963,8 +6284,11 @@ namespace PartSculptor
                             FuelSwitchKeySignature(), data.name)] = data.nativeCapacity;
                     }
                     if (b9Support != null)
+                    {
                         b9ResourceBaselines[B9PartSwitchSupport.ResourceKey(
                             b9Signature, data.name)] = data.nativeCapacity;
+                    }
+
                     ScaleDebug.Info(part, "resource", "resource replaced " + previousName +
                         " -> " + data.name);
                     ScaleDebug.Change(part, "resource", data.name + ".nativeCapacity",
@@ -4997,13 +6321,16 @@ namespace PartSculptor
                         // B9 did not change this resource (mesh-only switch).
                         // Keep the former baseline, even if the name matches.
                     }
-                    else if (b9ResourceBaselines.TryGetValue(
+                    else
+                    {
+                        data.nativeCapacity = b9ResourceBaselines.TryGetValue(
                         B9PartSwitchSupport.ResourceKey(b9Signature, data.name), out cached) &&
                         (AlmostEqual(resource.maxAmount, cached * tweakVolume) ||
-                         AlmostEqual(resource.maxAmount, cached * oldTotalVolume)))
-                        data.nativeCapacity = cached;
-                    else
-                        data.nativeCapacity = resource.maxAmount / tweakVolume;
+                         AlmostEqual(resource.maxAmount, cached * oldTotalVolume))
+                            ? cached
+                            : resource.maxAmount / tweakVolume;
+                    }
+
                     b9ResourceBaselines[B9PartSwitchSupport.ResourceKey(
                         b9Signature, data.name)] = data.nativeCapacity;
                 }
@@ -5043,7 +6370,11 @@ namespace PartSculptor
                 double desired = fuelSwitchSupport != null ?
                     FuelSwitchMath.AbsoluteCapacity(data.nativeCapacity, tweakVolume, stretch) :
                     data.nativeCapacity * totalVolume;
-                if (!Valid(desired)) continue;
+                if (!Valid(desired))
+                {
+                    continue;
+                }
+
                 if (!AlmostEqual(resource.maxAmount, desired))
                 {
                     double originalMax = resource.maxAmount;
@@ -5054,8 +6385,10 @@ namespace PartSculptor
                     double capacityExponent = exponentScaler != null ?
                         exponentScaler.CapacityExponent : 3d;
                     if (Math.Abs(amountExponent - capacityExponent) < 1e-8d)
+                    {
                         resource.amount = desired * Math.Max(0d,
                             Math.Min(1d, previousAmount / originalMax));
+                    }
                     else
                     {
                         // Separate !amount exponent: scale the current amount by
@@ -5084,19 +6417,30 @@ namespace PartSculptor
                 }
                 data.lastWrittenCapacity = resource.maxAmount;
                 if (fuelSwitchSupport != null && FuelSwitchMath.FinitePositive(data.nativeCapacity))
+                {
                     fuelSwitchResourceBases[FuelSwitchSupport.Key(
                         FuelSwitchKeySignature(), data.name)] = data.nativeCapacity;
+                }
+
                 if (b9Support != null && Valid(data.nativeCapacity))
+                {
                     b9ResourceBaselines[B9PartSwitchSupport.ResourceKey(
                         b9Signature, data.name)] = data.nativeCapacity;
+                }
             }
 
             if (liveResourceScale.Count != current.Count)
             {
-                var removed = new List<PartResource>();
-                foreach (PartResource r in liveResourceScale.Keys)
-                    if (!current.Contains(r)) removed.Add(r);
-                foreach (PartResource r in removed)
+                List<PartResource> removed = new List<PartResource>();
+                foreach (var r in liveResourceScale.Keys)
+                {
+                    if (!current.Contains(r))
+                    {
+                        removed.Add(r);
+                    }
+                }
+
+                foreach (var r in removed)
                 {
                     ScaleDebug.Info(part, "resource", "removed resource binding: " +
                         r.resourceName);
@@ -5110,12 +6454,18 @@ namespace PartSculptor
             lastAppliedResourceVolume = totalVolume;
             resourcesInitialized = true;
             UpdateCalculatedValues();
-            if (!changed && !structureChanged) return;
+            if (!changed && !structureChanged)
+            {
+                return;
+            }
             // Flight PAWs may have been constructed before a saved stretched
             // capacity was restored. The deferred UI refresh is independent
             // of editor ship-modified notifications.
             resourceDisplayDirty = true;
-            if (!HighLogic.LoadedSceneIsEditor) return;
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
 
             // Notify other modules only when a real capacity change occurred.
             if (changed)
@@ -5131,7 +6481,10 @@ namespace PartSculptor
                 finally { writingResources = false; }
             }
             resourceDisplayDirty = true;
-            if (notifyEditorShip) FireEditorShipModified();
+            if (notifyEditorShip)
+            {
+                FireEditorShipModified();
+            }
         }
 
         // Live snapshot of everything PartSculptor changes that has a stable
@@ -5139,7 +6492,10 @@ namespace PartSculptor
         // re-opening the window or adjusting an axis recomputes the list.
         internal void CollectScaledValues(List<ScaledValue> values)
         {
-            if (part == null || values == null) return;
+            if (part == null || values == null)
+            {
+                return;
+            }
 
             values.Add(new ScaledValue("Scale", "X axis", 1d, scaleX, "×"));
             values.Add(new ScaledValue("Scale", "Y axis", 1d, scaleY, "×"));
@@ -5194,8 +6550,7 @@ namespace PartSculptor
                     finalCost, "funds; includes B9 baseVolume change"));
             }
 
-            if (mftVolumeSupport != null)
-                mftVolumeSupport.CollectVolumeValues(values);
+            mftVolumeSupport?.CollectVolumeValues(values);
 
             if (fuelSwitchSupport != null)
             {
@@ -5239,11 +6594,19 @@ namespace PartSculptor
             // Show actual live capacities and amounts; the original capacity
             // was captured on first binding or restored from the saved craft.
             double tweakVolume = Math.Pow(BaseFactor, 3d);
-            foreach (PartResource resource in part.Resources)
+            foreach (var resource in part.Resources)
             {
-                if (resource == null) continue;
+                if (resource == null)
+                {
+                    continue;
+                }
+
                 ResourceScaleData data;
-                if (!liveResourceScale.TryGetValue(resource, out data)) continue;
+                if (!liveResourceScale.TryGetValue(resource, out data))
+                {
+                    continue;
+                }
+
                 string prefix = resource.resourceName + " ";
                 double baseCapacity = data.nativeCapacity * tweakVolume;
                 values.Add(new ScaledValue("Resources", prefix + "capacity",
@@ -5255,26 +6618,38 @@ namespace PartSculptor
                     exponentScaler.AmountExponent : 3d);
                 if (amountFactor > 0d && !double.IsInfinity(amountFactor) &&
                     !double.IsNaN(amountFactor))
+                {
                     values.Add(new ScaledValue("Resources", prefix + "amount",
                         resource.amount / amountFactor, resource.amount,
                         "units; baseline inferred at current fill"));
+                }
             }
 
-            Vector3 baselineModel = prefabModelScale * BaseFactor;
+            var baselineModel = prefabModelScale * BaseFactor;
             if (model != null)
+            {
                 values.Add(new ScaledValue("Geometry", "Model local scale",
                     baselineModel, model.localScale, "X / Y / Z"));
+            }
 
             Vector3 baseTotal = new Vector3(BaseFactor, BaseFactor, BaseFactor);
-            foreach (AttachNode node in part.attachNodes)
+            foreach (var node in part.attachNodes)
             {
-                if (node == null || string.IsNullOrEmpty(node.id)) continue;
+                if (node == null || string.IsNullOrEmpty(node.id))
+                {
+                    continue;
+                }
+
                 Vector3 prefabPos, prefabOriginalPos, normal;
                 int originalSize;
                 if (!prefabNodePos.TryGetValue(node.id, out prefabPos) ||
                     !prefabNodeOrigPos.TryGetValue(node.id, out prefabOriginalPos) ||
                     !prefabNodeOrientation.TryGetValue(node.id, out normal) ||
-                    !prefabNodeSize.TryGetValue(node.id, out originalSize)) continue;
+                    !prefabNodeSize.TryGetValue(node.id, out originalSize))
+                {
+                    continue;
+                }
+
                 values.Add(new ScaledValue("Attach nodes", node.id + " position",
                     Vector3.Scale(prefabPos, baseTotal), node.position, "local"));
                 values.Add(new ScaledValue("Attach nodes", node.id + " original position",
@@ -5284,7 +6659,7 @@ namespace PartSculptor
             }
             if (hasSrfNode && part.srfAttachNode != null)
             {
-                AttachNode node = part.srfAttachNode;
+                var node = part.srfAttachNode;
                 Vector3 originalPos = Vector3.Scale(prefabSrfPos, baseTotal);
                 values.Add(new ScaledValue("Attach nodes", "Surface position",
                     originalPos, node.position, "local"));
@@ -5294,13 +6669,13 @@ namespace PartSculptor
                     ScaledNodeSize(prefabSrfSize, prefabSrfOrientation, baseTotal),
                     node.size, "tier"));
             }
-            if (exponentScaler != null)
-                exponentScaler.CollectScaledValues(values);
-            if (crewCapacityScaling != null)
-                crewCapacityScaling.AppendReport(values);
-            if (dockingPorts != null) dockingPorts.AppendReport(values);
-            if (visualEffects != null)
-                visualEffects.AppendReport(values);
+            exponentScaler?.CollectScaledValues(values);
+
+            crewCapacityScaling?.AppendReport(values);
+
+            dockingPorts?.AppendReport(values);
+
+            visualEffects?.AppendReport(values);
         }
 
         // Measure only when a PAW is visible, not on every frame for every
@@ -5310,33 +6685,53 @@ namespace PartSculptor
         // other interaction triggers. No Unity objects are passed to the worker.
         private void SnapshotVolumeColliders(List<MorphPoint> points, List<int> triangles)
         {
-            foreach (MeshCollider collider in model.GetComponentsInChildren<MeshCollider>(false))
+            foreach (var collider in model.GetComponentsInChildren<MeshCollider>(false))
             {
-                if (collider == null || !collider.enabled || collider.isTrigger || !collider.gameObject.activeInHierarchy) continue;
-                Mesh mesh = collider.sharedMesh;
+                if (collider == null || !collider.enabled || collider.isTrigger || !collider.gameObject.activeInHierarchy)
+                {
+                    continue;
+                }
+
+                var mesh = collider.sharedMesh;
                 // Do not report an incomplete subset of the collision meshes as a solid estimate.
                 if (mesh == null || !mesh.isReadable || mesh.vertexCount > PartVolumeCore.MaxVertices - points.Count)
-                { points.Clear(); triangles.Clear(); return; }
-                Matrix4x4 toPart = Matrix4x4.identity;
-                Transform cursor = collider.transform;
+                {
+                    points.Clear();
+                    triangles.Clear();
+                    return;
+                }
+                var toPart = Matrix4x4.identity;
+                var cursor = collider.transform;
                 while (cursor != null && cursor != part.transform)
                 {
                     toPart = Matrix4x4.TRS(cursor.localPosition, cursor.localRotation, cursor.localScale) * toPart;
                     cursor = cursor.parent;
                 }
-                if (cursor == null) { points.Clear(); triangles.Clear(); return; }
-                int offset = points.Count;
-                foreach (Vector3 vertex in mesh.vertices)
+                if (cursor == null)
                 {
-                    Vector3 v = toPart.MultiplyPoint3x4(vertex);
-                    points.Add(new MorphPoint(v.x,v.y,v.z));
+                    points.Clear();
+                    triangles.Clear();
+                    return;
                 }
-                for (int sub=0;sub<mesh.subMeshCount;sub++)
+                int offset = points.Count;
+                foreach (var vertex in mesh.vertices)
                 {
-                    if (mesh.GetTopology(sub)!=MeshTopology.Triangles ||
-                        mesh.GetIndexCount(sub)>(uint)(PartVolumeCore.MaxIndices-triangles.Count))
-                    { points.Clear(); triangles.Clear(); return; }
-                    foreach (int index in mesh.GetTriangles(sub)) triangles.Add(offset+index);
+                    var v = toPart.MultiplyPoint3x4(vertex);
+                    points.Add(new MorphPoint(v.x, v.y, v.z));
+                }
+                for (int sub = 0; sub < mesh.subMeshCount; sub++)
+                {
+                    if (mesh.GetTopology(sub) != MeshTopology.Triangles ||
+                        mesh.GetIndexCount(sub) > (uint)(PartVolumeCore.MaxIndices - triangles.Count))
+                    {
+                        points.Clear();
+                        triangles.Clear();
+                        return;
+                    }
+                    foreach (int index in mesh.GetTriangles(sub))
+                    {
+                        triangles.Add(offset + index);
+                    }
                 }
             }
         }
@@ -5353,20 +6748,35 @@ namespace PartSculptor
                 (!fuelRequested && !pawVisible))
             {
                 partVolumeWindowVisible = false;
-                if (partVolumeTask != null) partVolumeDiscardPending = true;
+                if (partVolumeTask != null)
+                {
+                    partVolumeDiscardPending = true;
+                }
+
                 return;
             }
             bool opening = !partVolumeWindowVisible;
             partVolumeWindowVisible = true;
-            if (opening) partVolumeDirty = true;
+            if (opening)
+            {
+                partVolumeDirty = true;
+            }
+
             if (partVolumeTask != null)
             {
-                if (!partVolumeTask.IsCompleted) return;
+                if (!partVolumeTask.IsCompleted)
+                {
+                    return;
+                }
+
                 var completed = partVolumeTask;
                 partVolumeTask = null;
                 // Observe failures even if the snapshot is obsolete.
                 if (completed.IsFaulted)
+                {
                     Log.Warning("Cannot measure part volume on " + part.name + ": " + completed.Exception.GetBaseException().Message);
+                }
+
                 bool discard = partVolumeDirty || partVolumeDiscardPending;
                 partVolumeDiscardPending = false;
                 if (!discard)
@@ -5376,59 +6786,108 @@ namespace PartSculptor
                     return;
                 }
             }
-            if (!opening && Time.realtimeSinceStartup < nextPartVolumeRead) return;
+            if (!opening && Time.realtimeSinceStartup < nextPartVolumeRead)
+            {
+                return;
+            }
+
             bool modified = HasRequestedStretch || HasFaceMorph || HasProceduralGeometry;
-            if (!partVolumeDirty && (!modified || partVolumeBudgetExceeded)) return;
+            if (!partVolumeDirty && (!modified || partVolumeBudgetExceeded))
+            {
+                return;
+            }
             // Only one snapshot/calculation across all parts at a time. Never queue
             // work for every open PAW while a complex measurement is running.
-            if (System.Threading.Interlocked.CompareExchange(ref partVolumeWorkerBusy, 1, 0) != 0) return;
+            if (System.Threading.Interlocked.CompareExchange(ref partVolumeWorkerBusy, 1, 0) != 0)
+            {
+                return;
+            }
+
             partVolumeDirty = false;
             partVolumeReady = false;
             partVolumeBudgetExceeded = false;
             bool handedOff = false;
             try
             {
-                var points = new List<MorphPoint>();
-                var triangles = new List<int>();
+                List<MorphPoint> points = new List<MorphPoint>();
+                List<int> triangles = new List<int>();
                 bool partial = false;
-                foreach (MeshFilter filter in model.GetComponentsInChildren<MeshFilter>(false))
+                foreach (var filter in model.GetComponentsInChildren<MeshFilter>(false))
                 {
-                    if (filter == null) continue;
-                    MeshRenderer renderer = filter.GetComponent<MeshRenderer>();
-                    if (renderer == null || !renderer.enabled || !filter.gameObject.activeInHierarchy) continue;
-                    Mesh mesh = filter.sharedMesh;
-                    if (mesh == null || !mesh.isReadable) { partial = true; continue; }
+                    if (filter == null)
+                    {
+                        continue;
+                    }
+
+                    var renderer = filter.GetComponent<MeshRenderer>();
+                    if (renderer == null || !renderer.enabled || !filter.gameObject.activeInHierarchy)
+                    {
+                        continue;
+                    }
+
+                    var mesh = filter.sharedMesh;
+                    if (mesh == null || !mesh.isReadable)
+                    {
+                        partial = true;
+                        continue;
+                    }
                     if (mesh.vertexCount > PartVolumeCore.MaxVertices - points.Count)
-                    { partVolumeBudgetExceeded = true; break; }
+                    {
+                        partVolumeBudgetExceeded = true;
+                        break;
+                    }
                     int offset = points.Count;
                     // Compose local transforms directly: avoid world-coordinate
                     // round-off when welding seams and rotating the whole part.
-                    Matrix4x4 toPart = Matrix4x4.identity;
-                    Transform cursor = filter.transform;
+                    var toPart = Matrix4x4.identity;
+                    var cursor = filter.transform;
                     while (cursor != null && cursor != part.transform)
                     {
                         toPart = Matrix4x4.TRS(cursor.localPosition, cursor.localRotation,
                             cursor.localScale) * toPart;
                         cursor = cursor.parent;
                     }
-                    if (cursor == null) { partial = true; continue; }
-                    foreach (Vector3 vertex in mesh.vertices)
+                    if (cursor == null)
                     {
-                        Vector3 v = toPart.MultiplyPoint3x4(vertex);
+                        partial = true;
+                        continue;
+                    }
+                    foreach (var vertex in mesh.vertices)
+                    {
+                        var v = toPart.MultiplyPoint3x4(vertex);
                         points.Add(new MorphPoint(v.x, v.y, v.z));
                     }
                     for (int sub = 0; sub < mesh.subMeshCount; sub++)
                     {
-                        if (mesh.GetTopology(sub) != MeshTopology.Triangles) { partial = true; continue; }
+                        if (mesh.GetTopology(sub) != MeshTopology.Triangles)
+                        {
+                            partial = true;
+                            continue;
+                        }
                         if (mesh.GetIndexCount(sub) > (uint)(PartVolumeCore.MaxIndices - triangles.Count))
-                        { partVolumeBudgetExceeded = true; break; }
-                        foreach (int index in mesh.GetTriangles(sub)) triangles.Add(offset + index);
+                        {
+                            partVolumeBudgetExceeded = true;
+                            break;
+                        }
+                        foreach (int index in mesh.GetTriangles(sub))
+                        {
+                            triangles.Add(offset + index);
+                        }
                     }
-                    if (partVolumeBudgetExceeded) break;
+                    if (partVolumeBudgetExceeded)
+                    {
+                        break;
+                    }
                 }
                 // Skinning cannot be measured from its undeformed shared mesh.
-                foreach (SkinnedMeshRenderer renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
-                    if (renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy) partial = true;
+                foreach (var renderer in model.GetComponentsInChildren<SkinnedMeshRenderer>(false))
+                {
+                    if (renderer != null && renderer.enabled && renderer.gameObject.activeInHierarchy)
+                    {
+                        partial = true;
+                    }
+                }
+
                 partVolumeSnapshotVertices = points.Count;
                 partVolumeSnapshotTriangles = triangles.Count / 3;
                 partVolumeSnapshotDeterminant = Math.Abs((double)part.transform.localToWorldMatrix.determinant);
@@ -5437,12 +6896,16 @@ namespace PartSculptor
                     PublishPartVolume(new PartVolumeResult { BudgetExceeded = true }, partVolumeSnapshotDeterminant);
                     return;
                 }
-                var colliderPoints = new List<MorphPoint>();
-                var colliderTriangles = new List<int>();
-                try { SnapshotVolumeColliders(colliderPoints, colliderTriangles); }
+                List<MorphPoint> colliderPoints = new List<MorphPoint>();
+                List<int> colliderTriangles = new List<int>();
+                try
+                {
+                    SnapshotVolumeColliders(colliderPoints, colliderTriangles);
+                }
                 catch (Exception e)
                 {
-                    colliderPoints.Clear(); colliderTriangles.Clear();
+                    colliderPoints.Clear();
+                    colliderTriangles.Clear();
                     Log.Warning("[part-volume] collider snapshot unavailable on " + part.name + ": " + e.Message);
                 }
                 // All Unity access is complete. The worker owns only plain managed
@@ -5461,7 +6924,10 @@ namespace PartSculptor
                 if (displayPartVolume != "Calculating..." && opening)
                 {
                     displayPartVolume = "Calculating...";
-                    if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
+                    if (part.PartActionWindow != null)
+                    {
+                        part.PartActionWindow.displayDirty = true;
+                    }
                 }
             }
             catch (Exception e)
@@ -5471,7 +6937,10 @@ namespace PartSculptor
             }
             finally
             {
-                if (!handedOff) System.Threading.Interlocked.Exchange(ref partVolumeWorkerBusy, 0);
+                if (!handedOff)
+                {
+                    System.Threading.Interlocked.Exchange(ref partVolumeWorkerBusy, 0);
+                }
             }
         }
 
@@ -5485,10 +6954,22 @@ namespace PartSculptor
             if (measurement.ClosedShells > 0 && Valid(cubicMetres))
             {
                 value = cubicMetres.ToString("G5", CultureInfo.InvariantCulture) + " m³";
-                if (measurement.ColliderEstimate) value += " (collider estimate)";
-                else if (measurement.HullEstimate) value += " (convex hull estimate)";
-                else if (measurement.Partial) value += " (partial)";
-                else if (measurement.ClosedShells > 1 || measurement.RepairedSeams) value += " (approx.)";
+                if (measurement.ColliderEstimate)
+                {
+                    value += " (collider estimate)";
+                }
+                else if (measurement.HullEstimate)
+                {
+                    value += " (convex hull estimate)";
+                }
+                else if (measurement.Partial)
+                {
+                    value += " (partial)";
+                }
+                else if (measurement.ClosedShells > 1 || measurement.RepairedSeams)
+                {
+                    value += " (approx.)";
+                }
             }
             if (measurement.ClosedShells == 0 || measurement.ColliderEstimate || measurement.HullEstimate)
             {
@@ -5499,19 +6980,30 @@ namespace PartSculptor
                     "; rejected shells=" + measurement.RejectedShells + "; partial=" + measurement.Partial +
                     "; boundary edges=" + measurement.BoundaryEdges + "; non-manifold edges=" + measurement.NonManifoldEdges +
                     "; winding conflicts=" + measurement.WindingConflicts + "; determinant=" + determinant.ToString(CultureInfo.InvariantCulture);
-                if (failure != lastPartVolumeFailure) Log.Warning(failure);
+                if (failure != lastPartVolumeFailure)
+                {
+                    Log.Warning(failure);
+                }
+
                 lastPartVolumeFailure = failure;
             }
-            else lastPartVolumeFailure = null;
+            else
+            {
+                lastPartVolumeFailure = null;
+            }
+
             nextPartVolumeRead = Time.realtimeSinceStartup + 0.75f;
             if (value != displayPartVolume)
             {
                 displayPartVolume = value;
-                if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
+                if (part.PartActionWindow != null)
+                {
+                    part.PartActionWindow.displayDirty = true;
+                }
             }
         }
 
-        void UpdateCalculatedValues()
+        private void UpdateCalculatedValues()
         {
             string previous = displayVolume + "|" + displayDryMass + "|" +
                 displayDryCost + "|" + displayCapacity + "|" + displayScaleSafety + "|" +
@@ -5520,9 +7012,16 @@ namespace PartSculptor
             displayBottomFaceTilt = GetFaceTiltDisplay(0);
             displayTopFaceTilt = GetFaceTiltDisplay(1);
             if (!numericTiltPending && HighLogic.LoadedSceneIsEditor)
+            {
                 LoadNumericTiltFromFace(true);
+            }
+
             displayVolume = StretchVolumeFactor.ToString("0.###", CultureInfo.InvariantCulture) + "x";
-            if (part == null) return;
+            if (part == null)
+            {
+                return;
+            }
+
             float nativeMass = NativeDryMass(part.mass);
             float baseCost = BaseDryCost(0f);
             // The UI mirrors KSP's additive mass-modifier result: immutable
@@ -5549,56 +7048,71 @@ namespace PartSculptor
             }
             displayDryMass = mass.ToString("0.###", CultureInfo.InvariantCulture) + " t";
             displayDryCost = cost.ToString("N0", CultureInfo.InvariantCulture) + " funds";
-            var capacity = new List<string>();
-            foreach (PartResource resource in part.Resources)
+            List<string> capacity = new List<string>();
+            foreach (var resource in part.Resources)
             {
-                if (resource == null) continue;
-                if (capacity.Count >= 3) { capacity.Add("..."); break; }
+                if (resource == null)
+                {
+                    continue;
+                }
+
+                if (capacity.Count >= 3)
+                {
+                    capacity.Add("...");
+                    break;
+                }
                 capacity.Add(resource.resourceName + " " +
                     resource.maxAmount.ToString("0.##", CultureInfo.InvariantCulture));
             }
             displayCapacity = capacity.Count == 0 ? "None" : string.Join(", ", capacity.ToArray());
             UpdateSafetyStatus();
             CareerScaleLimit career;
-            if (TryGetCareerLimits(out career))
-                displayCareerLimits = string.Format(CultureInfo.InvariantCulture,
+            displayCareerLimits = TryGetCareerLimits(out career)
+                ? string.Format(CultureInfo.InvariantCulture,
                     "{0} level {1}: axes {2:0.###}-{3:0.###}x; volume <= {4:0.###}x",
-                    career.facility, career.level, career.minAxis, career.maxAxis, career.maxVolume);
-            else
-                displayCareerLimits = "Not restricted";
+                    career.facility, career.level, career.minAxis, career.maxAxis, career.maxVolume)
+                : "Not restricted";
+
             if (Fields != null && Fields["displayCareerLimits"] != null)
+            {
                 Fields["displayCareerLimits"].guiActiveEditor =
                     !Settings.HidePartSculptorPAWControls && Settings.EnableCareerLimits &&
                     HighLogic.CurrentGame != null &&
                     HighLogic.CurrentGame.Mode == Game.Modes.CAREER;
+            }
+
             if (initialized && HighLogic.LoadedSceneIsEditor &&
                 previous != displayVolume + "|" + displayDryMass + "|" +
                     displayDryCost + "|" + displayCapacity + "|" + displayScaleSafety + "|" +
                     displayCareerLimits + "|" + displayBottomFaceTilt + "|" +
                     displayTopFaceTilt)
+            {
                 resourceDisplayDirty = true;
+            }
         }
 
         // ------------------------------------------------------------------ geometry
 
-        Vector3 CurrentScale()
+        private Vector3 CurrentScale()
         {
-            Vector3 s = model.localScale / BaseFactor;
+            var s = model.localScale / BaseFactor;
             return new Vector3(Div(s.x, prefabModelScale.x), Div(s.y, prefabModelScale.y), Div(s.z, prefabModelScale.z));
         }
 
         // Read building levels on demand: a new editor session after an upgrade
         // gets the updated limit without keeping it in a save or part module.
         // Science/Sandbox and disabled Career limits are never affected.
-        static bool TryGetCareerLimits(out CareerScaleLimit limits)
+        private static bool TryGetCareerLimits(out CareerScaleLimit limits)
         {
             limits = new CareerScaleLimit();
             if (!Settings.EnableCareerLimits || !HighLogic.LoadedSceneIsEditor ||
                 HighLogic.CurrentGame == null || HighLogic.CurrentGame.Mode != Game.Modes.CAREER)
+            {
                 return false;
+            }
 
             bool sph = EditorDriver.editorFacility == EditorFacility.SPH;
-            SpaceCenterFacility facility = sph ? SpaceCenterFacility.SpaceplaneHangar :
+            var facility = sph ? SpaceCenterFacility.SpaceplaneHangar :
                 SpaceCenterFacility.VehicleAssemblyBuilding;
             limits.facility = sph ? "SPH" : "VAB";
             int level = 1;
@@ -5608,14 +7122,22 @@ namespace PartSculptor
                 // as fully upgraded; keep the highest tier available.
                 if (ScenarioUpgradeableFacilities.Instance != null &&
                     !ScenarioUpgradeableFacilities.Instance.enabled)
+                {
                     level = 3;
+                }
                 else if (ScenarioUpgradeableFacilities.Instance != null)
                 {
                     double normalized = ScenarioUpgradeableFacilities.GetFacilityLevel(facility);
                     double upgrades = ScenarioUpgradeableFacilities.GetFacilityLevelCount(facility);
-                    if (upgrades <= 0d || double.IsNaN(upgrades)) upgrades = 2d;
+                    if (upgrades <= 0d || double.IsNaN(upgrades))
+                    {
+                        upgrades = 2d;
+                    }
+
                     if (!double.IsNaN(normalized) && !double.IsInfinity(normalized))
+                    {
                         level = (int)Math.Round(Math.Max(0d, Math.Min(1d, normalized)) * upgrades) + 1;
+                    }
                 }
             }
             catch (Exception e)
@@ -5646,47 +7168,62 @@ namespace PartSculptor
             // Global axis limits always remain authoritative.
             limits.minAxis = Mathf.Clamp(limits.minAxis, Settings.MinScale, Settings.MaxScale);
             limits.maxAxis = Mathf.Min(Settings.MaxScale, limits.maxAxis);
-            if (limits.maxAxis < limits.minAxis) limits.maxAxis = limits.minAxis;
+            if (limits.maxAxis < limits.minAxis)
+            {
+                limits.maxAxis = limits.minAxis;
+            }
+
             return true;
         }
 
         // An existing craft may have axes beyond the current progression cap.
         // Do not snap those saved dimensions back when modifying a different
         // axis; permit steps TOWARDS the permitted interval, not further away.
-        static float LimitCareerAxis(float before, float desired, float min, float max)
+        private static float LimitCareerAxis(float before, float desired, float min, float max)
         {
-            if (Mathf.Approximately(before, desired)) return desired;
-            if (before < min)
-                return desired < before ? before : Mathf.Min(desired, max);
-            if (before > max)
-                return desired > before ? before : Mathf.Max(desired, min);
-            return Mathf.Clamp(desired, min, max);
+            return Mathf.Approximately(before, desired)
+                ? desired
+                : before < min
+                ? desired < before ? before : Mathf.Min(desired, max)
+                : before > max ? desired > before ? before : Mathf.Max(desired, min) : Mathf.Clamp(desired, min, max);
         }
 
         // All axis sources (manual edit, preset, child, symmetry, undo) use
         // one volume/mass gate. For a single-axis edit, preserve the other
         // axes if possible; for presets, reduce all three proportionally.
-        bool ValidateScaleChange(Vector3 before, string preferredAxis, bool linkedXZ = false)
+        private bool ValidateScaleChange(Vector3 before, string preferredAxis, bool linkedXZ = false)
         {
-            if ((Target - before).sqrMagnitude < 1e-10f) return true;
+            if ((Target - before).sqrMagnitude < 1e-10f)
+            {
+                return true;
+            }
+
             limitWarning = "";
             if (!string.IsNullOrEmpty(restrictedReason))
             {
-                scaleX = before.x; scaleY = before.y; scaleZ = before.z;
-                lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+                scaleX = before.x;
+                scaleY = before.y;
+                scaleZ = before.z;
+                lastX = scaleX;
+                lastY = scaleY;
+                lastZ = scaleZ;
                 limitWarning = "Restricted: " + restrictedReason;
                 WarnOnce(limitWarning);
                 return false;
             }
 
-            Vector3 linkedRequested = Target;
+            var linkedRequested = Target;
             if (WheelProportionsRequired)
             {
                 if (!ScaleMath.SameScaleFactor(Target.x / (double)before.x,
                     Target.y / (double)before.y, Target.z / (double)before.z))
                 {
-                    scaleX = before.x; scaleY = before.y; scaleZ = before.z;
-                    lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+                    scaleX = before.x;
+                    scaleY = before.y;
+                    scaleZ = before.z;
+                    lastX = scaleX;
+                    lastY = scaleY;
+                    lastZ = scaleZ;
                     limitWarning = "Wheel parts require proportional scaling";
                     WarnOnce(limitWarning);
                     return false;
@@ -5701,7 +7238,7 @@ namespace PartSculptor
             // simply block further growth past their existing value or 1x.
             if (exponentScaler != null && !exponentScaler.AllowGrow)
             {
-                Vector3 wanted = Target;
+                var wanted = Target;
                 scaleX = Mathf.Min(scaleX, Mathf.Max(1f, before.x));
                 scaleY = Mathf.Min(scaleY, Mathf.Max(1f, before.y));
                 scaleZ = Mathf.Min(scaleZ, Mathf.Max(1f, before.z));
@@ -5716,12 +7253,14 @@ namespace PartSculptor
             bool careerActive = TryGetCareerLimits(out career);
             if (careerActive)
             {
-                Vector3 requested = Target;
+                var requested = Target;
                 scaleX = LimitCareerAxis(before.x, scaleX, career.minAxis, career.maxAxis);
                 scaleY = LimitCareerAxis(before.y, scaleY, career.minAxis, career.maxAxis);
                 scaleZ = LimitCareerAxis(before.z, scaleZ, career.minAxis, career.maxAxis);
                 if ((requested - Target).sqrMagnitude > 1e-10f)
+                {
                     limitWarning = "Limited by " + career.facility + " Career level " + career.level;
+                }
             }
 
             // The geometric limit includes TweakScale; the dry mass limit
@@ -5732,14 +7271,25 @@ namespace PartSculptor
                 Math.Pow(Settings.MaxMassMultiplier, 3d / massExponent) : double.MaxValue;
             double allowed = Math.Min(massVolumeAllowed,
                 Settings.MaxVolumeMultiplier / baseVolume);
-            if (careerActive) allowed = Math.Min(allowed, career.maxVolume);
+            if (careerActive)
+            {
+                allowed = Math.Min(allowed, career.maxVolume);
+            }
 
             // Grandfather old crafts above newly configured caps: an edit may
             // reduce their volume without being forced to shrink to today's cap.
             // Never let such an edit INCREASE above the already-saved volume.
             double oldVolume = (double)before.x * before.y * before.z;
-            if (oldVolume > allowed) allowed = oldVolume;
-            if (!(allowed > 0d) || double.IsNaN(allowed)) allowed = 0d;
+            if (oldVolume > allowed)
+            {
+                allowed = oldVolume;
+            }
+
+            if (!(allowed > 0d) || double.IsNaN(allowed))
+            {
+                allowed = 0d;
+            }
+
             double targetVolume = StretchVolumeFactor;
             if (WheelProportionsRequired)
             {
@@ -5797,8 +7347,12 @@ namespace PartSculptor
                 {
                     // TweakScale may itself exceed the global volume limit;
                     // never corrupt geometry trying to solve an impossible cap.
-                    scaleX = before.x; scaleY = before.y; scaleZ = before.z;
-                    lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+                    scaleX = before.x;
+                    scaleY = before.y;
+                    scaleZ = before.z;
+                    lastX = scaleX;
+                    lastY = scaleY;
+                    lastZ = scaleZ;
                     limitWarning = "Configured limit prevents resizing";
                     WarnOnce(limitWarning);
                     return false;
@@ -5809,28 +7363,37 @@ namespace PartSculptor
                 {
                     double value = allowed / ((double)scaleY * scaleZ);
                     if (value >= floorX)
-                    { scaleX = Clamp((float)Math.Min(value, careerActive ?
-                        Math.Max(before.x, career.maxAxis) : Settings.MaxScale)); singleAxis = true; }
+                    {
+                        scaleX = Clamp((float)Math.Min(value, careerActive ?
+                        Math.Max(before.x, career.maxAxis) : Settings.MaxScale));
+                        singleAxis = true;
+                    }
                 }
                 else if (preferredAxis == "scaleY")
                 {
                     double value = allowed / ((double)scaleX * scaleZ);
                     if (value >= floorY)
-                    { scaleY = Clamp((float)Math.Min(value, careerActive ?
-                        Math.Max(before.y, career.maxAxis) : Settings.MaxScale)); singleAxis = true; }
+                    {
+                        scaleY = Clamp((float)Math.Min(value, careerActive ?
+                        Math.Max(before.y, career.maxAxis) : Settings.MaxScale));
+                        singleAxis = true;
+                    }
                 }
                 else if (preferredAxis == "scaleZ")
                 {
                     double value = allowed / ((double)scaleX * scaleY);
                     if (value >= floorZ)
-                    { scaleZ = Clamp((float)Math.Min(value, careerActive ?
-                        Math.Max(before.z, career.maxAxis) : Settings.MaxScale)); singleAxis = true; }
+                    {
+                        scaleZ = Clamp((float)Math.Min(value, careerActive ?
+                        Math.Max(before.z, career.maxAxis) : Settings.MaxScale));
+                        singleAxis = true;
+                    }
                 }
                 if (!singleAxis || StretchVolumeFactor > allowed * (1d + 1e-6d))
                 {
                     // Binary search the greatest common reduction that fits
                     // while respecting per-axis minimums.
-                    Vector3 desired = Target;
+                    var desired = Target;
                     double low = 0d, high = 1d;
                     for (int i = 0; i < 48; i++)
                     {
@@ -5838,8 +7401,14 @@ namespace PartSculptor
                         double x = Math.Max(floorX, desired.x * mid);
                         double y = Math.Max(floorY, desired.y * mid);
                         double z = Math.Max(floorZ, desired.z * mid);
-                        if (x * y * z <= allowed) low = mid;
-                        else high = mid;
+                        if (x * y * z <= allowed)
+                        {
+                            low = mid;
+                        }
+                        else
+                        {
+                            high = mid;
+                        }
                     }
                     scaleX = Clamp((float)Math.Max(floorX, desired.x * low));
                     scaleY = Clamp((float)Math.Max(floorY, desired.y * low));
@@ -5850,54 +7419,77 @@ namespace PartSculptor
                     : "Limited by maximum mass/volume multiplier";
                 WarnOnce(limitWarning);
             }
-            lastX = scaleX; lastY = scaleY; lastZ = scaleZ;
+            lastX = scaleX;
+            lastY = scaleY;
+            lastZ = scaleZ;
             changeAlreadyValidated = true;
             return true;
         }
 
-        void WarnOnce(string warning)
+        private void WarnOnce(string warning)
         {
-            if (warning == lastLoggedWarning) return;
+            if (warning == lastLoggedWarning)
+            {
+                return;
+            }
+
             lastLoggedWarning = warning;
             if (!string.IsNullOrEmpty(warning))
+            {
                 Log.Warning(part.name + ": " + warning);
+            }
         }
 
-        void UpdateSafetyStatus()
+        private void UpdateSafetyStatus()
         {
             if (!string.IsNullOrEmpty(restrictedReason))
+            {
                 displayScaleSafety = "Restricted: " + restrictedReason;
+            }
             else if (!string.IsNullOrEmpty(limitWarning))
+            {
                 displayScaleSafety = limitWarning;
+            }
             else
             {
                 double massFactor = ExponentFactor(exponentScaler != null ?
                     exponentScaler.MassExponent : 3d);
                 double volumeFactor = StretchVolumeFactor * Math.Pow(BaseFactor, 3d);
-                if (massFactor >= Settings.WarnMassMultiplier ||
+                displayScaleSafety = massFactor >= Settings.WarnMassMultiplier ||
                     massFactor <= 1d / Settings.WarnMassMultiplier ||
                     volumeFactor >= Settings.WarnVolumeMultiplier ||
-                    volumeFactor <= 1d / Settings.WarnVolumeMultiplier)
-                    displayScaleSafety = "Warning: extreme scale (mass " +
+                    volumeFactor <= 1d / Settings.WarnVolumeMultiplier
+                    ? "Warning: extreme scale (mass " +
                         massFactor.ToString("G4", CultureInfo.InvariantCulture) + "x; volume " +
-                        volumeFactor.ToString("G4", CultureInfo.InvariantCulture) + "x)";
-                else
-                    displayScaleSafety = "OK";
+                        volumeFactor.ToString("G4", CultureInfo.InvariantCulture) + "x)"
+                    : "OK";
             }
-            if (displayScaleSafety == "OK") WarnOnce("");
-            else WarnOnce(displayScaleSafety);
+            if (displayScaleSafety == "OK")
+            {
+                WarnOnce("");
+            }
+            else
+            {
+                WarnOnce(displayScaleSafety);
+            }
+
             if (WheelProportionsRequired)
+            {
                 displayScaleSafety += "; wheel proportions locked";
+            }
         }
 
-        static float Div(float a, float b) { return Mathf.Abs(b) < 1e-9f ? 1f : a / b; }
+        private static float Div(float a, float b)
+        {
+            return Mathf.Abs(b) < 1e-9f ? 1f : a / b;
+        }
 
         // KSP's AttachNode.size is an integer tier, not a continuous diameter.
         // Tier 0 is nominally 0.625 m; tiers 1, 2, 3 ... represent about
         // 1.25 m, 2.5 m, 3.75 m ... . Convert to a nominal diameter, apply
         // the effective *cross-sectional* scale, then choose the nearest tier.
         // This also permits a tier-0 node to grow when the part is widened.
-        static int ScaledNodeSize(int originalSize, Vector3 normal, Vector3 totalScale)
+        private static int ScaledNodeSize(int originalSize, Vector3 normal, Vector3 totalScale)
         {
             return ScaleMath.NodeSizeTier(originalSize, normal.x, normal.y, normal.z,
                 totalScale.x, totalScale.y, totalScale.z);
@@ -5911,37 +7503,77 @@ namespace PartSculptor
             // Restore the editor's distance convention in flight as well.
             // The native-unit experiment in 0.0.6.50 did not fix the symptom.
             float travelScale = axialScale;
-            if (part == null || !ScaleMath.PositiveFinite(axialScale)) return;
+            if (part == null || !ScaleMath.PositiveFinite(axialScale))
+            {
+                return;
+            }
+
             PartModule piston = null;
-            foreach (PartModule module in part.Modules)
+            foreach (var module in part.Modules)
+            {
                 if (module != null && module.GetType().FullName ==
-                    "Expansions.Serenity.ModuleRoboticServoPiston") { piston = module; break; }
-            if (piston == null) return;
+                    "Expansions.Serenity.ModuleRoboticServoPiston")
+                {
+                    piston = module;
+                    break;
+                }
+            }
+
+            if (piston == null)
+            {
+                return;
+            }
+
             if (Mathf.Approximately(axialScale, 1f) &&
-                Mathf.Approximately(pistonTravelScale, 1f) && pistonHardLimitScale < 0f) return;
+                Mathf.Approximately(pistonTravelScale, 1f) && pistonHardLimitScale < 0f)
+            {
+                return;
+            }
+
             try
             {
                 const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public;
-                Type type = piston.GetType();
-                FieldInfo hard = type.GetField("hardMinMaxLimits", flags);
-                FieldInfo soft = type.GetField("softMinMaxExtension", flags);
-                FieldInfo target = type.GetField("targetExtension", flags);
-                FieldInfo launch = type.GetField("launchPosition", flags);
-                if (hard == null || soft == null || target == null || launch == null) return;
-                Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
+                var type = piston.GetType();
+                var hard = type.GetField("hardMinMaxLimits", flags);
+                var soft = type.GetField("softMinMaxExtension", flags);
+                var target = type.GetField("targetExtension", flags);
+                var launch = type.GetField("launchPosition", flags);
+                if (hard == null || soft == null || target == null || launch == null)
+                {
+                    return;
+                }
+
+                var prefab = part.partInfo?.partPrefab;
                 PartModule native = null;
                 if (prefab != null && prefab != part)
-                    foreach (PartModule module in prefab.Modules)
-                        if (module != null && module.GetType() == type) { native = module; break; }
-                if (native == null) return;
+                {
+                    foreach (var module in prefab.Modules)
+                    {
+                        if (module != null && module.GetType() == type)
+                        {
+                            native = module;
+                            break;
+                        }
+                    }
+                }
+
+                if (native == null)
+                {
+                    return;
+                }
+
                 float prior = ScaleMath.PositiveFinite(pistonTravelScale) ? pistonTravelScale : 1f;
                 float ratio = travelScale / prior;
-                Vector2 limits = (Vector2)hard.GetValue(native) * travelScale;
+                var limits = (Vector2)hard.GetValue(native) * travelScale;
                 bool changed = !Mathf.Approximately(prior, travelScale);
                 bool hardChanged = !Mathf.Approximately(pistonHardLimitScale, travelScale) ||
                     ((Vector2)hard.GetValue(piston) - limits).sqrMagnitude > 1e-10f;
-                if (!changed && !hardChanged && !refreshStock) return;
-                Vector2 userLimits = (Vector2)soft.GetValue(piston) * ratio;
+                if (!changed && !hardChanged && !refreshStock)
+                {
+                    return;
+                }
+
+                var userLimits = (Vector2)soft.GetValue(piston) * ratio;
                 userLimits.x = Mathf.Clamp(userLimits.x, limits.x, limits.y);
                 userLimits.y = Mathf.Clamp(userLimits.y, userLimits.x, limits.y);
                 float extension = Mathf.Clamp((float)target.GetValue(piston) * ratio, userLimits.x, userLimits.y);
@@ -5956,16 +7588,22 @@ namespace PartSculptor
                 // Do not rebuild or move live flight joints here.
                 if (refreshStock)
                 {
-                    MethodInfo setHard = type.GetMethod("SetHardLimits", new[] { typeof(string), typeof(Vector2) });
-                    MethodInfo setSoft = type.GetMethod("SetSoftLimits", new[] { typeof(string), typeof(Vector2) });
-                    if (setHard != null) setHard.Invoke(piston, new object[] { "targetExtension", limits });
-                    if (setSoft != null) setSoft.Invoke(piston, new object[] { "targetExtension", userLimits });
+                    var setHard = type.GetMethod("SetHardLimits", new[] { typeof(string), typeof(Vector2) });
+                    var setSoft = type.GetMethod("SetSoftLimits", new[] { typeof(string), typeof(Vector2) });
+                    setHard?.Invoke(piston, new object[] { "targetExtension", limits });
+
+                    setSoft?.Invoke(piston, new object[] { "targetExtension", userLimits });
+
                     target.SetValue(piston, extension);
                     if (HighLogic.LoadedSceneIsEditor && changed)
                     {
-                        MethodInfo modify = type.GetMethod("OnPreModifyServo", Type.EmptyTypes);
-                        if (modify != null) modify.Invoke(piston, null);
-                        if (part.PartActionWindow != null) part.PartActionWindow.displayDirty = true;
+                        var modify = type.GetMethod("OnPreModifyServo", Type.EmptyTypes);
+                        modify?.Invoke(piston, null);
+
+                        if (part.PartActionWindow != null)
+                        {
+                            part.PartActionWindow.displayDirty = true;
+                        }
                     }
                 }
                 ScaleDebug.Info(part, "robotics", "piston travel scene=" + (HighLogic.LoadedSceneIsFlight ? "flight" : "editor") +
@@ -5975,7 +7613,11 @@ namespace PartSculptor
             }
             catch (Exception e)
             {
-                if (!pistonTravelWarning) Log.Warning("Piston travel scaling unavailable on " + part.name + ": " + e.Message);
+                if (!pistonTravelWarning)
+                {
+                    Log.Warning("Piston travel scaling unavailable on " + part.name + ": " + e.Message);
+                }
+
                 pistonTravelWarning = true;
             }
         }
@@ -5985,57 +7627,108 @@ namespace PartSculptor
         {
             if (PassiveFlightServo || stockServo.GetType().FullName != "Expansions.Serenity.ModuleRoboticServoPiston" ||
                 part.parent == null || part.rb == null || part.vessel == null || part.vessel.packed || part.packed ||
-                !ScaleMath.PositiveFinite(Target.y) || Mathf.Approximately(Target.y, 1f)) return;
+                !ScaleMath.PositiveFinite(Target.y) || Mathf.Approximately(Target.y, 1f))
+            {
+                return;
+            }
+
             try
             {
                 // Do not push on a free base: wait for the actual parent joint.
                 bool attached = false;
-                foreach (ConfigurableJoint baseJoint in part.GetComponents<ConfigurableJoint>())
+                foreach (var baseJoint in part.GetComponents<ConfigurableJoint>())
                 {
                     if (baseJoint != null && baseJoint.connectedBody != null &&
                         baseJoint.connectedBody == part.parent.rb &&
                         baseJoint.xMotion != ConfigurableJointMotion.Free &&
                         baseJoint.yMotion != ConfigurableJointMotion.Free &&
                         baseJoint.zMotion != ConfigurableJointMotion.Free)
-                    { attached = true; break; }
+                    {
+                        attached = true;
+                        break;
+                    }
                 }
-                if (!attached) return;
+                if (!attached)
+                {
+                    return;
+                }
+
                 Transform moving;
                 List<AttachNode> nodes;
-                if (!TryGetServoGeometry(out moving, out nodes) || moving == null || prefabServoMoving == null) return;
+                if (!TryGetServoGeometry(out moving, out nodes) || moving == null || prefabServoMoving == null)
+                {
+                    return;
+                }
+
                 ConfigurableJoint joint = null;
-                foreach (ConfigurableJoint candidate in moving.GetComponents<ConfigurableJoint>())
+                foreach (var candidate in moving.GetComponents<ConfigurableJoint>())
                 {
                     if (candidate == null || candidate.connectedBody == null || candidate.connectedBody != part.rb ||
                         candidate.xMotion != ConfigurableJointMotion.Limited ||
                         candidate.yMotion != ConfigurableJointMotion.Locked ||
-                        candidate.zMotion != ConfigurableJointMotion.Locked) continue;
-                    if (joint != null) return;
+                        candidate.zMotion != ConfigurableJointMotion.Locked)
+                    {
+                        continue;
+                    }
+
+                    if (joint != null)
+                    {
+                        return;
+                    }
+
                     joint = candidate;
                 }
                 if (joint == null || joint == pistonReferenceCorrectedJoint || joint.autoConfigureConnectedAnchor ||
-                    joint.anchor.sqrMagnitude > 1e-8f) return;
-                FieldInfo field = stockServo.GetType().GetField("hardMinMaxLimits", BindingFlags.Instance | BindingFlags.Public);
-                if (field == null) return;
+                    joint.anchor.sqrMagnitude > 1e-8f)
+                {
+                    return;
+                }
+
+                var field = stockServo.GetType().GetField("hardMinMaxLimits", BindingFlags.Instance | BindingFlags.Public);
+                if (field == null)
+                {
+                    return;
+                }
+
                 Vector2 limits = (Vector2)field.GetValue(stockServo);
                 float half = (limits.y - limits.x) * 0.5f;
                 float midpoint = (limits.x + limits.y) * 0.5f;
                 if (!ScaleMath.PositiveFinite(half) || Mathf.Abs(limits.x) > 0.001f ||
-                    Mathf.Abs(joint.linearLimit.limit - half) > Mathf.Max(0.025f, half * 0.03f)) return;
-                Vector3 axis = part.transform.up;
-                if (Mathf.Abs(Vector3.Dot(moving.TransformDirection(joint.axis).normalized, axis)) < 0.99f) return;
-                Part prefab = part.partInfo.partPrefab;
-                Vector3 nativePivot = prefab.transform.InverseTransformPoint(prefabServoMoving.position);
+                    Mathf.Abs(joint.linearLimit.limit - half) > Mathf.Max(0.025f, half * 0.03f))
+                {
+                    return;
+                }
+
+                var axis = part.transform.up;
+                if (Mathf.Abs(Vector3.Dot(moving.TransformDirection(joint.axis).normalized, axis)) < 0.99f)
+                {
+                    return;
+                }
+
+                var prefab = part.partInfo.partPrefab;
+                var nativePivot = prefab.transform.InverseTransformPoint(prefabServoMoving.position);
                 // Only handle the observed stock zero-reference geometry.
-                if (Mathf.Abs(nativePivot.y) > 0.001f) return;
-                Rigidbody body = joint.connectedBody;
-                Vector3 anchorWorld = body.position + body.rotation * joint.connectedAnchor;
+                if (Mathf.Abs(nativePivot.y) > 0.001f)
+                {
+                    return;
+                }
+
+                var body = joint.connectedBody;
+                var anchorWorld = body.position + body.rotation * joint.connectedAnchor;
                 float center = Vector3.Dot(anchorWorld - part.transform.position, axis);
                 float expectedDoubleScaled = midpoint * Target.y;
                 float tolerance = Mathf.Max(0.002f, half * 0.01f);
-                if (Mathf.Abs(center - midpoint) <= tolerance) return;
-                if (Mathf.Abs(center - expectedDoubleScaled) > tolerance) return;
-                Vector3 before = joint.connectedAnchor;
+                if (Mathf.Abs(center - midpoint) <= tolerance)
+                {
+                    return;
+                }
+
+                if (Mathf.Abs(center - expectedDoubleScaled) > tolerance)
+                {
+                    return;
+                }
+
+                var before = joint.connectedAnchor;
                 joint.connectedAnchor = before + Quaternion.Inverse(body.rotation) * (axis * (midpoint - center));
                 pistonReferenceCorrectedJoint = joint;
                 Log.Info("PartSculptor [piston-reference] " + part.name + "; scale=" + Target.y +
@@ -6043,7 +7736,11 @@ namespace PartSculptor
             }
             catch (Exception e)
             {
-                if (!pistonReferenceWarning) Log.Warning("PartSculptor [piston-reference] correction unavailable: " + e.Message);
+                if (!pistonReferenceWarning)
+                {
+                    Log.Warning("PartSculptor [piston-reference] correction unavailable: " + e.Message);
+                }
+
                 pistonReferenceWarning = true;
             }
         }
@@ -6054,42 +7751,61 @@ namespace PartSculptor
         {
             if (stockServo.GetType().FullName != "Expansions.Serenity.ModuleRoboticServoPiston" ||
                 pistonDiagnosticSamples >= 120 || Time.realtimeSinceStartup < pistonDiagnosticNext ||
-                part.vessel == null || part.vessel.packed) return;
+                part.vessel == null || part.vessel.packed)
+            {
+                return;
+            }
+
             pistonDiagnosticNext = Time.realtimeSinceStartup + 0.5f;
             ++pistonDiagnosticSamples;
             try
             {
-                var message = new System.Text.StringBuilder();
+                StringBuilder message = new System.Text.StringBuilder();
                 message.Append(" scale=").Append(Target).Append(" units=").Append(pistonTravelScale);
                 message.Append(" passive=").Append(PassiveFlightServo)
                     .Append(" partMass=").Append(ScaleDebug.Format(part.mass))
                     .Append(" prefabMass=").Append(ScaleDebug.Format(NativeDryMass(part.mass)));
-                Rigidbody baseBody = part.GetComponent<Rigidbody>();
-                if (baseBody != null) message.Append(" baseBodyMass=").Append(ScaleDebug.Format(baseBody.mass));
+                var baseBody = part.GetComponent<Rigidbody>();
+                if (baseBody != null)
+                {
+                    message.Append(" baseBodyMass=").Append(ScaleDebug.Format(baseBody.mass));
+                }
+
                 foreach (string name in new[] { "hardMinMaxLimits", "softMinMaxExtension", "targetExtension", "launchPosition", "currentExtension" })
                 {
-                    FieldInfo field = stockServo.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (field != null) message.Append(" ").Append(name).Append("=").Append(ScaleDebug.Format(field.GetValue(stockServo)));
+                    var field = stockServo.GetType().GetField(name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                    if (field != null)
+                    {
+                        message.Append(" ").Append(name).Append("=").Append(ScaleDebug.Format(field.GetValue(stockServo)));
+                    }
                 }
                 Transform moving;
                 List<AttachNode> movingNodes;
                 TryGetServoGeometry(out moving, out movingNodes);
-                if (model != null) message.Append(" modelScale=").Append(model.lossyScale);
+                if (model != null)
+                {
+                    message.Append(" modelScale=").Append(model.lossyScale);
+                }
+
                 if (moving != null)
                 {
-                    Rigidbody movingBody = moving.GetComponent<Rigidbody>();
-                    if (movingBody != null) message.Append(" movingBodyMass=").Append(ScaleDebug.Format(movingBody.mass));
+                    var movingBody = moving.GetComponent<Rigidbody>();
+                    if (movingBody != null)
+                    {
+                        message.Append(" movingBodyMass=").Append(ScaleDebug.Format(movingBody.mass));
+                    }
+
                     message.Append(" moving=").Append(moving.name)
                         .Append(" partLocal=").Append(part.transform.InverseTransformPoint(moving.position).ToString("F4"))
                         .Append(" worldScale=").Append(moving.lossyScale);
                 }
                 // Observe the fixed base independently of the moving tip.
                 // Never adjust anchors or rigidbody positions in this diagnostic.
-                Part parent = part.parent;
+                var parent = part.parent;
                 AttachNode ownNode, parentNode;
                 if (parent != null && AttachmentLoadFix.TryConnection(part, parent, out ownNode, out parentNode))
                 {
-                    Vector3 gap = part.transform.TransformPoint(ownNode.position) -
+                    var gap = part.transform.TransformPoint(ownNode.position) -
                         parent.transform.TransformPoint(parentNode.position);
                     message.Append(" baseNode=").Append(ownNode.id)
                         .Append(" baseNodeLocal=").Append(ownNode.position.ToString("F4"))
@@ -6097,14 +7813,28 @@ namespace PartSculptor
                         .Append(" baseGapParentLocal=").Append(parent.transform.InverseTransformDirection(gap).ToString("F4"))
                         .Append(" basePoseParentLocal=").Append(parent.transform.InverseTransformPoint(part.transform.position).ToString("F4"));
                 }
-                var joints = new HashSet<ConfigurableJoint>();
-                foreach (ConfigurableJoint joint in part.GetComponentsInChildren<ConfigurableJoint>(true)) joints.Add(joint);
-                if (moving != null)
-                    foreach (ConfigurableJoint joint in moving.GetComponentsInChildren<ConfigurableJoint>(true)) joints.Add(joint);
-                message.Append(" jointCount=").Append(joints.Count);
-                foreach (ConfigurableJoint joint in joints)
+                HashSet<ConfigurableJoint> joints = new HashSet<ConfigurableJoint>();
+                foreach (var joint in part.GetComponentsInChildren<ConfigurableJoint>(true))
                 {
-                    if (joint == null) continue;
+                    joints.Add(joint);
+                }
+
+                if (moving != null)
+                {
+                    foreach (var joint in moving.GetComponentsInChildren<ConfigurableJoint>(true))
+                    {
+                        joints.Add(joint);
+                    }
+                }
+
+                message.Append(" jointCount=").Append(joints.Count);
+                foreach (var joint in joints)
+                {
+                    if (joint == null)
+                    {
+                        continue;
+                    }
+
                     message.Append(" [joint ").Append(joint.name).Append("#").Append(joint.GetInstanceID())
                         .Append(" connected=").Append(joint.connectedBody != null ? joint.connectedBody.name : "none")
                         .Append(" axis=").Append(joint.axis).Append(" secondary=").Append(joint.secondaryAxis)
@@ -6132,7 +7862,7 @@ namespace PartSculptor
         // Stock BaseServo maintains a list of nodes on its moving object.
         // Match its actual model transform to the prefab, not a guessed node
         // ID or a previously written (possibly already scaled) coordinate.
-        void InitializeStockServo()
+        private void InitializeStockServo()
         {
             stockServo = null;
             servoNodesField = null;
@@ -6143,12 +7873,20 @@ namespace PartSculptor
             servoPrefabNodeIds.Clear();
             servoConfiguredMovingIds.Clear();
             servoConfiguredTransformName = null;
-            foreach (PartModule module in part.Modules)
+            foreach (var module in part.Modules)
             {
-                if (module == null) continue;
-                for (Type t = module.GetType(); t != null; t = t.BaseType)
+                if (module == null)
                 {
-                    if (t.FullName != "Expansions.Serenity.BaseServo") continue;
+                    continue;
+                }
+
+                for (var t = module.GetType(); t != null; t = t.BaseType)
+                {
+                    if (t.FullName != "Expansions.Serenity.BaseServo")
+                    {
+                        continue;
+                    }
+
                     stockServo = module;
                     servoNodesField = t.GetField("attachNodes", BindingFlags.Instance |
                         BindingFlags.Public | BindingFlags.NonPublic);
@@ -6156,17 +7894,29 @@ namespace PartSculptor
                         BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null);
                     // Stock's runtime list is populated lazily, but the
                     // configured list identifies moving nodes even during load.
-                    FieldInfo idsField = t.GetField("servoAttachNodes", BindingFlags.Instance |
+                    var idsField = t.GetField("servoAttachNodes", BindingFlags.Instance |
                         BindingFlags.Public | BindingFlags.NonPublic);
-                    FieldInfo transformField = t.GetField("servoTransformName", BindingFlags.Instance |
+                    var transformField = t.GetField("servoTransformName", BindingFlags.Instance |
                         BindingFlags.Public | BindingFlags.NonPublic);
                     string ids = idsField != null ? idsField.GetValue(module) as string : null;
                     if (!string.IsNullOrEmpty(ids))
+                    {
                         foreach (string id in ids.Split(','))
-                            if (!string.IsNullOrEmpty(id.Trim())) servoConfiguredMovingIds.Add(id.Trim());
+                        {
+                            if (!string.IsNullOrEmpty(id.Trim()))
+                            {
+                                servoConfiguredMovingIds.Add(id.Trim());
+                            }
+                        }
+                    }
+
                     servoConfiguredTransformName = transformField != null ?
                         transformField.GetValue(module) as string : null;
-                    foreach (string id in prefabNodePos.Keys) servoPrefabNodeIds.Add(id);
+                    foreach (string id in prefabNodePos.Keys)
+                    {
+                        servoPrefabNodeIds.Add(id);
+                    }
+
                     return;
                 }
             }
@@ -6174,17 +7924,20 @@ namespace PartSculptor
 
         // Resolve lazily: the stock servo may finish initialization after us.
         // Refuse ambiguous transform names; never guess by proximity.
-        bool TryGetServoGeometry(out Transform live, out List<AttachNode> movingNodes)
+        private bool TryGetServoGeometry(out Transform live, out List<AttachNode> movingNodes)
         {
             live = null;
             movingNodes = null;
             if (stockServo == null || servoNodesField == null || servoMovingObjectMethod == null)
+            {
                 return false;
+            }
+
             try
             {
                 GameObject moving = servoMovingObjectMethod.Invoke(stockServo, null) as GameObject;
                 movingNodes = servoNodesField.GetValue(stockServo) as List<AttachNode>;
-                live = moving != null ? moving.transform : null;
+                live = moving?.transform;
                 // If stock has not created its moving object yet, resolve a
                 // unique named transform under this part's own model. In
                 // flight this fallback is only for an uninitialized relevant servo;
@@ -6199,17 +7952,31 @@ namespace PartSculptor
                         (liveServoConfiguredTransform != model && !liveServoConfiguredTransform.IsChildOf(model)))
                     {
                         Transform named = null;
-                        foreach (Transform candidate in model.GetComponentsInChildren<Transform>(true))
+                        foreach (var candidate in model.GetComponentsInChildren<Transform>(true))
                         {
-                            if (candidate.name != servoConfiguredTransformName) continue;
-                            if (named != null) return false;
+                            if (candidate.name != servoConfiguredTransformName)
+                            {
+                                continue;
+                            }
+
+                            if (named != null)
+                            {
+                                return false;
+                            }
+
                             named = candidate;
                         }
                         liveServoConfiguredTransform = named;
                     }
-                    if (liveServoConfiguredTransform != null) live = liveServoConfiguredTransform;
+                    if (liveServoConfiguredTransform != null)
+                    {
+                        live = liveServoConfiguredTransform;
+                    }
                 }
-                if (live == null) return false;
+                if (live == null)
+                {
+                    return false;
+                }
                 // In flight stock can detach the moving servo body. Trust
                 // only the configured transform from this servo's own
                 // MovingObject(), not an unrelated same-named vessel object.
@@ -6218,27 +7985,55 @@ namespace PartSculptor
                     live.name != servoConfiguredTransformName)
                 {
                     Transform named = null;
-                    foreach (Transform candidate in live.GetComponentsInChildren<Transform>(true))
+                    foreach (var candidate in live.GetComponentsInChildren<Transform>(true))
                     {
-                        if (candidate.name != servoConfiguredTransformName) continue;
-                        if (named != null) return false;
+                        if (candidate.name != servoConfiguredTransformName)
+                        {
+                            continue;
+                        }
+
+                        if (named != null)
+                        {
+                            return false;
+                        }
+
                         named = candidate;
                     }
-                    if (named == null) return false;
+                    if (named == null)
+                    {
+                        return false;
+                    }
+
                     live = named;
                 }
                 if (live != model && !live.IsChildOf(model) &&
-                    !IsFlightServoMovingTransform(live)) return false;
+                    !IsFlightServoMovingTransform(live))
+                {
+                    return false;
+                }
+
                 if (prefabServoMoving == null || prefabServoMoving.name != live.name)
                 {
-                    Part prefab = part.partInfo != null ? part.partInfo.partPrefab : null;
-                    Transform root = prefab != null ? prefab.transform.Find("model") : null;
-                    if (root == null) return false;
-                    Transform match = null;
-                    foreach (Transform candidate in root.GetComponentsInChildren<Transform>(true))
+                    var prefab = part.partInfo?.partPrefab;
+                    var root = prefab?.transform.Find("model");
+                    if (root == null)
                     {
-                        if (candidate.name != live.name) continue;
-                        if (match != null) return false;
+                        return false;
+                    }
+
+                    Transform match = null;
+                    foreach (var candidate in root.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (candidate.name != live.name)
+                        {
+                            continue;
+                        }
+
+                        if (match != null)
+                        {
+                            return false;
+                        }
+
                         match = candidate;
                     }
                     prefabServoMoving = match;
@@ -6248,7 +8043,10 @@ namespace PartSculptor
             catch (Exception e)
             {
                 if (!servoMappingWarning)
+                {
                     Log.Warning("Robotic node mapping unavailable on " + part.name + ": " + e.Message);
+                }
+
                 servoMappingWarning = true;
                 return false;
             }
@@ -6265,32 +8063,52 @@ namespace PartSculptor
                 moving.name == servoConfiguredTransformName;
         }
 
-        bool IsServoMovingNode(AttachNode node, List<AttachNode> movingNodes)
+        private bool IsServoMovingNode(AttachNode node, List<AttachNode> movingNodes)
         {
-            if (servoConfiguredMovingIds.Contains(node.id)) return true;
+            if (servoConfiguredMovingIds.Contains(node.id))
+            {
+                return true;
+            }
+
             if (movingNodes != null)
-                foreach (AttachNode item in movingNodes)
-                    if (item != null && item.id == node.id) return true;
+            {
+                foreach (var item in movingNodes)
+                {
+                    if (item != null && item.id == node.id)
+                    {
+                        return true;
+                    }
+                }
+            }
+
             return false;
         }
 
         // Stock uses the original anchor when posing moving nodes. Keep it
         // native, rather than feeding an already stretched anchor back into
         // the servo's own model-space transform. Fixed nodes use normal scale.
-        Vector3 ServoOriginalPosition(AttachNode node, Vector3 total, List<AttachNode> movingNodes)
+        private Vector3 ServoOriginalPosition(AttachNode node, Vector3 total, List<AttachNode> movingNodes)
         {
             return IsServoMovingNode(node, movingNodes) ? prefabNodeOrigPos[node.id] :
                 Vector3.Scale(prefabNodeOrigPos[node.id], total);
         }
 
-        bool TryServoNodePose(AttachNode node, Vector3 total, Transform moving,
+        private bool TryServoNodePose(AttachNode node, Vector3 total, Transform moving,
             List<AttachNode> movingNodes, out Vector3 position, out Vector3 orientation)
         {
             position = node.position;
             orientation = node.orientation;
-            if (!servoPrefabNodeIds.Contains(node.id)) return false;
+            if (!servoPrefabNodeIds.Contains(node.id))
+            {
+                return false;
+            }
+
             if (servoConfiguredMovingIds.Count == 0 &&
-                (movingNodes == null || movingNodes.Count == 0)) return false;
+                (movingNodes == null || movingNodes.Count == 0))
+            {
+                return false;
+            }
+
             bool isMoving = IsServoMovingNode(node, movingNodes);
             if (!isMoving)
             {
@@ -6300,25 +8118,35 @@ namespace PartSculptor
             }
             if (moving == null || prefabServoMoving == null ||
                 (moving != model && !moving.IsChildOf(model) &&
-                    !IsFlightServoMovingTransform(moving))) return false;
-            Part prefab = part.partInfo.partPrefab;
-            Vector3 nativeWorld = prefab.transform.TransformPoint(prefabNodePos[node.id]);
-            Vector3 local = prefabServoMoving.InverseTransformPoint(nativeWorld);
+                    !IsFlightServoMovingTransform(moving)))
+            {
+                return false;
+            }
+
+            var prefab = part.partInfo.partPrefab;
+            var nativeWorld = prefab.transform.TransformPoint(prefabNodePos[node.id]);
+            var local = prefabServoMoving.InverseTransformPoint(nativeWorld);
             // A transform-defined node can follow a piston tip or a slave
             // segment more accurately than the generic servo pivot. Require
             // the matching prefab marker and the actual moving hierarchy.
             Transform nativeMarker = null;
-            foreach (AttachNode nativeNode in prefab.attachNodes)
+            foreach (var nativeNode in prefab.attachNodes)
+            {
                 if (nativeNode != null && nativeNode.id == node.id)
-                { nativeMarker = nativeNode.nodeTransform; break; }
-            Transform liveMarker = node.nodeTransform;
+                {
+                    nativeMarker = nativeNode.nodeTransform;
+                    break;
+                }
+            }
+
+            var liveMarker = node.nodeTransform;
             if (nativeMarker != null && liveMarker != null &&
                 nativeMarker.name == liveMarker.name &&
                 nativeMarker.IsChildOf(prefabServoMoving) && liveMarker.IsChildOf(moving))
             {
                 position = part.transform.InverseTransformPoint(liveMarker.TransformPoint(
                     nativeMarker.InverseTransformPoint(nativeWorld)));
-                Vector3 markerNormal = nativeMarker.InverseTransformDirection(
+                var markerNormal = nativeMarker.InverseTransformDirection(
                     prefab.transform.TransformDirection(prefabNodeOrientation[node.id]));
                 orientation = part.transform.InverseTransformDirection(liveMarker.TransformDirection(markerNormal));
                 return true;
@@ -6326,7 +8154,7 @@ namespace PartSculptor
             // The live transform already includes the scaled model. Do not
             // multiply the result by Target (or TweakScale) a second time.
             position = part.transform.InverseTransformPoint(moving.TransformPoint(local));
-            Vector3 normal = prefabServoMoving.InverseTransformDirection(
+            var normal = prefabServoMoving.InverseTransformDirection(
                 prefab.transform.TransformDirection(prefabNodeOrientation[node.id]));
             orientation = part.transform.InverseTransformDirection(moving.TransformDirection(normal));
             return true;
@@ -6334,44 +8162,73 @@ namespace PartSculptor
 
         // Called for stock servo writes only. Never adopt their posed values
         // as native, and never move live vessel transforms during recovery.
-        void RepairStockServoNodes()
+        private void RepairStockServoNodes()
         {
             RepairStockServoNodes(false);
         }
 
-        void RepairStockServoNodes(bool beforeJoint)
+        private void RepairStockServoNodes(bool beforeJoint)
         {
             servoRestoredNodeIds.Clear();
-            if (stockServo == null || model == null || (!initialized && !beforeJoint)) return;
-            if (!beforeJoint && HighLogic.LoadedSceneIsFlight &&
-                (part.vessel == null || part.vessel.packed)) return;
-            if (!NeedsStockServoRecovery)
+            if (stockServo == null || model == null || (!initialized && !beforeJoint))
             {
-                if (!beforeJoint) nodeHistory.RecordFinal(part);
                 return;
             }
-            if ((CurrentScale() - Target).sqrMagnitude > 1e-10f) return;
+
+            if (!beforeJoint && HighLogic.LoadedSceneIsFlight &&
+                (part.vessel == null || part.vessel.packed))
+            {
+                return;
+            }
+
+            if (!NeedsStockServoRecovery)
+            {
+                if (!beforeJoint)
+                {
+                    nodeHistory.RecordFinal(part);
+                }
+
+                return;
+            }
+            if ((CurrentScale() - Target).sqrMagnitude > 1e-10f)
+            {
+                return;
+            }
+
             Transform moving;
             List<AttachNode> movingNodes;
             bool mapped = TryGetServoGeometry(out moving, out movingNodes);
-            if (!mapped) moving = null; // fixed nodes may still be identified
+            if (!mapped)
+            {
+                moving = null; // fixed nodes may still be identified
+            }
+
             if (beforeJoint)
+            {
                 ScaleDebug.Info(part, "robotics", "flight pre-joint servo restore; mapped=" + mapped +
                     "; model scale=" + ScaleDebug.Format(model.localScale) +
                     "; moving transform=" + (moving != null ? moving.name : "unavailable") +
                     "; detached=" + (moving != null && moving != model && !moving.IsChildOf(model)));
-            Vector3 total = Target * BaseFactor;
-            foreach (AttachNode node in part.attachNodes)
+            }
+
+            var total = Target * BaseFactor;
+            foreach (var node in part.attachNodes)
             {
                 if (node == null || string.IsNullOrEmpty(node.id) ||
-                    !servoPrefabNodeIds.Contains(node.id)) continue;
+                    !servoPrefabNodeIds.Contains(node.id))
+                {
+                    continue;
+                }
                 // An unscaled downstream servo retains its stock fixed
                 // nodes; only its moving nodes need to be reconstructed.
                 if (!HasRequestedStretch && !IsServoMovingNode(node, movingNodes))
                 {
                     if (servoConfiguredMovingIds.Count != 0 ||
                         (movingNodes != null && movingNodes.Count != 0))
+                    {
                         servoRestoredNodeIds.Add(node.id);
+                    }
+
                     continue;
                 }
                 Vector3 position, orientation;
@@ -6380,8 +8237,11 @@ namespace PartSculptor
                 {
                     ScaleDebug.Change(part, "robotics", node.id + ".position", node.position, position);
                     if (beforeJoint)
+                    {
                         ScaleDebug.Info(part, "robotics", "pre-joint node " + node.id +
                             "; old=" + ScaleDebug.Format(node.position) + "; restored=" + ScaleDebug.Format(position));
+                    }
+
                     node.position = position;
                     node.orientation = orientation;
                     servoRestoredNodeIds.Add(node.id);
@@ -6389,7 +8249,10 @@ namespace PartSculptor
                 else
                 {
                     if (IsServoMovingNode(node, movingNodes))
+                    {
                         node.originalPosition = prefabNodeOrigPos[node.id];
+                    }
+
                     continue;
                 }
                 // Restore the neutral anchor from the immutable prefab even
@@ -6398,7 +8261,10 @@ namespace PartSculptor
                 node.size = ScaledNodeSize(prefabNodeSize[node.id], prefabNodeOrientation[node.id], total);
                 nodeHistory.RecordStretched(node.id, node.position);
             }
-            if (mapped) nodeHistory.RecordFinal(part);
+            if (mapped)
+            {
+                nodeHistory.RecordFinal(part);
+            }
         }
 
         // Called immediately before a stack join is measured, including
@@ -6406,19 +8272,31 @@ namespace PartSculptor
         // stale node if the stock moving transform is not yet available.
         internal bool RefreshServoJoinForLoad(AttachNode node)
         {
-            if (!NeedsStockServoRecovery) return true;
-            if (node == null || !initialized) return false;
+            if (!NeedsStockServoRecovery)
+            {
+                return true;
+            }
+
+            if (node == null || !initialized)
+            {
+                return false;
+            }
+
             RepairStockServoNodes();
             return servoRestoredNodeIds.Contains(node.id);
         }
 
         // Keep saved native baselines (including older B9 ones) instead of
         // learning a loaded craft's already-stretched or morphed node as native.
-        void InitializeNodeHistory()
+        private void InitializeNodeHistory()
         {
-            foreach (AttachNode n in part.attachNodes)
+            foreach (var n in part.attachNodes)
             {
-                if (n == null || string.IsNullOrEmpty(n.id)) continue;
+                if (n == null || string.IsNullOrEmpty(n.id))
+                {
+                    continue;
+                }
+
                 Vector3 pos, orig, direction;
                 int size;
                 if (!prefabNodePos.TryGetValue(n.id, out pos))
@@ -6435,7 +8313,7 @@ namespace PartSculptor
                 orig = prefabNodeOrigPos[n.id];
                 direction = prefabNodeOrientation[n.id];
                 size = prefabNodeSize[n.id];
-                NodeGeometryHistory.Record record = nodeHistory.Seed(n.id,
+                var record = nodeHistory.Seed(n.id,
                     pos, orig, direction, size);
                 // A new-format saved craft has a stronger baseline than the
                 // prefab because B9 or a stock variant may have modified it.
@@ -6457,7 +8335,7 @@ namespace PartSculptor
             }
             if (hasSrfNode && part.srfAttachNode != null)
             {
-                NodeGeometryHistory.Record record = nodeHistory.Seed(
+                var record = nodeHistory.Seed(
                     NodeGeometryHistory.SurfaceId, prefabSrfPos, prefabSrfPos,
                     prefabSrfOrientation, prefabSrfSize);
                 if (stockServo != null)
@@ -6478,10 +8356,14 @@ namespace PartSculptor
 
         // Apply a foreign native baseline to the existing scaling and morph
         // pipeline. No new mesh deformation or attachment snap code is needed.
-        void AdoptExternalNode(string id, AttachNode node, float baseFactor)
+        private void AdoptExternalNode(string id, AttachNode node, float baseFactor)
         {
-            NodeGeometryHistory.Record state = nodeHistory.Adopt(id, node, baseFactor);
-            if (state == null) return;
+            var state = nodeHistory.Adopt(id, node, baseFactor);
+            if (state == null)
+            {
+                return;
+            }
+
             if (id == NodeGeometryHistory.SurfaceId)
             {
                 prefabSrfPos = state.NativePosition;
@@ -6502,20 +8384,28 @@ namespace PartSculptor
         // A module sometimes reasserts the SAME native node but does not move
         // its neighbours. In that case retain our previously written pose as
         // the movement baseline, not the temporarily reset live node position.
-        Vector3 PreviousNodeAnchor(string id, AttachNode node, float baseFactor,
+        private Vector3 PreviousNodeAnchor(string id, AttachNode node, float baseFactor,
             bool foreign)
         {
-            NodeGeometryHistory.Record state = nodeHistory.Find(id);
-            if (!foreign || state == null || !state.HasWritten) return node.position;
-            Vector3 native = state.NativePosition * baseFactor;
+            var state = nodeHistory.Find(id);
+            if (!foreign || state == null || !state.HasWritten)
+            {
+                return node.position;
+            }
+
+            var native = state.NativePosition * baseFactor;
             return NodeGeometryHistory.Near(node.position, native)
                 ? state.WrittenPosition : node.position;
         }
 
-        void Apply(bool moveNeighbours, bool moveChildren, bool fireModified = true,
+        private void Apply(bool moveNeighbours, bool moveChildren, bool fireModified = true,
             NodeApplyReason reason = NodeApplyReason.User)
         {
-            if (model == null) return;
+            if (model == null)
+            {
+                return;
+            }
+
             partVolumeDirty = true;
 
             // Detect changes from symmetry, external mods, and undo. Direct
@@ -6523,12 +8413,15 @@ namespace PartSculptor
             // run independently of those callbacks.
             if (!changeAlreadyValidated && initialized &&
                 (Target - lastAcceptedScale).sqrMagnitude > 1e-10f)
+            {
                 ValidateScaleChange(lastAcceptedScale, null);
+            }
+
             changeAlreadyValidated = false;
 
             float f = BaseFactor;
-            Vector3 oldScale = CurrentScale();
-            Vector3 newScale = Target;
+            var oldScale = CurrentScale();
+            var newScale = Target;
             // Also track edits coming from external modules, symmetry/undo,
             // rather than solely PAW callbacks and gizmo interactions.
             if (presetRestorePending)
@@ -6538,8 +8431,11 @@ namespace PartSculptor
             }
             else if (HighLogic.LoadedSceneIsEditor && initialized &&
                 (newScale - lastAcceptedScale).sqrMagnitude > 1e-10f)
+            {
                 SetPresetDisplay("Custom");
-            Vector3 total = newScale * f;   // stretch on top of TweakScale
+            }
+
+            var total = newScale * f;   // stretch on top of TweakScale
             // A 1x part with no face morph does not own the node geometry.
             // Stock variants, B9 and TweakScale must retain control of it.
             bool preserveNativeForeignNodes = reason == NodeApplyReason.Foreign &&
@@ -6550,31 +8446,34 @@ namespace PartSculptor
             bool editor = HighLogic.LoadedSceneIsEditor && moveNeighbours;
             if (ScaleDebug.Enabled && ((newScale - oldScale).sqrMagnitude > 1e-10f ||
                 !Mathf.Approximately(f, lastBase)))
+            {
                 ScaleDebug.Info(part, "apply", "scale " + ScaleDebug.Format(oldScale) +
                     " -> " + ScaleDebug.Format(newScale) +
                     "; base TweakScale=" + ScaleDebug.Format(f) +
                     "; volume=" + ScaleDebug.Format(StretchVolumeFactor) +
                     "; move neighbours=" + moveNeighbours +
                     "; move children=" + moveChildren);
+            }
+
             ScaleDebug.Change(part, "geometry", "stretch axes", oldScale, newScale,
                 "TweakScale=" + ScaleDebug.Format(f) +
                 "; volume=" + ScaleDebug.Format(StretchVolumeFactor));
 
             // Work out every move in this part's local space first.
-            Vector3 selfMove = Vector3.zero;
-            var childMoves = new List<KeyValuePair<Part, Vector3>>();
+            var selfMove = Vector3.zero;
+            List<KeyValuePair<Part, Vector3>> childMoves = new List<KeyValuePair<Part, Vector3>>();
             // For sculpted surfaces, the existing XYZ ratio is not enough:
             // vertex offsets and face/ring deformation can move nonlinearly.
             // Capture before model scaling or any topology replacement.
             var surfaceMotions = editor && moveChildren && !preserveNativeForeignNodes &&
                 faceMorph != null && faceMorph.Valid && (HasFaceMorph || HasProceduralGeometry)
                 ? faceMorph.CaptureSurfaceAttachments() : null;
-            var surfaceFallback = new Dictionary<Part, Vector3>();
+            Dictionary<Part, Vector3> surfaceFallback = new Dictionary<Part, Vector3>();
 
             // Stock servo moving transforms must have their final scale before
             // their attachment coordinates are read. Other parts keep the
             // existing order and foreign-node behavior.
-            Vector3 priorModelScale = model.localScale;
+            var priorModelScale = model.localScale;
             bool servoOwned = stockServo != null;
             bool servoScaled = servoOwned && ((newScale - Vector3.one).sqrMagnitude > 1e-10f ||
                 (oldScale - Vector3.one).sqrMagnitude > 1e-10f ||
@@ -6596,14 +8495,22 @@ namespace PartSculptor
 
             // Stack nodes: distinguish last-written morphed positions from
             // writes by stock variants, B9, or another node-owning module.
-            foreach (AttachNode node in part.attachNodes)
+            foreach (var node in part.attachNodes)
             {
                 Vector3 basePos, baseOrig;
-                if (node == null || string.IsNullOrEmpty(node.id)) continue;
+                if (node == null || string.IsNullOrEmpty(node.id))
+                {
+                    continue;
+                }
+
                 if (servoOwned)
                 {
-                    if (!servoScaled || !servoPrefabNodeIds.Contains(node.id)) continue;
-                    Vector3 servoOld = node.position;
+                    if (!servoScaled || !servoPrefabNodeIds.Contains(node.id))
+                    {
+                        continue;
+                    }
+
+                    var servoOld = node.position;
                     Vector3 servoPosition, servoOrientation;
                     if (TryServoNodePose(node, total, servoMapped ? servoMoving : null,
                         servoMovingNodes, out servoPosition, out servoOrientation))
@@ -6616,20 +8523,28 @@ namespace PartSculptor
                     else
                     {
                         if (IsServoMovingNode(node, servoMovingNodes))
+                        {
                             node.originalPosition = prefabNodeOrigPos[node.id];
+                        }
+
                         continue;
                     }
                     node.originalPosition = ServoOriginalPosition(node, total, servoMovingNodes);
                     node.size = ScaledNodeSize(prefabNodeSize[node.id], prefabNodeOrientation[node.id], total);
                     nodeHistory.RecordStretched(node.id, node.position);
                     ScaleDebug.Change(part, "robotics", node.id + ".position", servoOld, node.position);
-                    Vector3 servoDelta = node.position - servoOld;
+                    var servoDelta = node.position - servoOld;
                     if (editor && reason == NodeApplyReason.User && node.attachedPart != null &&
                         servoDelta.sqrMagnitude > 1e-12f)
                     {
-                        if (node.attachedPart == part.parent) selfMove -= servoDelta;
+                        if (node.attachedPart == part.parent)
+                        {
+                            selfMove -= servoDelta;
+                        }
                         else if (moveChildren && node.attachedPart.parent == part)
+                        {
                             childMoves.Add(new KeyValuePair<Part, Vector3>(node.attachedPart, servoDelta));
+                        }
                     }
                     continue;
                 }
@@ -6648,12 +8563,15 @@ namespace PartSculptor
                     prefabNodeOrientation[node.id], prefabNodeSize[node.id]);
                 bool foreign = reason == NodeApplyReason.Foreign &&
                     !nodeHistory.WasWritten(node.id, node);
-                Vector3 oldReference = PreviousNodeAnchor(node.id, node, f, foreign);
+                var oldReference = PreviousNodeAnchor(node.id, node, f, foreign);
                 // Subtype NODE definitions are immutable B9-native values.
                 // Re-adopting the currently visible (possibly still stretched)
                 // node here would overwrite the restored subtype baseline.
                 if (foreign && !b9ConfiguredStackNodes.Contains(node.id))
+                {
                     AdoptExternalNode(node.id, node, f);
+                }
+
                 if (preserveNativeForeignNodes)
                 {
                     nodeHistory.RecordStretched(node.id, node.position);
@@ -6663,9 +8581,9 @@ namespace PartSculptor
                 baseOrig = prefabNodeOrigPos[node.id];
 
                 Vector3 newPos = Vector3.Scale(basePos, total);
-                Vector3 oldPos = node.position;
-                Vector3 delta = newPos - oldReference;
-                Vector3 oldOriginal = node.originalPosition;
+                var oldPos = node.position;
+                var delta = newPos - oldReference;
+                var oldOriginal = node.originalPosition;
                 int oldSize = node.size;
                 node.position = newPos;
                 node.originalPosition = Vector3.Scale(baseOrig, total);
@@ -6683,33 +8601,47 @@ namespace PartSculptor
                 ScaleDebug.Change(part, "attach node", node.id + ".size",
                     oldSize, node.size);
 
-                if (!editor || node.attachedPart == null || delta.sqrMagnitude < 1e-12f) continue;
+                if (!editor || node.attachedPart == null || delta.sqrMagnitude < 1e-12f)
+                {
+                    continue;
+                }
+
                 if (node.attachedPart == part.parent)
+                {
                     selfMove -= delta;
+                }
                 else if (moveChildren && node.attachedPart.parent == part)
+                {
                     childMoves.Add(new KeyValuePair<Part, Vector3>(node.attachedPart, delta));
+                }
             }
 
             // Our own surface-attach node
             if (hasSrfNode && part.srfAttachNode != null && (!servoOwned || servoScaled))
             {
-                AttachNode surface = part.srfAttachNode;
+                var surface = part.srfAttachNode;
                 nodeHistory.Seed(NodeGeometryHistory.SurfaceId,
                     prefabSrfPos, prefabSrfPos, prefabSrfOrientation, prefabSrfSize);
                 bool foreign = !servoOwned && reason == NodeApplyReason.Foreign &&
                     !nodeHistory.WasWritten(NodeGeometryHistory.SurfaceId, surface);
-                Vector3 oldReference = PreviousNodeAnchor(
+                var oldReference = PreviousNodeAnchor(
                     NodeGeometryHistory.SurfaceId, surface, f, foreign);
-                if (foreign && !servoOwned) AdoptExternalNode(NodeGeometryHistory.SurfaceId, surface, f);
+                if (foreign && !servoOwned)
+                {
+                    AdoptExternalNode(NodeGeometryHistory.SurfaceId, surface, f);
+                }
+
                 if (preserveNativeForeignNodes)
+                {
                     nodeHistory.RecordStretched(NodeGeometryHistory.SurfaceId, surface.position);
+                }
                 else
                 {
                     Vector3 newPos = Vector3.Scale(prefabSrfPos, total);
-                    Vector3 oldPos = surface.position;
-                    Vector3 oldOriginal = surface.originalPosition;
+                    var oldPos = surface.position;
+                    var oldOriginal = surface.originalPosition;
                     int oldSize = surface.size;
-                    Vector3 delta = newPos - oldReference;
+                    var delta = newPos - oldReference;
                     part.srfAttachNode.position = newPos;
                     part.srfAttachNode.originalPosition = newPos;
                     part.srfAttachNode.orientation = prefabSrfOrientation;
@@ -6719,25 +8651,40 @@ namespace PartSculptor
                     ScaleDebug.Change(part, "attach node", "surface.originalPosition", oldOriginal, part.srfAttachNode.originalPosition);
                     ScaleDebug.Change(part, "attach node", "surface.size", oldSize, part.srfAttachNode.size);
                     if (editor && part.parent != null && part.srfAttachNode.attachedPart == part.parent)
+                    {
                         selfMove -= delta;
+                    }
                 }
             }
 
             // Children surface-attached to us: scale their attach point with our surface.
             if (editor && moveChildren && !preserveNativeForeignNodes)
             {
-                foreach (Part child in part.children)
+                foreach (var child in part.children)
                 {
-                    if (child == null || child.srfAttachNode == null || child.srfAttachNode.attachedPart != part) continue;
+                    if (child == null || child.srfAttachNode == null || child.srfAttachNode.attachedPart != part)
+                    {
+                        continue;
+                    }
                     // Stack connections already have their own motion above.
                     bool stackAttached = false;
-                    foreach (AttachNode stackNode in part.attachNodes)
+                    foreach (var stackNode in part.attachNodes)
+                    {
                         if (stackNode != null && stackNode.attachedPart == child)
-                        { stackAttached = true; break; }
-                    if (stackAttached) continue;
-                    Vector3 attachWorld = child.transform.TransformPoint(child.srfAttachNode.position);
-                    Vector3 local = part.transform.InverseTransformPoint(attachWorld);
-                    Vector3 delta = Vector3.Scale(local, ratio) - local;
+                        {
+                            stackAttached = true;
+                            break;
+                        }
+                    }
+
+                    if (stackAttached)
+                    {
+                        continue;
+                    }
+
+                    var attachWorld = child.transform.TransformPoint(child.srfAttachNode.position);
+                    var local = part.transform.InverseTransformPoint(attachWorld);
+                    var delta = Vector3.Scale(local, ratio) - local;
                     // Defer this move until the mesh mapping is available,
                     // so the child is not moved by both the ratio and the mesh.
                     surfaceFallback[child] = delta;
@@ -6746,11 +8693,14 @@ namespace PartSculptor
 
             // Scale the model (meshes + colliders).
             if (!preserveNativeForeignNodes)
+            {
                 model.localScale = Vector3.Scale(prefabModelScale, total);
+            }
+
             ScaleDebug.Change(part, "geometry", "model.localScale", priorModelScale,
                 model.localScale, "prefab=" + ScaleDebug.Format(prefabModelScale));
             lastAcceptedScale = Target;
-            if (visualEffects != null) visualEffects.Apply(newScale);
+            visualEffects?.Apply(newScale);
 
             if (faceMorph != null && faceMorph.Valid)
             {
@@ -6758,32 +8708,55 @@ namespace PartSculptor
                 // conventional non-morphed position. Include the *extra*
                 // morph displacement in the same existing neighbour-move
                 // calculation, otherwise normal scale edits can embed pods.
-                var unMorphed = new Dictionary<AttachNode, Vector3>();
+                Dictionary<AttachNode, Vector3> unMorphed = new Dictionary<AttachNode, Vector3>();
                 if (editor)
                 {
-                    foreach (AttachNode n in part.attachNodes)
-                        if (n != null) unMorphed[n] = n.position;
+                    foreach (var n in part.attachNodes)
+                    {
+                        if (n != null)
+                        {
+                            unMorphed[n] = n.position;
+                        }
+                    }
+
                     if (part.srfAttachNode != null)
+                    {
                         unMorphed[part.srfAttachNode] = part.srfAttachNode.position;
+                    }
                 }
                 faceMorph.RebaseNodes();
                 faceMorph.Apply(GetMorphFace(0), GetMorphFace(1), false);
                 if (!HighLogic.LoadedSceneIsFlight ||
                     (!flightProceduralRestorePending && string.IsNullOrEmpty(faceMorph.Error) &&
                      !faceMorph.GeometryNeedsRestore(proceduralRings.Count, proceduralVertices.Count)))
+                {
                     proceduralVertexVolumeFactor = faceMorph.VertexVolumeFactor;
+                }
+
                 if (editor)
                 {
-                    foreach (KeyValuePair<AttachNode, Vector3> node in unMorphed)
+                    foreach (var node in unMorphed)
                     {
-                        if (node.Key == null || node.Key.attachedPart == null) continue;
-                        Vector3 delta = node.Key.position - node.Value;
-                        if (delta.sqrMagnitude < 1e-12f) continue;
+                        if (node.Key == null || node.Key.attachedPart == null)
+                        {
+                            continue;
+                        }
+
+                        var delta = node.Key.position - node.Value;
+                        if (delta.sqrMagnitude < 1e-12f)
+                        {
+                            continue;
+                        }
+
                         if (node.Key.attachedPart == part.parent)
+                        {
                             selfMove -= delta;
+                        }
                         else if (moveChildren && node.Key.attachedPart.parent == part)
+                        {
                             childMoves.Add(new KeyValuePair<Part, Vector3>(
                                 node.Key.attachedPart, delta));
+                        }
                     }
                 }
             }
@@ -6794,30 +8767,39 @@ namespace PartSculptor
             {
                 Vector3 delta;
                 if (surfaceDeltas == null || !surfaceDeltas.TryGetValue(fallback.Key, out delta))
+                {
                     delta = fallback.Value;
+                }
+
                 if (delta.sqrMagnitude > 1e-12f)
+                {
                     childMoves.Add(new KeyValuePair<Part, Vector3>(fallback.Key, delta));
+                }
             }
 
             // Update B9 baseVolume from its immutable native value, before
             // considering other resources. B9 owns its own managed capacities.
             // Only refresh B9 resources in the editor: its flight refresh
             // intentionally zeros the amount and must not be invoked here.
-            if (b9Support != null)
-                b9Support.ApplyBaseVolumes(part, StretchVolumeFactor,
+            b9Support?.ApplyBaseVolumes(part, StretchVolumeFactor,
                     HighLogic.LoadedSceneIsEditor);
             // Called for initial load, direct edits, symmetry counterparts,
             // child stretching and changes originating from TweakScale.
             if (mftVolumeSupport != null &&
                 mftVolumeSupport.Apply(part, StretchVolumeFactor,
                     Math.Pow(BaseFactor, 3d), HighLogic.LoadedSceneIsEditor))
+            {
                 resourceDisplayDirty = true;
+            }
+
             ApplyResourceScaling(false);
             if (b9Support != null && b9Support.ReconcileManagedCapacities(part))
             {
                 resourceDisplayDirty = true;
                 if (HighLogic.LoadedSceneIsEditor && part.PartActionWindow != null)
+                {
                     part.PartActionWindow.displayDirty = true;
+                }
             }
             if (ScaleDebug.Enabled && ((newScale - oldScale).sqrMagnitude > 1e-10f ||
                 !Mathf.Approximately(f, lastBase)))
@@ -6841,17 +8823,24 @@ namespace PartSculptor
             {
                 exponentScaler.Apply(scaleX, scaleY, scaleZ);
                 if (crewCapacityScaling != null)
+                {
                     crewCapacityChanged = crewCapacityScaling.Apply(StretchVolumeFactor);
+                }
+
                 UpdateCalculatedValues();
             }
-            if (dockingPorts != null) dockingPorts.Apply(Target * BaseFactor,
+            dockingPorts?.Apply(Target * BaseFactor,
                 b9Support != null);
             // The final face morph can change POSITION, ORIGINALPOSITION,
             // NORMAL and SIZE again. Save all of those as our own last write.
             nodeHistory.RecordFinal(part);
             if (!editor)
             {
-                if (crewCapacityChanged) FireEditorShipModified();
+                if (crewCapacityChanged)
+                {
+                    FireEditorShipModified();
+                }
+
                 return;
             }
 
@@ -6859,14 +8848,14 @@ namespace PartSculptor
             // self move carries them along; child deltas are applied on top.
             if (selfMove.sqrMagnitude > 0f)
             {
-                Vector3 oldPosition = part.transform.position;
+                var oldPosition = part.transform.position;
                 part.transform.position += part.transform.TransformVector(selfMove);
                 ScaleDebug.Change(part, "position", "self world position",
                     oldPosition, part.transform.position, "attachment move");
             }
             foreach (var kv in childMoves)
             {
-                Vector3 oldChildPosition = kv.Key.transform.position;
+                var oldChildPosition = kv.Key.transform.position;
                 kv.Key.transform.position += part.transform.TransformVector(kv.Value);
                 ScaleDebug.Change(kv.Key, "position", "child world position",
                     oldChildPosition, kv.Key.transform.position,
@@ -6874,8 +8863,14 @@ namespace PartSculptor
             }
 
             if (HighLogic.LoadedSceneIsEditor && !Mathf.Approximately(pistonTravelScale, newScale.y))
+            {
                 ApplyStockPistonTravel(newScale.y, true);
-            if (fireModified || crewCapacityChanged) FireEditorShipModified();
+            }
+
+            if (fireModified || crewCapacityChanged)
+            {
+                FireEditorShipModified();
+            }
         }
     }
 }

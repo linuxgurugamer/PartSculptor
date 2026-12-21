@@ -2,10 +2,14 @@
 // ToolbarController handles the stock and optional Blizzy toolbar button.
 // ClickThroughBlocker prevents clicks through the window into the editor/flight scene.
 using ClickThroughFix;
+
 using KSP.UI.Screens;
+
 using System;
 using System.Collections.Generic;
+
 using ToolbarControl_NS;
+
 using UnityEngine;
 using UnityEngine.EventSystems;
 
@@ -16,71 +20,75 @@ namespace PartSculptor
 
 
     [KSPAddon(KSPAddon.Startup.EditorAny, false)]
-    internal sealed class EditorVesselInspector : VesselInspectorHost { }
+    internal sealed class EditorVesselInspector : VesselInspectorHost
+    {
+    }
 
     [KSPAddon(KSPAddon.Startup.Flight, false)]
-    internal sealed class FlightVesselInspector : VesselInspectorHost { }
+    internal sealed class FlightVesselInspector : VesselInspectorHost
+    {
+    }
 
     // A single host exists in each supported scene, not one per part.
     internal abstract class VesselInspectorHost : MonoBehaviour
     {
         internal const string ModId = "PartSculptor_NS";
-        const string ToolbarId = "PartSculptorVesselInspector";
-        const float SideWidth = 270f;
-        const float TitleGap = 24f;
-        const float MinWindowWidth = 560f;
-        const float MinWindowHeight = 350f;
-        const float ResizeGripSize = 24f;
+        private const string ToolbarId = "PartSculptorVesselInspector";
+        private const float SideWidth = 270f;
+        private const float TitleGap = 24f;
+        private const float MinWindowWidth = 560f;
+        private const float MinWindowHeight = 350f;
+        private const float ResizeGripSize = 24f;
 
-        const string LargeIcon = "PartSculptor/PluginData/Icons/inspector_38";
-        const string SmallIcon = "PartSculptor/PluginData/Icons/inspector_24";
+        private const string LargeIcon = "PartSculptor/PluginData/Icons/inspector_38";
+        private const string SmallIcon = "PartSculptor/PluginData/Icons/inspector_24";
 
-        readonly List<Part> parts = new List<Part>();
-        Vector2 partScroll;
-        Rect windowRect;
+        private readonly List<Part> parts = new List<Part>();
+        private Vector2 partScroll;
+        private Rect windowRect;
         // The grip is an IMGUI hot control, so dragging it cannot also drag
         // the window or click a part underneath. Dimensions are session-local.
-        bool resizing;
-        int resizeHotControlId;
-        Vector2 resizeStartMouse;
-        Vector2 resizeStartSize;
-        Vector2 requestedSize;
-        bool sizeChangePending;
-        static ToolbarControl toolbarControl;
-        bool visible;
-        bool scaledPartsOnly = true; // Show only resized parts when the inspector first opens.
+        private bool resizing;
+        private int resizeHotControlId;
+        private Vector2 resizeStartMouse;
+        private Vector2 resizeStartSize;
+        private Vector2 requestedSize;
+        private bool sizeChangePending;
+        private static ToolbarControl toolbarControl;
+        private bool visible;
+        private bool scaledPartsOnly = true; // Show only resized parts when the inspector first opens.
         // Empty means no name filter. A pending value is applied on Layout, not
         // mid-IMGUI event, so the list keeps a stable control count.
-        string nameFilter = "";
-        string pendingNameFilter = "";
-        bool nameFilterChangeQueued;
+        private string nameFilter = "";
+        private string pendingNameFilter = "";
+        private bool nameFilterChangeQueued;
         // The hover highlight is temporary and restores the part's existing visual state.
-        static readonly Color HoverPartColor = new Color(0.3f, 0.95f, 0.4f, 1f);
-        Part hoveredPart;
-        bool hoveredWasHighlighted;
-        Part.HighlightType hoveredHighlightType;
-        Color hoveredHighlightColor;
+        private static readonly Color HoverPartColor = new Color(0.3f, 0.95f, 0.4f, 1f);
+        private Part hoveredPart;
+        private bool hoveredWasHighlighted;
+        private Part.HighlightType hoveredHighlightType;
+        private Color hoveredHighlightColor;
         // Inspect-only mode temporarily disables stock editor part pickup while
         // leaving our independent camera raycast active. Session-local setting.
-        bool inspectOnlyMode;
-        string inspectOnlyLockId;
-        bool inspectOnlyLockHeld;
-        bool warnedUnavailableLock;
-        bool pendingScaledPartsOnly;
-        bool filterChangeQueued;
-        int totalPartCount;
-        Part selectedPart;
-        Part queuedPart;
-        bool selectionQueued;
+        private bool inspectOnlyMode;
+        private string inspectOnlyLockId;
+        private bool inspectOnlyLockHeld;
+        private bool warnedUnavailableLock;
+        private bool pendingScaledPartsOnly;
+        private bool filterChangeQueued;
+        private int totalPartCount;
+        private Part selectedPart;
+        private Part queuedPart;
+        private bool selectionQueued;
         // Open/close the preset editor in Update, outside any IMGUI event, so
         // its PartModule host does not gain/lose controls between passes.
-        ModulePartSculptor queuedPresetEditorOwner;
-        bool presetEditorToggleQueued;
-        ModulePartSculptor queuedControlsOwner;
-        bool settingsToggleQueued;
-        readonly ScaleSettingsWindow settingsWindow = new ScaleSettingsWindow();
-        ScaledValuesWindow selectedReport = new ScaledValuesWindow();
-        int instanceID;
+        private ModulePartSculptor queuedPresetEditorOwner;
+        private bool presetEditorToggleQueued;
+        private ModulePartSculptor queuedControlsOwner;
+        private bool settingsToggleQueued;
+        private readonly ScaleSettingsWindow settingsWindow = new ScaleSettingsWindow();
+        private ScaledValuesWindow selectedReport = new ScaledValuesWindow();
+        private int instanceID;
         protected void Start()
         {
             instanceID = GetInstanceID() ^ 0x41553;
@@ -92,7 +100,7 @@ namespace PartSculptor
                 try
                 {
                     toolbarControl = gameObject.AddComponent<ToolbarControl>();
-                    ApplicationLauncher.AppScenes scenes =
+                    var scenes =
                         ApplicationLauncher.AppScenes.VAB | ApplicationLauncher.AppScenes.SPH |
                         ApplicationLauncher.AppScenes.FLIGHT | ApplicationLauncher.AppScenes.MAPVIEW;
 
@@ -109,12 +117,15 @@ namespace PartSculptor
         // Follow clicks on current-craft parts when the inspector is open.
         // In inspect-only mode KSP part-picking is locked separately, but the
         // raycast still selects the report. Apply the selection on IMGUI Layout.
-        void Update()
+        private void Update()
         {
             if (settingsToggleQueued)
             {
                 settingsToggleQueued = false;
-                if (visible) settingsWindow.Toggle();
+                if (visible)
+                {
+                    settingsWindow.Toggle();
+                }
             }
             settingsWindow.ProcessPending();
             // Handle the button from the preceding OnGUI event before the next
@@ -122,80 +133,107 @@ namespace PartSculptor
             // desynchronize this window and the separate PartModule.OnGUI host.
             if (presetEditorToggleQueued)
             {
-                ModulePartSculptor target = queuedPresetEditorOwner;
+                var target = queuedPresetEditorOwner;
                 presetEditorToggleQueued = false;
                 queuedPresetEditorOwner = null;
                 if (visible && HighLogic.LoadedSceneIsEditor &&
                     target != null && target.part != null && IsCurrentCraftPart(target.part))
+                {
                     ScalePresetEditor.Toggle(target);
+                }
             }
             // Open or select the requested controls window outside the inspector's IMGUI pass.
-            ModulePartSculptor controlsTarget = queuedControlsOwner;
+            var controlsTarget = queuedControlsOwner;
             queuedControlsOwner = null;
             if (visible && HighLogic.LoadedSceneIsEditor && controlsTarget != null &&
                 controlsTarget.part != null && IsCurrentCraftPart(controlsTarget.part))
             {
                 if (ModulePartSculptor.ControlsWindowVisible)
+                {
                     ModulePartSculptor.RequestControlsWindowPart(controlsTarget.part);
+                }
                 else
+                {
                     controlsTarget.ToggleControlsWindow();
+                }
             }
             SyncInspectOnlyLock();
             if (!visible || (!HighLogic.LoadedSceneIsEditor && !HighLogic.LoadedSceneIsFlight))
+            {
                 return;
+            }
             // Inspect-only selection uses left click. Right clicks in normal
             // mode still follow the PAW event and the existing scene raycast.
             if (!Input.GetMouseButtonDown(0) &&
                 (inspectOnlyMode || !Input.GetMouseButtonDown(1)))
+            {
                 return;
-            if (HighLogic.LoadedSceneIsFlight && MapView.MapIsEnabled)
-                return;
+            }
 
-            Vector3 mouse = Input.mousePosition;
-            if (mouse.x < 0f || mouse.y < 0f || mouse.x >= Screen.width || mouse.y >= Screen.height)
+            if (HighLogic.LoadedSceneIsFlight && MapView.MapIsEnabled)
+            {
                 return;
+            }
+
+            var mouse = Input.mousePosition;
+            if (mouse.x < 0f || mouse.y < 0f || mouse.x >= Screen.width || mouse.y >= Screen.height)
+            {
+                return;
+            }
             // IMGUI coordinates have their origin at the top-left; mouse positions
             // from Input have their origin at the bottom-left.
             if (windowRect.Contains(new Vector2(mouse.x, Screen.height - mouse.y)))
+            {
                 return;
+            }
             // Don't treat clicks on the stock UI, PAWs or part palette as craft clicks.
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            {
                 return;
+            }
             // EditorLogic.mouseOverGUI is not available in KSP 1.12.x.
             // The EventSystem check above and our own window bounds check
             // guard UI clicks without relying on that removed member.
 
-            Part clicked = PickCurrentCraftPart(mouse);
-            if (clicked == null) return;
+            var clicked = PickCurrentCraftPart(mouse);
+            if (clicked == null)
+            {
+                return;
+            }
 
             QueueSceneSelection(clicked);
         }
 
-        void OnPartActionUICreate(Part part)
+        private void OnPartActionUICreate(Part part)
         {
             // A stock PAW click isn't needed for inspect-only selection;
             // avoid replacing the report with an unrelated PAW selection.
             if (visible && !inspectOnlyMode && IsCurrentCraftPart(part))
+            {
                 QueueSceneSelection(part);
+            }
         }
 
         // Only the native editor picking action is locked; the inspector keeps
         // receiving input and ClickThroughBlocker still handles window clicks.
         // Resolve control names at runtime for compatibility with KSP builds
         // where particular input lock flags may be unavailable.
-        static ControlTypes GetNamedControl(string name)
+        private static ControlTypes GetNamedControl(string name)
         {
             ControlTypes result;
             return Enum.TryParse(name, out result) && Enum.IsDefined(typeof(ControlTypes), result)
                 ? result : (ControlTypes)0;
         }
 
-        ControlTypes InspectOnlyControlMask()
+        private ControlTypes InspectOnlyControlMask()
         {
             if (HighLogic.LoadedSceneIsEditor)
             {
-                ControlTypes specific = GetNamedControl("EDITOR_PAD_PICK_PLACE");
-                if (specific != (ControlTypes)0) return specific;
+                var specific = GetNamedControl("EDITOR_PAD_PICK_PLACE");
+                if (specific != (ControlTypes)0)
+                {
+                    return specific;
+                }
                 // Some builds expose the aggregate editor lock but not the
                 // granular pickup lock. This fallback is more restrictive.
                 return GetNamedControl("EDITOR_LOCK");
@@ -203,7 +241,7 @@ namespace PartSculptor
             return (ControlTypes)0;
         }
 
-        void SyncInspectOnlyLock()
+        private void SyncInspectOnlyLock()
         {
             // Inspect-only is an editor feature. Flight always uses normal
             // part clicks, and must never retain an editor input lock.
@@ -219,10 +257,17 @@ namespace PartSculptor
                 ReleaseInspectOnlyLock();
                 return;
             }
-            if (inspectOnlyLockHeld) return;
+            if (inspectOnlyLockHeld)
+            {
+                return;
+            }
+
             if (inspectOnlyLockId == null)
+            {
                 inspectOnlyLockId = "PartSculptorInspector_InspectOnly_" + GetInstanceID();
-            ControlTypes mask = InspectOnlyControlMask();
+            }
+
+            var mask = InspectOnlyControlMask();
             if (mask == (ControlTypes)0)
             {
                 if (!warnedUnavailableLock)
@@ -236,14 +281,18 @@ namespace PartSculptor
             inspectOnlyLockHeld = true;
         }
 
-        void ReleaseInspectOnlyLock()
+        private void ReleaseInspectOnlyLock()
         {
-            if (!inspectOnlyLockHeld) return;
+            if (!inspectOnlyLockHeld)
+            {
+                return;
+            }
+
             InputLockManager.RemoveControlLock(inspectOnlyLockId);
             inspectOnlyLockHeld = false;
         }
 
-        void QueueSceneSelection(Part clicked)
+        private void QueueSceneSelection(Part clicked)
         {
             // An unscaled part is deliberately selectable even if the inspector
             // was filtered. Clear the filter so the clicked part is visible on
@@ -264,67 +313,102 @@ namespace PartSculptor
             selectionQueued = true;
         }
 
-        bool IsCurrentCraftPart(Part part)
+        private bool IsCurrentCraftPart(Part part)
         {
-            if (part == null) return false;
+            if (part == null)
+            {
+                return false;
+            }
+
             if (HighLogic.LoadedSceneIsEditor)
             {
-                ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
+                var ship = EditorLogic.fetch?.ship;
                 return ship != null && ship.parts != null && ship.parts.Contains(part);
             }
-            Vessel vessel = FlightGlobals.ActiveVessel;
+            var vessel = FlightGlobals.ActiveVessel;
             return vessel != null && vessel.parts != null && vessel.parts.Contains(part);
         }
 
-        Part RaycastCraftPart(Camera camera, Vector3 mouse)
+        private Part RaycastCraftPart(Camera camera, Vector3 mouse)
         {
             if (camera == null || !camera.enabled || !camera.pixelRect.Contains(new Vector2(mouse.x, mouse.y)))
+            {
                 return null;
+            }
 
-            Ray ray = camera.ScreenPointToRay(mouse);
-            RaycastHit[] hits = Physics.RaycastAll(ray, camera.farClipPlane);
+            var ray = camera.ScreenPointToRay(mouse);
+            var hits = Physics.RaycastAll(ray, camera.farClipPlane);
             Part nearest = null;
             float nearestDistance = float.PositiveInfinity;
-            foreach (RaycastHit hit in hits)
+            foreach (var hit in hits)
             {
-                if (hit.collider == null || hit.distance >= nearestDistance) continue;
-                Part part = hit.collider.GetComponentInParent<Part>();
-                if (!IsCurrentCraftPart(part)) continue;
+                if (hit.collider == null || hit.distance >= nearestDistance)
+                {
+                    continue;
+                }
+
+                var part = hit.collider.GetComponentInParent<Part>();
+                if (!IsCurrentCraftPart(part))
+                {
+                    continue;
+                }
+
                 nearest = part;
                 nearestDistance = hit.distance;
             }
             return nearest;
         }
 
-        Part PickCurrentCraftPart(Vector3 mouse)
+        private Part PickCurrentCraftPart(Vector3 mouse)
         {
             // Prefer KSP's active camera over Camera.main (which can resolve to
             // an unrelated camera in modded games). Try fallbacks for editor
             // camera rigs whose Camera component is on a child GameObject.
             Camera preferred = null;
             if (HighLogic.LoadedSceneIsFlight && FlightCamera.fetch != null)
+            {
                 preferred = FlightCamera.fetch.mainCamera;
+            }
             else if (HighLogic.LoadedSceneIsEditor && EditorDriver.fetch != null)
             {
                 if (EditorDriver.fetch.vabCamera != null && EditorDriver.fetch.vabCamera.enabled)
+                {
                     preferred = EditorDriver.fetch.vabCamera.GetComponentInChildren<Camera>();
+                }
+
                 if (preferred == null && EditorDriver.fetch.sphCamera != null && EditorDriver.fetch.sphCamera.enabled)
+                {
                     preferred = EditorDriver.fetch.sphCamera.GetComponentInChildren<Camera>();
+                }
             }
 
-            Part found = RaycastCraftPart(preferred, mouse);
-            if (found != null) return found;
-            Camera main = Camera.main;
+            var found = RaycastCraftPart(preferred, mouse);
+            if (found != null)
+            {
+                return found;
+            }
+
+            var main = Camera.main;
             if (main != preferred)
             {
                 found = RaycastCraftPart(main, mouse);
-                if (found != null) return found;
+                if (found != null)
+                {
+                    return found;
+                }
             }
-            foreach (Camera camera in Camera.allCameras)
+            foreach (var camera in Camera.allCameras)
             {
-                if (camera == preferred || camera == main) continue;
+                if (camera == preferred || camera == main)
+                {
+                    continue;
+                }
+
                 found = RaycastCraftPart(camera, mouse);
-                if (found != null) return found;
+                if (found != null)
+                {
+                    return found;
+                }
             }
             return null;
         }
@@ -332,11 +416,18 @@ namespace PartSculptor
         // Highlight only the row under the pointer, not the currently selected
         // report part. The saved state matters because KSP and other mods may
         // already be highlighting a part for their own reasons.
-        void SetHoveredPart(Part part)
+        private void SetHoveredPart(Part part)
         {
-            if (hoveredPart == part) return;
+            if (hoveredPart == part)
+            {
+                return;
+            }
+
             ClearHoverHighlight();
-            if (!visible || part == null || !IsCurrentCraftPart(part)) return;
+            if (!visible || part == null || !IsCurrentCraftPart(part))
+            {
+                return;
+            }
 
             try
             {
@@ -355,11 +446,14 @@ namespace PartSculptor
             }
         }
 
-        void ClearHoverHighlight()
+        private void ClearHoverHighlight()
         {
-            Part oldPart = hoveredPart;
+            var oldPart = hoveredPart;
             hoveredPart = null;
-            if (oldPart == null) return; // The part may have been destroyed.
+            if (oldPart == null)
+            {
+                return; // The part may have been destroyed.
+            }
 
             try
             {
@@ -374,13 +468,15 @@ namespace PartSculptor
             }
         }
 
-        void Open()
+        private void Open()
         {
             float w = Mathf.Min(1130f, Mathf.Max(420f, Screen.width - 24f));
             float h = Mathf.Min(690f, Mathf.Max(280f, Screen.height - 48f));
             if (windowRect.width < 10f)
+            {
                 windowRect = new Rect((Screen.width - w) * 0.5f,
                     (Screen.height - h) * 0.5f, w, h);
+            }
             // Retain any user-resized width and height when reopening. The
             // initial size is only used for the first opening in this scene.
             ClampWindowSize();
@@ -389,7 +485,7 @@ namespace PartSculptor
             SyncInspectOnlyLock();
         }
 
-        void Hide()
+        private void Hide()
         {
             ClearHoverHighlight();
             CancelResize();
@@ -407,20 +503,26 @@ namespace PartSculptor
 
         internal static void CloseForGenerator()
         {
-            if (!HighLogic.LoadedSceneIsEditor) return;
-            EditorVesselInspector inspector = UnityEngine.Object.FindObjectOfType<EditorVesselInspector>();
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
+            var inspector = UnityEngine.Object.FindObjectOfType<EditorVesselInspector>();
             if (inspector != null)
             {
                 VesselInspectorHost host = inspector;
-                if (host.visible) host.CloseFromWindow();
+                if (host.visible)
+                {
+                    host.CloseFromWindow();
+                }
             }
         }
 
-        void CloseFromWindow()
+        private void CloseFromWindow()
         {
             Hide();
-            if (toolbarControl != null)
-                toolbarControl.SetFalse();
+            toolbarControl?.SetFalse();
         }
 
         protected void OnDisable()
@@ -454,11 +556,19 @@ namespace PartSculptor
         // changes on MouseUp/Repaint rather than at the next Layout event.
         // A part is scaled only if at least one stretch axis differs from its
         // unscaled (1x) value. Merely having ModulePartSculptor is insufficient.
-        static bool HasChangedScale(Part part)
+        private static bool HasChangedScale(Part part)
         {
-            if (part == null) return false;
-            ModulePartSculptor scale = part.FindModuleImplementing<ModulePartSculptor>();
-            if (scale == null) return false;
+            if (part == null)
+            {
+                return false;
+            }
+
+            var scale = part.FindModuleImplementing<ModulePartSculptor>();
+            if (scale == null)
+            {
+                return false;
+            }
+
             const float epsilon = 0.0001f;
             return Mathf.Abs(scale.scaleX - 1f) > epsilon ||
                    Mathf.Abs(scale.scaleY - 1f) > epsilon ||
@@ -467,7 +577,7 @@ namespace PartSculptor
 
         // Refresh data only during Layout so the left list and the right report
         // do not change their GUILayout control counts on MouseUp or Repaint.
-        void RefreshOnLayout()
+        private void RefreshOnLayout()
         {
             if (filterChangeQueued)
             {
@@ -486,20 +596,32 @@ namespace PartSculptor
             totalPartCount = 0;
             if (HighLogic.LoadedSceneIsEditor)
             {
-                ShipConstruct ship = EditorLogic.fetch != null ? EditorLogic.fetch.ship : null;
+                var ship = EditorLogic.fetch?.ship;
                 if (ship != null && ship.parts != null)
-                    foreach (Part p in ship.parts) AddToList(p);
+                {
+                    foreach (var p in ship.parts)
+                    {
+                        AddToList(p);
+                    }
+                }
             }
             else
             {
-                Vessel vessel = FlightGlobals.ActiveVessel;
+                var vessel = FlightGlobals.ActiveVessel;
                 if (vessel != null && vessel.parts != null)
-                    foreach (Part p in vessel.parts) AddToList(p);
+                {
+                    foreach (var p in vessel.parts)
+                    {
+                        AddToList(p);
+                    }
+                }
             }
 
             // Release a highlight immediately if its part is removed or hidden.
             if (hoveredPart != null && !parts.Contains(hoveredPart))
+            {
                 ClearHoverHighlight();
+            }
 
             if (selectionQueued)
             {
@@ -512,7 +634,7 @@ namespace PartSculptor
             if (selectedPart == null || !parts.Contains(selectedPart))
             {
                 Part preferred = null;
-                foreach (Part p in parts)
+                foreach (var p in parts)
                 {
                     if (p.FindModuleImplementing<ModulePartSculptor>() != null)
                     {
@@ -527,10 +649,18 @@ namespace PartSculptor
         // Search both the user-visible title and the internal part name. This
         // is an ordinal, case-insensitive substring match, not a prefix match.
         // Whitespace around the query is ignored.
-        static bool MatchesNameFilter(Part part, string query)
+        private static bool MatchesNameFilter(Part part, string query)
         {
-            if (part == null) return false;
-            if (string.IsNullOrWhiteSpace(query)) return true;
+            if (part == null)
+            {
+                return false;
+            }
+
+            if (string.IsNullOrWhiteSpace(query))
+            {
+                return true;
+            }
+
             string match = query.Trim();
             string title = DisplayName(part);
             return (!string.IsNullOrEmpty(title) &&
@@ -539,20 +669,33 @@ namespace PartSculptor
                         part.name.IndexOf(match, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
-        void AddToList(Part part)
+        private void AddToList(Part part)
         {
-            if (part == null) return;
+            if (part == null)
+            {
+                return;
+            }
+
             ++totalPartCount;
             if ((!scaledPartsOnly || HasChangedScale(part)) &&
-                MatchesNameFilter(part, nameFilter)) parts.Add(part);
+                MatchesNameFilter(part, nameFilter))
+            {
+                parts.Add(part);
+            }
         }
 
-        void Select(Part part)
+        private void Select(Part part)
         {
-            if (selectedPart == part) return;
+            if (selectedPart == part)
+            {
+                return;
+            }
+
             selectedPart = part;
             if (HighLogic.LoadedSceneIsEditor)
+            {
                 ModulePartSculptor.RequestControlsWindowPart(part);
+            }
             // Keep the inspector's Show unchanged values choice while resetting
             // report scroll, tooltips and caches for the newly selected part.
             // The independent PAW scaled-value windows are unaffected.
@@ -562,7 +705,7 @@ namespace PartSculptor
         // Window dimensions can be adjusted independently; they are never
         // derived from a previous GUILayout-reported size. This also keeps
         // the left and right panes within a usable minimum.
-        void ClampWindowSize()
+        private void ClampWindowSize()
         {
             float maxWidth = Mathf.Max(MinWindowWidth, Screen.width - 12f);
             float maxHeight = Mathf.Max(MinWindowHeight, Screen.height - 12f);
@@ -570,10 +713,13 @@ namespace PartSculptor
             windowRect.height = Mathf.Clamp(windowRect.height, MinWindowHeight, maxHeight);
         }
 
-        void CancelResize()
+        private void CancelResize()
         {
             if (resizeHotControlId != 0 && GUIUtility.hotControl == resizeHotControlId)
+            {
                 GUIUtility.hotControl = 0;
+            }
+
             resizeHotControlId = 0;
             resizing = false;
             sizeChangePending = false;
@@ -582,13 +728,13 @@ namespace PartSculptor
         // The handle uses an explicit hot control, instead of GUI.DragWindow,
         // to keep the bottom-right corner fixed to the resize gesture while
         // other areas of the window retain normal drag-to-move behavior.
-        void DrawResizeGrip()
+        private void DrawResizeGrip()
         {
             Rect grip = new Rect(windowRect.width - ResizeGripSize - 3f,
                 windowRect.height - ResizeGripSize - 3f,
                 ResizeGripSize, ResizeGripSize);
             int controlId = GUIUtility.GetControlID(FocusType.Passive, grip);
-            Event e = Event.current;
+            var e = Event.current;
             switch (e.GetTypeForControl(controlId))
             {
                 case EventType.MouseDown:
@@ -606,7 +752,7 @@ namespace PartSculptor
                 case EventType.MouseDrag:
                     if (resizing && GUIUtility.hotControl == controlId)
                     {
-                        Vector2 delta = e.mousePosition - resizeStartMouse;
+                        var delta = e.mousePosition - resizeStartMouse;
                         requestedSize.x = Mathf.Clamp(resizeStartSize.x + delta.x,
                             MinWindowWidth, Mathf.Max(MinWindowWidth, Screen.width - 12f));
                         requestedSize.y = Mathf.Clamp(resizeStartSize.y + delta.y,
@@ -624,7 +770,11 @@ namespace PartSculptor
                     break;
                 case EventType.Layout:
                     // Recover if the release happened outside the window.
-                    if (resizing && !Input.GetMouseButton(0)) CancelResize();
+                    if (resizing && !Input.GetMouseButton(0))
+                    {
+                        CancelResize();
+                    }
+
                     break;
             }
 
@@ -642,9 +792,9 @@ namespace PartSculptor
             }
             ClampWindowSize();
             InspectorWindowPosition.KeepPartiallyVisible(ref windowRect);
-            Rect beforeWindow = windowRect;
+            var beforeWindow = windowRect;
 
-            GUISkin previous = GUI.skin;
+            var previous = GUI.skin;
             try
             {
                 GUI.skin = ScaleUserSettings.WindowSkin(previous);
@@ -670,16 +820,20 @@ namespace PartSculptor
             finally { GUI.skin = previous; }
         }
 
-        static string DisplayName(Part part)
+        private static string DisplayName(Part part)
         {
-            if (part == null) return "(missing part)";
-            return part.partInfo != null && !string.IsNullOrEmpty(part.partInfo.title)
+            return part == null
+                ? "(missing part)"
+                : part.partInfo != null && !string.IsNullOrEmpty(part.partInfo.title)
                 ? part.partInfo.title : part.name;
         }
 
-        void DrawWindow(int id)
+        private void DrawWindow(int id)
         {
-            if (Event.current.type == EventType.Layout) RefreshOnLayout();
+            if (Event.current.type == EventType.Layout)
+            {
+                RefreshOnLayout();
+            }
             // Use Repaint geometry only: GetLastRect() is not reliable on Layout.
             bool detectHover = Event.current.type == EventType.Repaint;
             Part partUnderMouse = null;
@@ -688,24 +842,32 @@ namespace PartSculptor
             if (HighLogic.LoadedSceneIsEditor)
             {
                 if (GUILayout.Button("Generate procedural part...", GUILayout.Width(250f)))
+                {
                     ProceduralPartWindow.Open();
+                }
+
                 if (GUILayout.Button("Manage welded parts...", GUILayout.Width(250f)))
+                {
                     WeldedPartsWindow.Open();
-                ModulePartSculptor controlsTarget = selectedPart != null
-                    ? selectedPart.FindModuleImplementing<ModulePartSculptor>() : null;
+                }
+
+                var controlsTarget = selectedPart?.FindModuleImplementing<ModulePartSculptor>();
                 bool controlsEnabled = GUI.enabled;
                 GUI.enabled = controlsEnabled && controlsTarget != null;
                 if (GUILayout.Button(new GUIContent("Open controls window...",
                     "Open PartSculptor controls for the selected part"), GUILayout.Width(250f)))
+                {
                     queuedControlsOwner = controlsTarget;
+                }
+
                 GUI.enabled = controlsEnabled;
 
                 GUILayout.Space(3f);
-                Rect separator = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true));
+                var separator = GUILayoutUtility.GetRect(1f, 1f, GUILayout.ExpandWidth(true));
                 if (Event.current.type == EventType.Repaint)
                 {
-                    Color previousColor = GUI.color;
-                    Color lineColor = GUI.skin.label.normal.textColor;
+                    var previousColor = GUI.color;
+                    var lineColor = GUI.skin.label.normal.textColor;
                     lineColor.a *= 0.6f;
                     GUI.color = lineColor;
                     GUI.DrawTexture(separator, Texture2D.whiteTexture);
@@ -725,9 +887,7 @@ namespace PartSculptor
                 // currently selected in the inspector rather than a PAW event.
                 if (HighLogic.LoadedSceneIsEditor)
                 {
-                    ModulePartSculptor target = selectedPart != null
-                        ? selectedPart.FindModuleImplementing<ModulePartSculptor>()
-                        : null;
+                    var target = selectedPart?.FindModuleImplementing<ModulePartSculptor>();
                     bool previousEnabled = GUI.enabled;
                     GUI.enabled = previousEnabled && target != null;
                     if (GUILayout.Button(new GUIContent("Edit presets",
@@ -741,8 +901,14 @@ namespace PartSculptor
                 }
                 if (GUILayout.Button(new GUIContent("Settings",
                     "Configure PartSculptor defaults"), GUILayout.Width(85f)))
+                {
                     settingsToggleQueued = true;
-                if (GUILayout.Button("Close", GUILayout.Width(70f)) | WindowCloseButton.Draw(windowRect)) CloseFromWindow();
+                }
+
+                if (GUILayout.Button("Close", GUILayout.Width(70f)) | WindowCloseButton.Draw(windowRect))
+                {
+                    CloseFromWindow();
+                }
             }
 
             float leftWidth = Mathf.Min(SideWidth, Mathf.Max(115f, windowRect.width * 0.28f));
@@ -800,6 +966,7 @@ namespace PartSculptor
                     partScroll = GUILayout.BeginScrollView(partScroll, false, true,
                         GUILayout.ExpandHeight(true));
                     if (parts.Count == 0)
+                    {
                         GUILayout.Label(totalPartCount == 0
                             ? "No craft or vessel loaded."
                             : !string.IsNullOrWhiteSpace(nameFilter)
@@ -807,17 +974,21 @@ namespace PartSculptor
                                 : scaledPartsOnly
                                     ? "No parts have been scaled."
                                     : "No matching parts.");
-                    foreach (Part part in parts)
+                    }
+
+                    foreach (var part in parts)
                     {
                         bool hasScale = part.FindModuleImplementing<ModulePartSculptor>() != null;
                         string title = DisplayName(part);
                         string note = hasScale ? "" : " (no PartSculptor)";
 
 
-                        GUIStyle buttonStyle = part == selectedPart ? GUI.skin.box : GUI.skin.button;
+                        var buttonStyle = part == selectedPart ? GUI.skin.box : GUI.skin.button;
                         buttonStyle = GUI.skin.button;
                         if (part == selectedPart)
+                        {
                             buttonStyle.active.background = buttonStyle.active.background;
+                        }
 
                         if (GUILayout.Toggle(
                                 part == selectedPart,
@@ -834,7 +1005,9 @@ namespace PartSculptor
                         // are introduced on hover, avoiding Layout/Repaint errors.
                         if (detectHover && GUILayoutUtility.GetLastRect().Contains(
                                 Event.current.mousePosition))
+                        {
                             partUnderMouse = part;
+                        }
                     }
                     GUILayout.EndScrollView();
                 }
@@ -844,10 +1017,12 @@ namespace PartSculptor
                 using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandHeight(true)))
                 {
                     if (selectedPart == null)
+                    {
                         GUILayout.Label("Select a part on the left.");
+                    }
                     else
                     {
-                        ModulePartSculptor module = selectedPart.FindModuleImplementing<ModulePartSculptor>();
+                        var module = selectedPart.FindModuleImplementing<ModulePartSculptor>();
                         if (module == null)
                         {
                             GUILayout.Label(DisplayName(selectedPart));
@@ -855,14 +1030,18 @@ namespace PartSculptor
                                 "No PartSculptor changes are available to inspect.");
                         }
                         else
+                        {
                             selectedReport.DrawEmbedded(module, rightWidth,
                                 windowRect.width, windowRect.height);
+                        }
                     }
                 }
             }
 
             if (detectHover)
+            {
                 SetHoveredPart(partUnderMouse); // Clears on exit or over empty space.
+            }
 
             // Keep the resize grip clear of scrollbars and bottom-most data.
             GUILayout.Space(ResizeGripSize + 3f);

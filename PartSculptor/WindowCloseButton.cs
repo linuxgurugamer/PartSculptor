@@ -18,7 +18,7 @@ namespace PartSculptor
             return DrawButton(new Rect(2, 2, 30, 20), "?");
         }
 
-        static bool DrawButton(Rect rect, string label)
+        private static bool DrawButton(Rect rect, string label)
         {
             return GUI.Button(rect, label, Styles.styleButtonSettingsStyle);
         }

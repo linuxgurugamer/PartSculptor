@@ -1,5 +1,5 @@
-using System;
 using System.IO;
+
 using static PartSculptor.PartExportUtilities;
 
 namespace PartSculptor
@@ -13,8 +13,7 @@ namespace PartSculptor
 
         internal static string ReadText(string path)
         {
-            if (!File.Exists(path)) throw new FileNotFoundException("Original part config not found: " + path);
-            return File.ReadAllText(path);
+            return !File.Exists(path) ? throw new FileNotFoundException("Original part config not found: " + path) : File.ReadAllText(path);
         }
 
         // Individual exports always read a fresh snapshot, including on revalidation.

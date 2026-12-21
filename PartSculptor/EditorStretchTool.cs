@@ -5,6 +5,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+
 using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
@@ -69,49 +70,54 @@ namespace PartSculptor
         private bool disposing;
         private static EditorStretchTool current;
 
-        private static bool HasCraft
-        {
-            get
-            {
-                return HighLogic.LoadedSceneIsEditor && EditorLogic.fetch != null &&
+        private static bool HasCraft => HighLogic.LoadedSceneIsEditor && EditorLogic.fetch != null &&
                     EditorLogic.fetch.ship != null && EditorLogic.fetch.ship.parts != null &&
                     EditorLogic.fetch.ship.parts.Count > 0;
-            }
-        }
 
-        internal static bool FuelWidgetVisible
-        {
-            get
-            {
-                return HasCraft && current != null && current.isActiveAndEnabled &&
+        internal static bool FuelWidgetVisible => HasCraft && current != null && current.isActiveAndEnabled &&
                     current.stockReference != null && current.stockReference.gameObject.activeInHierarchy &&
                     current.fuelToolObject != null && current.fuelToolObject.activeInHierarchy;
-            }
-        }
 
         private static bool? shipyardInstalled;
         internal static bool KSPShipyardInstalled
         {
             get
             {
-                if (shipyardInstalled.HasValue) return shipyardInstalled.Value;
+                if (shipyardInstalled.HasValue)
+                {
+                    return shipyardInstalled.Value;
+                }
+
                 const string modName = "KSPShipyard";
                 foreach (var loaded in AssemblyLoader.loadedAssemblies)
                 {
                     if (loaded.assembly != null && string.Equals(loaded.assembly.GetName().Name,
                         modName, StringComparison.OrdinalIgnoreCase))
+                    {
                         return (shipyardInstalled = true).Value;
+                    }
+
                     if (!string.IsNullOrEmpty(loaded.url))
+                    {
                         foreach (string segment in loaded.url.Split('/', '\\'))
+                        {
                             if (string.Equals(segment, modName, StringComparison.OrdinalIgnoreCase))
+                            {
                                 return (shipyardInstalled = true).Value;
+                            }
+                        }
+                    }
                 }
                 string gameData = Path.Combine(KSPUtil.ApplicationRootPath, "GameData");
                 try
                 {
                     foreach (string folder in Directory.GetDirectories(gameData))
+                    {
                         if (string.Equals(Path.GetFileName(folder), modName, StringComparison.OrdinalIgnoreCase))
+                        {
                             return (shipyardInstalled = true).Value;
+                        }
+                    }
                 }
                 catch (IOException) { }
                 catch (UnauthorizedAccessException) { }
@@ -161,8 +167,15 @@ namespace PartSculptor
                 return; // Do not consume the shortcut: KSP performs the undo.
             }
             if (modeActive && FuelSwitchConfigurator.EditorWindow.HasEditorInteraction)
+            {
                 ExitStretchMode();
-            if (!modeActive) return;
+            }
+
+            if (!modeActive)
+            {
+                return;
+            }
+
             if (!hasLock)
             {
                 // No suitable editor pickup lock: do not allow Stretch mode to
@@ -187,12 +200,18 @@ namespace PartSculptor
             }
             // PG handles must claim clicks before the ordinary part picker.
             if (proceduralMode && ProceduralGeometryTool.UpdateHandles(selectedModule))
+            {
                 return;
+            }
+
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 // First Esc cancels either handle drag; later Esc exits.
                 if (!ScaleGizmo.IsDragging && !FaceMorphGizmo.IsDragging)
+                {
                     ExitStretchMode();
+                }
+
                 return;
             }
             if (!EditorLogic.fetch.AnyTextFieldHasFocus() &&
@@ -204,18 +223,34 @@ namespace PartSculptor
             }
             if (!Input.GetMouseButtonDown(0) || ScaleGizmo.IsPointerOnHandleOrDragging() ||
                 FaceMorphGizmo.IsPointerOnHandleOrDragging())
+            {
                 return;
+            }
+
             if (proceduralMode && ProceduralGeometryTool.IsPointerOverPanel(Input.mousePosition))
+            {
                 return;
+            }
+
             if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject())
+            {
                 return;
-            Vector3 mouse = Input.mousePosition;
+            }
+
+            var mouse = Input.mousePosition;
             if (mouse.x < 0 || mouse.y < 0 || mouse.x >= Screen.width || mouse.y >= Screen.height)
+            {
                 return;
-            Part clicked = PickPart(mouse);
-            if (clicked == null) return;
+            }
+
+            var clicked = PickPart(mouse);
+            if (clicked == null)
+            {
+                return;
+            }
+
             ModulePartSculptor.RequestControlsWindowPart(clicked);
-            ModulePartSculptor module = clicked.FindModuleImplementing<ModulePartSculptor>();
+            var module = clicked.FindModuleImplementing<ModulePartSculptor>();
             string partTitle = clicked.partInfo != null ? clicked.partInfo.title : clicked.name;
             if (module == null || !(proceduralMode ? (module.CanEditGeometry || module.CanEditVertices) : faceMode ? module.CanEditGeometry : module.CanUseScaleGizmo))
             {
@@ -233,7 +268,11 @@ namespace PartSculptor
                     PartSculptorScreenMessages.Post(clicked, faceStatus, Settings.screenMessageTime,
                         ScreenMessageStyle.UPPER_CENTER, "EditorStretchTool.PickPart");
                 }
-                else faceStatus = "";
+                else
+                {
+                    faceStatus = "";
+                }
+
                 return;
             }
             selectedModule = module;
@@ -251,23 +290,41 @@ namespace PartSculptor
                     // instead of leaving the editor pickup input locked.
                     ExitStretchMode();
                     toolObject.SetActive(false);
-                    if (morphToolObject != null) morphToolObject.SetActive(false);
-                    if (proceduralToolObject != null) proceduralToolObject.SetActive(false);
-                    if (fuelToolObject != null) fuelToolObject.SetActive(false);
+                    morphToolObject?.SetActive(false);
+
+                    proceduralToolObject?.SetActive(false);
+
+                    fuelToolObject?.SetActive(false);
+
                     FuelSwitchConfigurator.EditorWindow.CloseForHiddenWidgets();
                     return;
                 }
-                if (!toolObject.activeSelf) toolObject.SetActive(true);
+                if (!toolObject.activeSelf)
+                {
+                    toolObject.SetActive(true);
+                }
+
                 if (morphToolObject != null && !morphToolObject.activeSelf)
+                {
                     morphToolObject.SetActive(true);
+                }
+
                 if (proceduralToolObject != null && !proceduralToolObject.activeSelf)
+                {
                     proceduralToolObject.SetActive(true);
+                }
+
                 if (fuelToolObject != null && !fuelToolObject.activeSelf)
+                {
                     fuelToolObject.SetActive(true);
+                }
+
                 AlignNextToStockTools();
                 if (fuelBackground != null)
+                {
                     fuelBackground.color = FuelSwitchConfigurator.EditorWindow.IsOpen ?
                         new Color(0.65f, 0.8f, 0.95f) : EditorToolGrey;
+                }
             }
         }
 
@@ -275,7 +332,10 @@ namespace PartSculptor
         {
             ControlTypes mask;
             if (Enum.TryParse("EDITOR_PAD_PICK_PLACE", out mask) &&
-                Enum.IsDefined(typeof(ControlTypes), mask)) return mask;
+                Enum.IsDefined(typeof(ControlTypes), mask))
+            {
+                return mask;
+            }
             // Never fall back to EDITOR_LOCK here: that broad lock can also
             // prevent the player from clicking the native tool buttons.
             return (ControlTypes)0;
@@ -283,8 +343,12 @@ namespace PartSculptor
 
         private bool AcquireLock()
         {
-            if (hasLock) return true;
-            ControlTypes mask = EditorPickLock();
+            if (hasLock)
+            {
+                return true;
+            }
+
+            var mask = EditorPickLock();
             if (mask == (ControlTypes)0)
             {
                 Log.Warning("Stretch tool could not locate an editor pickup lock.");
@@ -297,18 +361,35 @@ namespace PartSculptor
 
         private void ReleaseLock()
         {
-            if (!hasLock) return;
+            if (!hasLock)
+            {
+                return;
+            }
+
             InputLockManager.RemoveControlLock(LockId);
             hasLock = false;
         }
 
-        private void ToggleStretch() { ToggleMode(false, false); }
-        private void ToggleMorph() { ToggleMode(true, false); }
-        private void ToggleProcedural() { ToggleMode(false, true); }
+        private void ToggleStretch()
+        {
+            ToggleMode(false, false);
+        }
+        private void ToggleMorph()
+        {
+            ToggleMode(true, false);
+        }
+        private void ToggleProcedural()
+        {
+            ToggleMode(false, true);
+        }
 
         private void OpenFuelSwitchConfigurator()
         {
-            if (!FuelWidgetVisible) return;
+            if (!FuelWidgetVisible)
+            {
+                return;
+            }
+
             ExitStretchMode();
             ScaleGizmo.Hide();
             FaceMorphGizmo.Hide();
@@ -319,11 +400,18 @@ namespace PartSculptor
         private void ToggleMode(bool morph, bool procedural)
         {
             if (FuelSwitchConfigurator.EditorWindow.HasEditorInteraction &&
-                !FuelSwitchConfigurator.EditorWindow.SuspendForOtherTool()) return;
+                !FuelSwitchConfigurator.EditorWindow.SuspendForOtherTool())
+            {
+                return;
+            }
+
             if (modeActive)
             {
                 if (faceMode == morph && proceduralMode == procedural)
-                { ExitStretchMode(); return; }
+                {
+                    ExitStretchMode();
+                    return;
+                }
                 // Switching between custom tools must not drop selection or
                 // unlock the editor: the chosen part immediately gets its
                 // corresponding gizmo. Both buttons stay mutually exclusive.
@@ -337,27 +425,38 @@ namespace PartSculptor
                 RefreshButtonColor();
                 return;
             }
-            if (!HighLogic.LoadedSceneIsEditor || !AcquireLock()) return;
+            if (!HighLogic.LoadedSceneIsEditor || !AcquireLock())
+            {
+                return;
+            }
             // The stock place tool is the least intrusive mode to leave behind
             // the custom gizmo. Avoid assuming the enum's spelling across builds.
-            EditorToolsUI tools = EditorLogic.fetch != null ? EditorLogic.fetch.toolsUI : null;
+            var tools = EditorLogic.fetch?.toolsUI;
             if (tools != null)
             {
                 ConstructionMode place;
                 bool hasPlace = Enum.TryParse("Place", true, out place) ||
                     Enum.TryParse("Placement", true, out place);
                 if (!hasPlace)
+                {
                     foreach (ConstructionMode candidate in Enum.GetValues(typeof(ConstructionMode)))
+                    {
                         if (candidate.ToString().IndexOf("place", StringComparison.OrdinalIgnoreCase) >= 0)
                         {
                             place = candidate;
                             hasPlace = true;
                             break;
                         }
+                    }
+                }
+
                 if (hasPlace)
                 {
                     switchingToPlace = true;
-                    try { tools.SetMode(place); }
+                    try
+                    {
+                        tools.SetMode(place);
+                    }
                     finally { switchingToPlace = false; }
                 }
             }
@@ -376,7 +475,11 @@ namespace PartSculptor
 
         private void ExitStretchMode()
         {
-            if (!modeActive && !hasLock) return;
+            if (!modeActive && !hasLock)
+            {
+                return;
+            }
+
             modeActive = false;
             nativeModeKnown = false;
             ReleaseLock();
@@ -392,30 +495,41 @@ namespace PartSculptor
 
         private void OnGUI()
         {
-            if (!HighLogic.LoadedSceneIsEditor) return;
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
             // IMGUI uses a top-left origin, while the editor's RectTransforms
             // are located in screen coordinates with a bottom-left origin.
             // Anchor help beneath all eight native and custom tool buttons.
-            Rect helpRect = MorphHelpRect();
+            var helpRect = MorphHelpRect();
             FaceMorphGizmo.DrawActive(helpRect); // Sixth tool or direct PAW activation
             ScaleGizmo.DrawActive(helpRect); // Fifth tool: foreground axes + anchored help
             if (modeActive && proceduralMode)
+            {
                 ProceduralGeometryTool.Draw(helpRect, selectedModule);
+            }
             // Unsupported meshes use the same anchored area as the normal help.
             if (modeActive && faceMode && !proceduralMode &&
                 !string.IsNullOrEmpty(faceStatus))
+            {
                 FaceMorphGizmo.DrawHelpBox(helpRect, faceStatus);
+            }
         }
 
         private static void IncludeButtonBounds(RectTransform button, Camera uiCamera,
             ref float left, ref float right, ref float bottom)
         {
-            if (button == null) return;
+            if (button == null)
+            {
+                return;
+            }
+
             Vector3[] corners = new Vector3[4];
             button.GetWorldCorners(corners);
             for (int i = 0; i < corners.Length; ++i)
             {
-                Vector2 screen = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[i]);
+                var screen = RectTransformUtility.WorldToScreenPoint(uiCamera, corners[i]);
                 left = Mathf.Min(left, screen.x);
                 right = Mathf.Max(right, screen.x);
                 bottom = Mathf.Min(bottom, screen.y);
@@ -428,23 +542,30 @@ namespace PartSculptor
             // can be discovered. Fall back only when no tool layout exists.
             if (stockToolRects.Count == 0 || toolRect == null ||
                 morphToolRect == null || proceduralToolRect == null)
+            {
                 return new Rect(12f, 222f, 200f, 0f);
+            }
 
-            Canvas canvas = toolRect.GetComponentInParent<Canvas>();
-            Camera uiCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ?
+            var canvas = toolRect.GetComponentInParent<Canvas>();
+            var uiCamera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ?
                 canvas.worldCamera : null;
             float left = float.PositiveInfinity;
             float right = float.NegativeInfinity;
             float bottom = float.PositiveInfinity;
-            foreach (RectTransform nativeTool in stockToolRects)
+            foreach (var nativeTool in stockToolRects)
+            {
                 IncludeButtonBounds(nativeTool, uiCamera, ref left, ref right, ref bottom);
+            }
+
             IncludeButtonBounds(toolRect, uiCamera, ref left, ref right, ref bottom);
             IncludeButtonBounds(morphToolRect, uiCamera, ref left, ref right, ref bottom);
             IncludeButtonBounds(proceduralToolRect, uiCamera, ref left, ref right, ref bottom);
             IncludeButtonBounds(fuelToolRect, uiCamera, ref left, ref right, ref bottom);
             if (float.IsInfinity(left) || float.IsInfinity(right) || float.IsInfinity(bottom) ||
                 float.IsNaN(left) || float.IsNaN(right) || float.IsNaN(bottom))
+            {
                 return new Rect(12f, 222f, 200f, 0f);
+            }
 
             // The left edge aligns with the FIRST native gizmo. The right edge
             // aligns with Morph; the box cannot spill left of the tool strip.
@@ -463,7 +584,11 @@ namespace PartSculptor
 
         private void SelectGizmo()
         {
-            if (selectedModule == null) return;
+            if (selectedModule == null)
+            {
+                return;
+            }
+
             if (proceduralMode)
             {
                 ScaleGizmo.Hide();
@@ -471,9 +596,12 @@ namespace PartSculptor
                 faceStatus = selectedModule.EnsureFaceMorph() ? "" :
                     "Procedural geometry unavailable: " + selectedModule.FaceMorphFailure;
                 if (!string.IsNullOrEmpty(faceStatus))
+                {
                     PartSculptorScreenMessages.Post(selectedModule.part, faceStatus,
                         Settings.screenMessageTime, ScreenMessageStyle.UPPER_CENTER,
                         "EditorStretchTool.SelectProcedural");
+                }
+
                 return;
             }
             if (faceMode)
@@ -528,73 +656,130 @@ namespace PartSculptor
 
         private void TryInstallButton()
         {
-            EditorToolsUI tools = EditorLogic.fetch != null ? EditorLogic.fetch.toolsUI : null;
-            if (tools == null) return;
-            Canvas canvas = tools.GetComponentInParent<Canvas>();
-            if (canvas == null) return;
+            var tools = EditorLogic.fetch?.toolsUI;
+            if (tools == null)
+            {
+                return;
+            }
+
+            var canvas = tools.GetComponentInParent<Canvas>();
+            if (canvas == null)
+            {
+                return;
+            }
             // Stock KSP uses a common UI container for its four editor tools.
             // Search within EditorToolsUI only (not the entire editor canvas).
-            Selectable[] choices = tools.GetComponentsInChildren<Selectable>(true);
+            var choices = tools.GetComponentsInChildren<Selectable>(true);
             Dictionary<Transform, List<Selectable>> groups =
                 new Dictionary<Transform, List<Selectable>>();
-            foreach (Selectable choice in choices)
+            foreach (var choice in choices)
             {
                 if (choice == null || !(choice.transform is RectTransform) ||
-                    choice.transform.parent == null) continue;
+                    choice.transform.parent == null)
+                {
+                    continue;
+                }
+
                 List<Selectable> items;
                 if (!groups.TryGetValue(choice.transform.parent, out items))
+                {
                     groups[choice.transform.parent] = items = new List<Selectable>();
+                }
+
                 items.Add(choice);
             }
             List<Selectable> best = null;
             int bestScore = int.MinValue;
-            foreach (KeyValuePair<Transform, List<Selectable>> pair in groups)
+            foreach (var pair in groups)
             {
-                List<Selectable> items = pair.Value;
-                if (items.Count < 4 || items.Count > 6) continue;
+                var items = pair.Value;
+                if (items.Count < 4 || items.Count > 6)
+                {
+                    continue;
+                }
+
                 int matches = 0;
-                foreach (Selectable item in items)
-                    if (IsModeName(item.name)) ++matches;
+                foreach (var item in items)
+                {
+                    if (IsModeName(item.name))
+                    {
+                        ++matches;
+                    }
+                }
+
                 int score = (items.Count == 4 ? 50 : 0) + matches * 10;
-                if (IsModeName(pair.Key.name)) score += 10;
-                if (score > bestScore) { bestScore = score; best = items; }
+                if (IsModeName(pair.Key.name))
+                {
+                    score += 10;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    best = items;
+                }
             }
             // On some KSP builds EditorToolsUI's four mode buttons are nested
             // under separate RectTransforms. In that layout use the four stock
             // state-toggle Button references instead of requiring siblings.
             if (best == null)
             {
-                KSP.UI.UIStateToggleButton[] states =
+                var states =
                     tools.GetComponentsInChildren<KSP.UI.UIStateToggleButton>(true);
                 List<Selectable> candidates = new List<Selectable>();
-                foreach (KSP.UI.UIStateToggleButton state in states)
+                foreach (var state in states)
                 {
                     if (state != null && state.Button != null &&
                         !candidates.Contains(state.Button))
+                    {
                         candidates.Add(state.Button);
+                    }
                 }
-                if (candidates.Count == 4) best = candidates;
+                if (candidates.Count == 4)
+                {
+                    best = candidates;
+                }
             }
             // Never inject beside an unrelated group of UI buttons.
-            if (best == null) return;
+            if (best == null)
+            {
+                return;
+            }
+
             bool sameParent = true;
             for (int i = 1; i < best.Count; ++i)
+            {
                 if (best[i].transform.parent != best[0].transform.parent)
+                {
                     sameParent = false;
+                }
+            }
+
             if (sameParent)
+            {
                 best.Sort((a, b) => a.transform.GetSiblingIndex().CompareTo(
                     b.transform.GetSiblingIndex()));
+            }
             else
+            {
                 best.Sort((a, b) => a.transform.position.x.CompareTo(b.transform.position.x));
-            Selectable last = best[best.Count - 1];
+            }
+
+            var last = best[best.Count - 1];
             stockToolRects.Clear();
-            foreach (Selectable nativeTool in best)
+            foreach (var nativeTool in best)
             {
                 RectTransform nativeRect = nativeTool.transform as RectTransform;
-                if (nativeRect != null) stockToolRects.Add(nativeRect);
+                if (nativeRect != null)
+                {
+                    stockToolRects.Add(nativeRect);
+                }
             }
             stockReference = last.transform as RectTransform;
-            if (stockReference == null) return;
+            if (stockReference == null)
+            {
+                return;
+            }
             // Render under the Canvas, not inside the stock four-button mask:
             // a stock clipping rect would otherwise hide the fifth button.
             toolObject = new GameObject("PartSculptor Editor Tool", typeof(RectTransform),
@@ -605,18 +790,18 @@ namespace PartSculptor
             toolRect.pivot = new Vector2(0.5f, 0.5f);
             toolRect.sizeDelta = new Vector2(ToolButtonSize, ToolButtonSize);
             background = toolObject.GetComponent<Image>();
-            Image nativeImage = last.GetComponent<Image>();
+            var nativeImage = last.GetComponent<Image>();
             // Keep stock button contours when the native Image has a sprite,
             // but never inherit the Image's default white fill. Our PNG icon
             // is a separate RawImage above this grey button background.
-            background.sprite = nativeImage != null ? nativeImage.sprite : null;
+            background.sprite = nativeImage?.sprite;
             background.type = nativeImage != null && nativeImage.sprite != null ?
                 nativeImage.type : Image.Type.Simple;
             background.color = EditorToolGrey;
             toolButton = toolObject.GetComponent<Button>();
             toolButton.targetGraphic = background;
             toolButton.onClick.AddListener(ToggleStretch);
-            ColorBlock colors = toolButton.colors;
+            var colors = toolButton.colors;
             colors.normalColor = Color.white;
             colors.highlightedColor = new Color(0.78f, 0.92f, 1f);
             colors.pressedColor = new Color(0.45f, 0.8f, 1f);
@@ -624,13 +809,13 @@ namespace PartSculptor
             GameObject iconObject = new GameObject("Stretch icon", typeof(RectTransform),
                 typeof(CanvasRenderer), typeof(RawImage));
             iconObject.transform.SetParent(toolRect, false);
-            RectTransform iconRect = iconObject.GetComponent<RectTransform>();
+            var iconRect = iconObject.GetComponent<RectTransform>();
             iconRect.anchorMin = Vector2.zero;
             iconRect.anchorMax = Vector2.one;
             // Use the entire button rectangle: no inset around the Stretch icon.
             iconRect.offsetMin = Vector2.zero;
             iconRect.offsetMax = Vector2.zero;
-            RawImage icon = iconObject.GetComponent<RawImage>();
+            var icon = iconObject.GetComponent<RawImage>();
             icon.raycastTarget = false;
             // PluginData is intentionally not imported by GameDatabase. Load
             // the existing PartSculptor toolbar icon directly from disk.
@@ -643,7 +828,9 @@ namespace PartSculptor
                 {
                     ownedTexture = new Texture2D(2, 2, TextureFormat.ARGB32, false);
                     if (ownedTexture.LoadImage(File.ReadAllBytes(path)))
+                    {
                         texture = ownedTexture;
+                    }
                 }
             }
             catch (Exception e)
@@ -655,7 +842,10 @@ namespace PartSculptor
                 icon.texture = texture;
                 icon.color = Color.white; // Preserve PNG alpha; do not fill transparent pixels.
             }
-            else { icon.color = new Color(0.2f, 0.95f, 0.5f); }
+            else
+            {
+                icon.color = new Color(0.2f, 0.95f, 0.5f);
+            }
 
             // Sixth tool has its own hit target, distinct icon and selected
             // state. It lives under the same unclipped Canvas as Stretch.
@@ -673,7 +863,7 @@ namespace PartSculptor
             morphToolButton = morphToolObject.GetComponent<Button>();
             morphToolButton.targetGraphic = morphBackground;
             morphToolButton.onClick.AddListener(ToggleMorph);
-            ColorBlock morphColors = morphToolButton.colors;
+            var morphColors = morphToolButton.colors;
             morphColors.normalColor = Color.white;
             morphColors.highlightedColor = new Color(0.7f, 0.92f, 1f);
             morphColors.pressedColor = new Color(0.3f, 0.7f, 1f);
@@ -681,13 +871,13 @@ namespace PartSculptor
             GameObject morphIconObject = new GameObject("Morph icon", typeof(RectTransform),
                 typeof(CanvasRenderer), typeof(RawImage));
             morphIconObject.transform.SetParent(morphToolRect, false);
-            RectTransform morphIconRect = morphIconObject.GetComponent<RectTransform>();
+            var morphIconRect = morphIconObject.GetComponent<RectTransform>();
             morphIconRect.anchorMin = Vector2.zero;
             morphIconRect.anchorMax = Vector2.one;
             // Use the entire button rectangle: no inset around the Morph icon.
             morphIconRect.offsetMin = Vector2.zero;
             morphIconRect.offsetMax = Vector2.zero;
-            RawImage morphIcon = morphIconObject.GetComponent<RawImage>();
+            var morphIcon = morphIconObject.GetComponent<RawImage>();
             morphIcon.raycastTarget = false;
             Texture2D morphTexture = null;
             try
@@ -698,7 +888,9 @@ namespace PartSculptor
                 {
                     ownedMorphTexture = new Texture2D(2, 2, TextureFormat.ARGB32, false);
                     if (ownedMorphTexture.LoadImage(File.ReadAllBytes(path)))
+                    {
                         morphTexture = ownedMorphTexture;
+                    }
                 }
             }
             catch (Exception e)
@@ -710,7 +902,10 @@ namespace PartSculptor
                 morphIcon.texture = morphTexture;
                 morphIcon.color = Color.white; // Blend transparent PNG pixels over button grey.
             }
-            else morphIcon.color = new Color(0.12f, 0.85f, 1f);
+            else
+            {
+                morphIcon.color = new Color(0.12f, 0.85f, 1f);
+            }
 
             // Seventh tool opens the procedural cross-section editor. Its
             // short 'PG' glyph is rendered by Unity UI; no external icon asset
@@ -729,7 +924,7 @@ namespace PartSculptor
             proceduralToolButton = proceduralToolObject.GetComponent<Button>();
             proceduralToolButton.targetGraphic = proceduralBackground;
             proceduralToolButton.onClick.AddListener(ToggleProcedural);
-            ColorBlock proceduralColors = proceduralToolButton.colors;
+            var proceduralColors = proceduralToolButton.colors;
             proceduralColors.normalColor = Color.white;
             proceduralColors.highlightedColor = new Color(0.8f, 0.95f, 0.8f);
             proceduralColors.pressedColor = new Color(0.5f, 0.8f, 0.5f);
@@ -737,12 +932,12 @@ namespace PartSculptor
             GameObject proceduralIcon = new GameObject("Procedural PG icon",
                 typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
             proceduralIcon.transform.SetParent(proceduralToolRect, false);
-            RectTransform proceduralIconRect = proceduralIcon.GetComponent<RectTransform>();
+            var proceduralIconRect = proceduralIcon.GetComponent<RectTransform>();
             proceduralIconRect.anchorMin = Vector2.zero;
             proceduralIconRect.anchorMax = Vector2.one;
             proceduralIconRect.offsetMin = Vector2.zero;
             proceduralIconRect.offsetMax = Vector2.zero;
-            Text glyph = proceduralIcon.GetComponent<Text>();
+            var glyph = proceduralIcon.GetComponent<Text>();
             glyph.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
             glyph.fontSize = 13;
             glyph.fontStyle = FontStyle.Bold;
@@ -763,17 +958,17 @@ namespace PartSculptor
             fuelBackground.sprite = background.sprite;
             fuelBackground.type = background.type;
             fuelBackground.color = EditorToolGrey;
-            Button fuelButton = fuelToolObject.GetComponent<Button>();
+            var fuelButton = fuelToolObject.GetComponent<Button>();
             fuelButton.targetGraphic = fuelBackground;
             fuelButton.onClick.AddListener(OpenFuelSwitchConfigurator);
             GameObject fuelIconObject = new GameObject("Fuel Switch Configurator icon",
                 typeof(RectTransform), typeof(CanvasRenderer), typeof(RawImage));
             fuelIconObject.transform.SetParent(fuelToolRect, false);
-            RectTransform fuelIconRect = fuelIconObject.GetComponent<RectTransform>();
+            var fuelIconRect = fuelIconObject.GetComponent<RectTransform>();
             fuelIconRect.anchorMin = Vector2.zero;
             fuelIconRect.anchorMax = Vector2.one;
             fuelIconRect.offsetMin = fuelIconRect.offsetMax = Vector2.zero;
-            RawImage fuelIcon = fuelIconObject.GetComponent<RawImage>();
+            var fuelIcon = fuelIconObject.GetComponent<RawImage>();
             fuelIcon.raycastTarget = false;
             try
             {
@@ -781,7 +976,9 @@ namespace PartSculptor
                     "GameData/PartSculptor/PluginData/Icons/fuel_switch_38.png");
                 ownedFuelTexture = new Texture2D(2, 2, TextureFormat.ARGB32, false);
                 if (ownedFuelTexture.LoadImage(File.ReadAllBytes(path)))
+                {
                     fuelIcon.texture = ownedFuelTexture;
+                }
             }
             catch (Exception e) { Log.Warning("Cannot load Fuel Switch Configurator icon: " + e.Message); }
             if (fuelIcon.texture == null)
@@ -790,11 +987,11 @@ namespace PartSculptor
                 GameObject fallback = new GameObject("Fuel Switch fallback",
                     typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
                 fallback.transform.SetParent(fuelToolRect, false);
-                RectTransform fallbackRect = fallback.GetComponent<RectTransform>();
+                var fallbackRect = fallback.GetComponent<RectTransform>();
                 fallbackRect.anchorMin = Vector2.zero;
                 fallbackRect.anchorMax = Vector2.one;
                 fallbackRect.offsetMin = fallbackRect.offsetMax = Vector2.zero;
-                Text label = fallback.GetComponent<Text>();
+                var label = fallback.GetComponent<Text>();
                 label.font = Resources.GetBuiltinResource<Font>("Arial.ttf");
                 label.fontSize = 12;
                 label.text = "FS";
@@ -804,18 +1001,17 @@ namespace PartSculptor
             }
 
             // Switching back to any native tool exits either custom mode.
-            foreach (Selectable native in best)
+            foreach (var native in best)
             {
-                KSP.UI.UIStateToggleButton nativeState =
-                    native.GetComponent<KSP.UI.UIStateToggleButton>();
-                if (nativeState == null)
-                    nativeState = native.GetComponentInParent<KSP.UI.UIStateToggleButton>();
+                var nativeState =
+                    native.GetComponent<KSP.UI.UIStateToggleButton>() ?? native.GetComponentInParent<KSP.UI.UIStateToggleButton>();
+
                 if (nativeState != null)
                 {
-                    if (nativeState.onClick != null)
-                        nativeState.onClick.AddListener(nativeClickHandler);
-                    if (nativeState.onTrue != null)
-                        nativeState.onTrue.AddListener(nativeClickHandler);
+                    nativeState.onClick?.AddListener(nativeClickHandler);
+
+                    nativeState.onTrue?.AddListener(nativeClickHandler);
+
                     nativeStateButtons.Add(nativeState);
                 }
                 Button button = native as Button;
@@ -837,17 +1033,27 @@ namespace PartSculptor
 
         private void AlignNextToStockTools()
         {
-            if (stockReference == null || toolRect == null) return;
+            if (stockReference == null || toolRect == null)
+            {
+                return;
+            }
+
             Vector3[] corners = new Vector3[4];
             stockReference.GetWorldCorners(corners);
-            Vector3 right = corners[3] - corners[0];
+            var right = corners[3] - corners[0];
             float width = right.magnitude;
-            if (width < 0.0001f) return;
+            if (width < 0.0001f)
+            {
+                return;
+            }
             // Position is computed from the actual fourth button, so editor UI
             // scaling, aspect ratio and mods moving the tool strip are handled.
-            Vector3 up = corners[1] - corners[0];
+            var up = corners[1] - corners[0];
             float height = up.magnitude;
-            if (height < 0.0001f) return;
+            if (height < 0.0001f)
+            {
+                return;
+            }
             // Convert the requested 28 UI units to native world size so it
             // follows KSP UI scaling even though these buttons live on the
             // unclipped Canvas rather than the stock strip's parent.
@@ -860,17 +1066,21 @@ namespace PartSculptor
             {
                 // Align the second row with the left edge of the actual stock
                 // strip and below its lowest corner, including UI scaling.
-                Vector3 origin = corners[0];
-                Vector3 rightAxis = right.normalized;
-                Vector3 upAxis = up.normalized;
+                var origin = corners[0];
+                var rightAxis = right.normalized;
+                var upAxis = up.normalized;
                 float left = 0f, bottom = 0f;
-                foreach (RectTransform nativeTool in stockToolRects)
+                foreach (var nativeTool in stockToolRects)
                 {
-                    if (nativeTool == null || !nativeTool.gameObject.activeInHierarchy) continue;
-                    nativeTool.GetWorldCorners(corners);
-                    foreach (Vector3 corner in corners)
+                    if (nativeTool == null || !nativeTool.gameObject.activeInHierarchy)
                     {
-                        Vector3 delta = corner - origin;
+                        continue;
+                    }
+
+                    nativeTool.GetWorldCorners(corners);
+                    foreach (var corner in corners)
+                    {
+                        var delta = corner - origin;
                         left = Mathf.Min(left, Vector3.Dot(delta, rightAxis));
                         bottom = Mathf.Min(bottom, Vector3.Dot(delta, upAxis));
                     }
@@ -944,69 +1154,134 @@ namespace PartSculptor
         private void RefreshButtonColor()
         {
             if (background != null)
+            {
                 background.color = modeActive && !faceMode && !proceduralMode ?
                     new Color(0.35f, 0.82f, 0.45f) : EditorToolGrey;
+            }
+
             if (morphBackground != null)
+            {
                 morphBackground.color = modeActive && faceMode && !proceduralMode ?
                     new Color(0.12f, 0.78f, 0.95f) : EditorToolGrey;
+            }
+
             if (proceduralBackground != null)
+            {
                 proceduralBackground.color = modeActive && proceduralMode ?
                     new Color(0.55f, 0.72f, 0.3f) : EditorToolGrey;
+            }
         }
 
         internal static Part PickPart(Vector3 mouse)
         {
-            if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null) return null;
-            Camera camera = EditorLogic.fetch.editorCamera;
-            if (camera == null) camera = Camera.main;
-            if (camera == null) return null;
-            RaycastHit[] hits = Physics.RaycastAll(camera.ScreenPointToRay(mouse), 5000f);
-            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
-            foreach (RaycastHit hit in hits)
+            if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null)
             {
-                if (hit.collider == null) continue;
-                Part part = hit.collider.GetComponentInParent<Part>();
+                return null;
+            }
+
+            var camera = EditorLogic.fetch.editorCamera ?? Camera.main;
+
+            if (camera == null)
+            {
+                return null;
+            }
+
+            var hits = Physics.RaycastAll(camera.ScreenPointToRay(mouse), 5000f);
+            Array.Sort(hits, (a, b) => a.distance.CompareTo(b.distance));
+            foreach (var hit in hits)
+            {
+                if (hit.collider == null)
+                {
+                    continue;
+                }
+
+                var part = hit.collider.GetComponentInParent<Part>();
                 if (part != null && EditorLogic.fetch.ship.parts.Contains(part))
+                {
                     return part;
+                }
             }
             return null;
         }
 
-        private void OnDisable() { Cleanup(); }
-        private void OnDestroy() { Cleanup(); }
+        private void OnDisable()
+        {
+            Cleanup();
+        }
+        private void OnDestroy()
+        {
+            Cleanup();
+        }
 
         private void RemoveNativeListeners()
         {
-            foreach (KSP.UI.UIStateToggleButton native in nativeStateButtons)
+            foreach (var native in nativeStateButtons)
             {
-                if (native == null) continue;
-                if (native.onClick != null)
-                    native.onClick.RemoveListener(nativeClickHandler);
-                if (native.onTrue != null)
-                    native.onTrue.RemoveListener(nativeClickHandler);
+                if (native == null)
+                {
+                    continue;
+                }
+
+                native.onClick?.RemoveListener(nativeClickHandler);
+
+                native.onTrue?.RemoveListener(nativeClickHandler);
             }
             nativeStateButtons.Clear();
-            foreach (Button button in stockButtons)
-                if (button != null) button.onClick.RemoveListener(nativeClickHandler);
-            foreach (Toggle toggle in stockToggles)
-                if (toggle != null) toggle.onValueChanged.RemoveListener(nativeToggleHandler);
+            foreach (var button in stockButtons)
+            {
+                button?.onClick.RemoveListener(nativeClickHandler);
+            }
+
+            foreach (var toggle in stockToggles)
+            {
+                toggle?.onValueChanged.RemoveListener(nativeToggleHandler);
+            }
+
             stockButtons.Clear();
             stockToggles.Clear();
         }
 
         private void DestroyToolButtons()
         {
-            if (toolObject != null) Destroy(toolObject);
-            if (morphToolObject != null) Destroy(morphToolObject);
-            if (proceduralToolObject != null) Destroy(proceduralToolObject);
-            if (fuelToolObject != null) Destroy(fuelToolObject);
-            if (ownedFuelTexture != null) Destroy(ownedFuelTexture);
+            if (toolObject != null)
+            {
+                Destroy(toolObject);
+            }
+
+            if (morphToolObject != null)
+            {
+                Destroy(morphToolObject);
+            }
+
+            if (proceduralToolObject != null)
+            {
+                Destroy(proceduralToolObject);
+            }
+
+            if (fuelToolObject != null)
+            {
+                Destroy(fuelToolObject);
+            }
+
+            if (ownedFuelTexture != null)
+            {
+                Destroy(ownedFuelTexture);
+            }
+
             fuelToolObject = null;
             fuelToolRect = null;
             fuelBackground = null;
             ownedFuelTexture = null;
-            if (ownedTexture != null) Destroy(ownedTexture);
-            if (ownedMorphTexture != null) Destroy(ownedMorphTexture);
+            if (ownedTexture != null)
+            {
+                Destroy(ownedTexture);
+            }
+
+            if (ownedMorphTexture != null)
+            {
+                Destroy(ownedMorphTexture);
+            }
+
             toolObject = null;
             morphToolObject = null;
             proceduralToolObject = null;
@@ -1027,7 +1302,11 @@ namespace PartSculptor
 
         private void Cleanup()
         {
-            if (disposing) return;
+            if (disposing)
+            {
+                return;
+            }
+
             disposing = true;
             if (current == this)
             {

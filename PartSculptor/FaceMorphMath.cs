@@ -1,6 +1,5 @@
 // Deterministic, absolute face deformation. Corners on each Y end move as a
 // group; linear interpolation between the two faces creates a tapered body.
-using System;
 using UnityEngine;
 
 namespace PartSculptor
@@ -13,8 +12,12 @@ namespace PartSculptor
         internal MorphFace(float width, float depth, float tiltX, float tiltZ,
             float offsetX, float offsetZ)
         {
-            Width = width; Depth = depth; TiltX = tiltX; TiltZ = tiltZ;
-            OffsetX = offsetX; OffsetZ = offsetZ;
+            Width = width;
+            Depth = depth;
+            TiltX = tiltX;
+            TiltZ = tiltZ;
+            OffsetX = offsetX;
+            OffsetZ = offsetZ;
         }
     }
 
@@ -34,7 +37,7 @@ namespace PartSculptor
         internal static Vector3 Transform(Vector3 point, Vector3 min, Vector3 max,
             MorphFace bottom, MorphFace top)
         {
-            MorphPoint result = FaceMorphCore.Transform(
+            var result = FaceMorphCore.Transform(
                 new MorphPoint(point.x, point.y, point.z),
                 new MorphPoint(min.x, min.y, min.z),
                 new MorphPoint(max.x, max.y, max.z),
@@ -49,7 +52,7 @@ namespace PartSculptor
         internal static Vector3 TransformNormal(Vector3 point, Vector3 normal,
             Vector3 min, Vector3 max, MorphFace bottom, MorphFace top)
         {
-            MorphPoint result = FaceMorphCore.TransformNormal(
+            var result = FaceMorphCore.TransformNormal(
                 new MorphPoint(point.x, point.y, point.z),
                 new MorphPoint(normal.x, normal.y, normal.z),
                 new MorphPoint(min.x, min.y, min.z),

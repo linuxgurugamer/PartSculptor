@@ -15,7 +15,9 @@ namespace PartSculptor
         {
             Name = name;
             Relative = relative;
-            X = x; Y = y; Z = z;
+            X = x;
+            Y = y;
+            Z = z;
             BuiltIn = builtIn;
         }
 
@@ -30,10 +32,20 @@ namespace PartSculptor
         internal static bool ValidName(string name)
         {
             if (string.IsNullOrWhiteSpace(name) || name.Trim().Length > 64 ||
-                string.Equals(name.Trim(), "Custom", StringComparison.OrdinalIgnoreCase)) return false;
+                string.Equals(name.Trim(), "Custom", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             foreach (char c in name)
+            {
                 if (char.IsControl(c) || c == '=' || c == '{' || c == '}' ||
-                    c == '[' || c == ']') return false;
+                    c == '[' || c == ']')
+                {
+                    return false;
+                }
+            }
+
             return true;
         }
 
@@ -56,25 +68,33 @@ namespace PartSculptor
             string savedName, float x, float y, float z)
         {
             if (string.Equals(savedName, "Custom", StringComparison.OrdinalIgnoreCase))
+            {
                 return "Custom";
+            }
+
             bool infer = string.IsNullOrEmpty(savedName);
-            foreach (ScalePresetDefinition preset in presets)
+            foreach (var preset in presets)
+            {
                 if (MatchesAbsolute(preset, x, y, z) &&
                     (infer || string.Equals(savedName, preset.Name, StringComparison.OrdinalIgnoreCase)))
+                {
                     return preset.Name;
+                }
+            }
             // Registry's emergency option when its files are unavailable.
-            if (presets.Count == 0 && x == 1f && y == 1f && z == 1f &&
-                (infer || string.Equals(savedName, "1x uniform", StringComparison.OrdinalIgnoreCase)))
-                return "1x uniform";
-            return "Custom";
+            return presets.Count == 0 && x == 1f && y == 1f && z == 1f &&
+                (infer || string.Equals(savedName, "1x uniform", StringComparison.OrdinalIgnoreCase))
+                ? "1x uniform"
+                : "Custom";
         }
 
         // All components are ABSOLUTE for absolute presets, and multiply the
         // current axes for explicit relative presets (e.g. custom Y x2).
         internal static ScaleMath.Axes Apply(ScalePresetDefinition p, double x, double y, double z)
         {
-            if (!Valid(p)) return new ScaleMath.Axes(x, y, z);
-            return p.Relative
+            return !Valid(p)
+                ? new ScaleMath.Axes(x, y, z)
+                : p.Relative
                 ? new ScaleMath.Axes(x * p.X, y * p.Y, z * p.Z)
                 : new ScaleMath.Axes(p.X, p.Y, p.Z);
         }

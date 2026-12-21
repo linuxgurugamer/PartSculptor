@@ -12,6 +12,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -23,16 +24,8 @@ namespace PartSculptor
         {
             string v = "n/a";
             AssemblyTitleAttribute attributes = (AssemblyTitleAttribute)Attribute.GetCustomAttribute(Assembly.GetExecutingAssembly(), typeof(AssemblyTitleAttribute), false);
-            string title = attributes?.Title;
-            if (title == null)
-            {
-                title = "TitleNotAvailable";
-            }
-            v = Assembly.GetExecutingAssembly().FullName;
-            if (v == null)
-            {
-                v = "VersionNotAvailable";
-            }
+            string title = (attributes?.Title) ?? "TitleNotAvailable";
+            v = Assembly.GetExecutingAssembly().FullName ?? "VersionNotAvailable";
             Debug.Log("[" + title + "] Version " + v);
         }
     }
@@ -40,8 +33,8 @@ namespace PartSculptor
     [KSPAddon(KSPAddon.Startup.MainMenu, true)]
     internal class InstallChecker : MonoBehaviour
     {
-    private const string MODNAME = "PartSculptor";
-    private const string FOLDERNAME = "PartSculptor";
+        private const string MODNAME = "PartSculptor";
+        private const string FOLDERNAME = "PartSculptor";
         private const string EXPECTEDPATH = FOLDERNAME + "/Plugins";
 
         protected void Start()
@@ -82,7 +75,7 @@ namespace PartSculptor
         /*
          * Tries to fix the install if it was installed over the top of a previous version
          */
-        void CleanupOldVersions()
+        private void CleanupOldVersions()
         {
             try
             {
@@ -90,7 +83,7 @@ namespace PartSculptor
             catch (Exception ex)
             {
                 Debug.LogError("-ERROR- " + this.GetType().FullName + "[" + this.GetInstanceID().ToString("X") + "][" + Time.time.ToString("0.00") + "]: " +
-                   "Exception caught while cleaning up old files.\n" + ex.Message + "\n" + ex.StackTrace );
+                   "Exception caught while cleaning up old files.\n" + ex.Message + "\n" + ex.StackTrace);
 
             }
         }

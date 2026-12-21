@@ -1,33 +1,39 @@
 using System;
+
 using ClickThroughFix;
+
 using UnityEngine;
-using static PartSculptor.RegisterToolbar;
+
 using static PartSculptor.ExportConfigPreview;
 
 namespace PartSculptor
 {
     internal static class MorphedPartExportWindow
     {
-        const int WindowId = 0x51434C;
-        const float PreferredWidth = 600f, PreferredHeight = 480f;
-        static Rect window = new Rect(180, 160, PreferredWidth, PreferredHeight);
-        static ModulePartSculptor owner;
-        static string partName, editedConfig, editBaseline, status;
-        static MorphedPartExporter.ExportPlan plan;
-        static bool review;
-        static bool? requestedOriginalConfig;
-        static Vector2 bodyScroll;
-        static bool failed;
-        const int PreviewWindowId = 0x51434D;
-        static Rect previewWindow = new Rect(150, 100, 760, 600);
-        static bool previewOpen;
-        static bool? requestedPreview;
-        static Vector2 previewScroll;
-        static string previewText, previewBaseline, previewStatus;
+        private const int WindowId = 0x51434C;
+        private const float PreferredWidth = 600f, PreferredHeight = 480f;
+        private static Rect window = new Rect(180, 160, PreferredWidth, PreferredHeight);
+        private static ModulePartSculptor owner;
+        private static string partName, editedConfig, editBaseline, status;
+        private static MorphedPartExporter.ExportPlan plan;
+        private static bool review;
+        private static bool? requestedOriginalConfig;
+        private static Vector2 bodyScroll;
+        private static bool failed;
+        private const int PreviewWindowId = 0x51434D;
+        private static Rect previewWindow = new Rect(150, 100, 760, 600);
+        private static bool previewOpen;
+        private static bool? requestedPreview;
+        private static Vector2 previewScroll;
+        private static string previewText, previewBaseline, previewStatus;
 
         internal static void Open(ModulePartSculptor module)
         {
-            if (!WeldedPartExportWindow.TryCloseForPartExport()) return;
+            if (!WeldedPartExportWindow.TryCloseForPartExport())
+            {
+                return;
+            }
+
             owner = module;
             ClearPreview();
             partName = "";
@@ -47,14 +53,22 @@ namespace PartSculptor
             FitWindowToScreen();
         }
 
-        static void ApplyRequestedConfigSource()
+        private static void ApplyRequestedConfigSource()
         {
             // A source change can replace the entire variable-height module list.
             // Apply before the next Layout, not halfway through a mouse event.
-            if (Event.current.type != EventType.Layout || !requestedOriginalConfig.HasValue) return;
+            if (Event.current.type != EventType.Layout || !requestedOriginalConfig.HasValue)
+            {
+                return;
+            }
+
             bool originalConfig = requestedOriginalConfig.Value;
             requestedOriginalConfig = null;
-            if (plan == null || originalConfig == plan.UseOriginalConfig) return;
+            if (plan == null || originalConfig == plan.UseOriginalConfig)
+            {
+                return;
+            }
+
             try
             {
                 // Build a complete new plan before replacing the old one.
@@ -75,7 +89,7 @@ namespace PartSculptor
             }
         }
 
-        static void Draw(int id)
+        private static void Draw(int id)
         {
             ApplyRequestedConfigSource();
             // All variable-height content scrolls. The fixed action row below is
@@ -84,7 +98,7 @@ namespace PartSculptor
                 Mathf.Max(1f, window.height - TitleHeight - FooterHeight));
             GUILayout.BeginArea(body);
             bodyScroll = GUILayout.BeginScrollView(bodyScroll, GUILayout.ExpandHeight(true));
-            GUIStyle wrap = Styles.internalOverwriteWordWrap; 
+            var wrap = Styles.internalOverwriteWordWrap;
             GUILayout.Label("New part name (letters, numbers, underscores and dashes only)", wrap);
             partName = GUILayout.TextField(partName, 80);
             string error = PartExportPaths.NameError(partName);
@@ -93,7 +107,10 @@ namespace PartSculptor
             {
                 bool originalConfig = GUILayout.Toggle(plan.UseOriginalConfig, "Use original part cfg as the basis");
                 if (originalConfig != plan.UseOriginalConfig)
+                {
                     requestedOriginalConfig = originalConfig;
+                }
+
                 GUILayout.Label(plan.UseOriginalConfig ? "Config basis: " + plan.OriginalConfigPath :
                     "Config basis: loaded part config (including applied patches)", wrap);
                 GUILayout.Label("Both sources bake the current model, nodes, resource capacities, mass and cost. Changing source resets module removal choices.", wrap);
@@ -105,43 +122,84 @@ namespace PartSculptor
                 else
                 {
                     if (plan.HasIssues)
+                    {
                         GUILayout.Label("Some modules or model/config features cannot be exported normally. Review the removal choices before exporting a modified static snapshot.", wrap);
-                    if (!plan.HasIssues) review = GUILayout.Toggle(review, "Review modules / modified static snapshot");
+                    }
+
+                    if (!plan.HasIssues)
+                    {
+                        review = GUILayout.Toggle(review, "Review modules / modified static snapshot");
+                    }
+
                     if (review || plan.HasIssues)
                     {
                         GUILayout.Label("Checked modules will be removed from the new part only.", wrap);
                         GUILayout.BeginHorizontal();
-                        if (GUILayout.Button("Remove unsupported only")) plan.SelectUnsupported();
-                        if (GUILayout.Button("Remove all modules")) plan.SelectAll();
+                        if (GUILayout.Button("Remove unsupported only"))
+                        {
+                            plan.SelectUnsupported();
+                        }
+
+                        if (GUILayout.Button("Remove all modules"))
+                        {
+                            plan.SelectAll();
+                        }
+
                         GUILayout.EndHorizontal();
-                        foreach (MorphedPartExporter.ModuleChoice choice in plan.Modules)
+                        foreach (var choice in plan.Modules)
                         {
                             choice.Remove = GUILayout.Toggle(choice.Remove, choice.Label);
-                            if (choice.Required) GUILayout.Label("Required removal: " + choice.Reason, wrap);
+                            if (choice.Required)
+                            {
+                                GUILayout.Label("Required removal: " + choice.Reason, wrap);
+                            }
                         }
-                        if (plan.Modules.Count == 0) GUILayout.Label("No functional modules.");
+                        if (plan.Modules.Count == 0)
+                        {
+                            GUILayout.Label("No functional modules.");
+                        }
+
                         plan.RemoveIVA = GUILayout.Toggle(plan.RemoveIVA, "Remove IVA (keep crew capacity)");
-                        if (plan.Modified) GUILayout.Label("Retained modules may depend on removed features; check the exported part in KSP.", wrap);
+                        if (plan.Modified)
+                        {
+                            GUILayout.Label("Retained modules may depend on removed features; check the exported part in KSP.", wrap);
+                        }
                     }
                 }
                 if (plan.HasEffects)
+                {
                     plan.FreezeEffects = GUILayout.Toggle(plan.FreezeEffects, "Freeze animated/effect model (omit animations, lights and effects)");
+                }
+
                 if (plan.UnsupportedSections.Count != 0)
                 {
                     GUILayout.Label("Unsupported config sections: " + string.Join(", ", plan.UnsupportedSections.ToArray()), wrap);
                     plan.DropSections = GUILayout.Toggle(plan.DropSections, "Omit unsupported config sections");
                 }
                 string blocked = plan.BlockReason;
-                if (blocked != null) GUILayout.Label(blocked, wrap);
+                if (blocked != null)
+                {
+                    GUILayout.Label(blocked, wrap);
+                }
             }
             if (editedConfig != null)
+            {
                 GUILayout.Label("Saved config edits will be used on export. If part values or choices change, reopen Preview config and reset to generated. Edits to module definitions do not recalculate mass/cost.", wrap);
-            if (error != null) GUILayout.Label(error, wrap);
+            }
+
+            if (error != null)
+            {
+                GUILayout.Label(error, wrap);
+            }
+
             if (status.Length != 0)
             {
-                GUIStyle style = Styles.internalOverwriteWordWrap; 
+                var style = Styles.internalOverwriteWordWrap;
                 if (failed)
-                    style = Styles.internalOverwriteWordWrapError; 
+                {
+                    style = Styles.internalOverwriteWordWrapError;
+                }
+
                 GUILayout.Label(status, style);
             }
             GUILayout.EndScrollView();
@@ -161,23 +219,38 @@ namespace PartSculptor
             try
             {
                 GUI.enabled = enabled && error == null && plan != null && plan.BlockReason == null;
-                if (GUI.Button(previewRect, "Preview config")) OpenPreview();
+                if (GUI.Button(previewRect, "Preview config"))
+                {
+                    OpenPreview();
+                }
+
                 if (GUI.Button(exportRect, plan != null && plan.Modified ? "Export modified snapshot" : "Export"))
                 {
-                    try { status = "Exported to " + owner.ExportCurrentPart(partName, plan, editedConfig, editBaseline) + "\nRestart KSP to load the new part."; failed = false; }
+                    try
+                    {
+                        status = "Exported to " + owner.ExportCurrentPart(partName, plan, editedConfig, editBaseline) + "\nRestart KSP to load the new part.";
+                        failed = false;
+                    }
                     catch (Exception ex) { failed = true; status = ex.Message; ScaleDebug.RestoreWarning("Part export failed: " + ex); }
                     // Reveal the result at the bottom of the scrollable body.
                     bodyScroll.y = float.MaxValue;
                 }
             }
             finally { GUI.enabled = enabled; }
-            if (GUI.Button(closeRect, "Close") | WindowCloseButton.Draw(window)) Close();
+            if (GUI.Button(closeRect, "Close") | WindowCloseButton.Draw(window))
+            {
+                Close();
+            }
+
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
 
         internal static void CloseFor(ModulePartSculptor module)
         {
-            if (owner == module) Close();
+            if (owner == module)
+            {
+                Close();
+            }
         }
 
         internal static void Close()
@@ -188,7 +261,7 @@ namespace PartSculptor
             ClearPreview();
         }
 
-        static void ClearPreview()
+        private static void ClearPreview()
         {
             previewOpen = false;
             requestedPreview = null;
@@ -196,7 +269,7 @@ namespace PartSculptor
             previewScroll = Vector2.zero;
         }
 
-        static void FitWindowToScreen()
+        private static void FitWindowToScreen()
         {
             window.width = Mathf.Min(PreferredWidth, Mathf.Max(1f, Screen.width - 2f * ScreenMargin));
             window.height = Mathf.Min(PreferredHeight, Mathf.Max(1f, Screen.height - 2f * ScreenMargin));
@@ -206,7 +279,11 @@ namespace PartSculptor
 
         internal static void DrawFor(ModulePartSculptor module)
         {
-            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor) return;
+            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             var old = GUI.skin;
             try
             {
@@ -232,7 +309,7 @@ namespace PartSculptor
             finally { GUI.skin = old; }
         }
 
-        static void OpenPreview()
+        private static void OpenPreview()
         {
             try
             {
@@ -248,11 +325,19 @@ namespace PartSculptor
             catch (Exception ex) { failed = true; status = "Cannot preview config: " + ex.Message; bodyScroll.y = float.MaxValue; }
         }
 
-        static void DrawPreview(int id)
+        private static void DrawPreview(int id)
         {
             var action = ExportConfigPreview.Draw(previewWindow, ref previewText, previewStatus, ref previewScroll);
-            if (action == PreviewAction.Cancel) { requestedPreview = false; return; }
-            if (action == PreviewAction.None) return;
+            if (action == PreviewAction.Cancel)
+            {
+                requestedPreview = false;
+                return;
+            }
+            if (action == PreviewAction.None)
+            {
+                return;
+            }
+
             try
             {
                 string generated = owner.PreviewExportConfig(partName, plan);
@@ -265,7 +350,10 @@ namespace PartSculptor
                     return;
                 }
                 if (!string.Equals(generated, previewBaseline, StringComparison.Ordinal))
+                {
                     throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
+                }
+
                 MorphedPartValidator.Validate(previewText, partName);
                 editedConfig = MorphedPartExporter.StripExcludedExportModules(previewText);
                 editBaseline = previewBaseline;

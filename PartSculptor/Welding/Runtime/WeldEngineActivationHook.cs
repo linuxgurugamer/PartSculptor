@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Reflection;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -18,16 +20,24 @@ namespace PartSculptor
 
         private void Awake()
         {
-            if (attempted) return;
+            if (attempted)
+            {
+                return;
+            }
+
             attempted = true;
             try
             {
                 Type harmonyType = null, methodType = null;
-                foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+                foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
                 {
-                    Type candidate = assembly.GetType("HarmonyLib.Harmony", false);
-                    Type candidateMethod = assembly.GetType("HarmonyLib.HarmonyMethod", false);
-                    if (candidate == null || candidateMethod == null) continue;
+                    var candidate = assembly.GetType("HarmonyLib.Harmony", false);
+                    var candidateMethod = assembly.GetType("HarmonyLib.HarmonyMethod", false);
+                    if (candidate == null || candidateMethod == null)
+                    {
+                        continue;
+                    }
+
                     harmonyType = candidate;
                     methodType = candidateMethod;
                     break;
@@ -37,12 +47,16 @@ namespace PartSculptor
                     Log.Info("[weld-engine] activation hook unavailable: install HarmonyKSP (CKAN Harmony2)");
                     return;
                 }
-                MethodInfo patch = harmonyType.GetMethod("Patch", new[]
+                var patch = harmonyType.GetMethod("Patch", new[]
                 {
                     typeof(MethodBase), methodType, methodType, methodType, methodType
                 });
-                MethodInfo target = typeof(ModuleEngines).GetMethod("Activate", Type.EmptyTypes);
-                if (patch == null || target == null) throw new MissingMethodException("Harmony Patch or ModuleEngines.Activate");
+                var target = typeof(ModuleEngines).GetMethod("Activate", Type.EmptyTypes);
+                if (patch == null || target == null)
+                {
+                    throw new MissingMethodException("Harmony Patch or ModuleEngines.Activate");
+                }
+
                 object harmony = Activator.CreateInstance(harmonyType, new object[] { "net.spacetux.partsculptor.weldactivation" });
                 var flags = BindingFlags.Static | BindingFlags.NonPublic;
                 object prefix = Activator.CreateInstance(methodType, new object[]
@@ -65,8 +79,8 @@ namespace PartSculptor
         {
             try
             {
-                MethodInfo target = typeof(ModuleParachute).GetMethod("OnStart", new[] { typeof(PartModule.StartState) });
-                if (target == null) throw new MissingMethodException("ModuleParachute.OnStart");
+                var target = typeof(ModuleParachute).GetMethod("OnStart", new[] { typeof(PartModule.StartState) }) ?? throw new MissingMethodException("ModuleParachute.OnStart");
+
                 var flags = BindingFlags.Static | BindingFlags.NonPublic;
                 object prefix = Activator.CreateInstance(methodType, new object[]
                     { typeof(WeldEngineActivationHook).GetMethod(nameof(BeforeParachuteStart), flags) });
@@ -83,14 +97,20 @@ namespace PartSculptor
             try
             {
                 if (__instance != null && IsWelded(__instance.part))
+                {
                     Welded.LogParachuteStartup(__instance, "OnStart entry");
+                }
             }
             catch (Exception ex) { Log.Info("[weld-parachute] prefix diagnostic failed: " + ex); }
         }
 
         private static Exception AfterParachuteStart(ModuleParachute __instance, Exception __exception)
         {
-            if (__exception == null) return null;
+            if (__exception == null)
+            {
+                return null;
+            }
+
             try
             {
                 if (__instance != null && IsWelded(__instance.part))
@@ -109,11 +129,15 @@ namespace PartSculptor
             try
             {
                 int count = 0;
-                foreach (MethodInfo target in typeof(KSP.UI.Screens.StageManager).GetMethods(
+                foreach (var target in typeof(KSP.UI.Screens.StageManager).GetMethods(
                     BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public |
                     BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
                 {
-                    if (target.Name != "ActivateStage" || target.IsAbstract || target.ContainsGenericParameters) continue;
+                    if (target.Name != "ActivateStage" || target.IsAbstract || target.ContainsGenericParameters)
+                    {
+                        continue;
+                    }
+
                     object prefix = Activator.CreateInstance(methodType, new object[]
                     { typeof(WeldEngineActivationHook).GetMethod(nameof(BeforeActivateStage), flags) });
                     object finalizer = Activator.CreateInstance(methodType, new object[]
@@ -138,7 +162,11 @@ namespace PartSculptor
 
         private static Exception AfterActivateStage(bool __state, Exception __exception)
         {
-            if (__state && stageActivationDepth > 0) stageActivationDepth--;
+            if (__state && stageActivationDepth > 0)
+            {
+                stageActivationDepth--;
+            }
+
             return __exception;
         }
 
@@ -150,8 +178,8 @@ namespace PartSculptor
             {
                 var target = typeof(Part).GetMethod("force_activate",
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
-                    null, new[] { typeof(bool) }, null);
-                if (target == null) throw new MissingMethodException("Part.force_activate(bool)");
+                    null, new[] { typeof(bool) }, null) ?? throw new MissingMethodException("Part.force_activate(bool)");
+
                 var guard = typeof(WeldEngineActivationHook).GetMethod(nameof(BeforeForceActivate),
                     BindingFlags.Static | BindingFlags.NonPublic);
                 object prefix = Activator.CreateInstance(methodType, new object[] { guard });
@@ -177,11 +205,19 @@ namespace PartSculptor
 
         private static bool BeforeForceActivate(Part __instance)
         {
-            if (!HighLogic.LoadedSceneIsFlight || __instance == null) return true;
+            if (!HighLogic.LoadedSceneIsFlight || __instance == null)
+            {
+                return true;
+            }
+
             bool hasEngine, hasParachute;
             try
             {
-                if (!IsWelded(__instance)) return true;
+                if (!IsWelded(__instance))
+                {
+                    return true;
+                }
+
                 hasEngine = false;
                 hasParachute = false;
                 // Stock may force activate before the live module list exists.
@@ -192,15 +228,21 @@ namespace PartSculptor
                     hasParachute = __instance.FindModuleImplementing<ModuleParachute>() != null ||
                         __instance.Modules.Contains("RealChuteModule") || __instance.Modules.Contains("RealChuteFAR");
                 }
-                ConfigNode config = __instance.partInfo == null ? null : __instance.partInfo.partConfig;
+                var config = __instance.partInfo?.partConfig;
                 if (config != null)
-                    foreach (ConfigNode module in config.GetNodes("MODULE"))
+                {
+                    foreach (var module in config.GetNodes("MODULE"))
                     {
                         string moduleName = module.GetValue("name");
                         hasEngine |= moduleName == "ModuleEngines" || moduleName == "ModuleEnginesFX";
                         hasParachute |= moduleName == "ModuleParachute" || moduleName == "RealChuteModule" || moduleName == "RealChuteFAR";
                     }
-                if (!hasEngine && !hasParachute) return true;
+                }
+
+                if (!hasEngine && !hasParachute)
+                {
+                    return true;
+                }
             }
             catch (Exception ex)
             {
@@ -209,18 +251,28 @@ namespace PartSculptor
             }
 
             // Once a protected part is identified, deny unless staging is proven.
-            if (stageActivationDepth > 0) return true;
+            if (stageActivationDepth > 0)
+            {
+                return true;
+            }
+
             try
             {
-                var trace = new System.Diagnostics.StackTrace(false);
+                StackTrace trace = new System.Diagnostics.StackTrace(false);
                 var frames = trace.GetFrames();
                 if (frames != null)
+                {
                     foreach (var frame in frames)
                     {
-                        MethodBase caller = frame.GetMethod();
+                        var caller = frame.GetMethod();
                         if (caller != null && caller.DeclaringType == typeof(KSP.UI.Screens.StageManager) &&
-                            caller.Name == "ActivateStage") return true;
+                            caller.Name == "ActivateStage")
+                        {
+                            return true;
+                        }
                     }
+                }
+
                 Log.Info("[weld-engine] blocked non-staging force_activate; part=" +
                     __instance.name + "#" + __instance.GetInstanceID() +
                     "; started=" + __instance.started + "; packed=" + __instance.packed +
@@ -237,19 +289,34 @@ namespace PartSculptor
 
         private static bool IsWelded(Part part)
         {
-            if (part == null) return false;
-            if (part.Modules != null && part.FindModuleImplementing<Welded>() != null) return true;
+            if (part == null)
+            {
+                return false;
+            }
+
+            if (part.Modules != null && part.FindModuleImplementing<Welded>() != null)
+            {
+                return true;
+            }
             // The live marker might not have been initialized/added yet.
-            ConfigNode cfg = part.partInfo == null ? null : part.partInfo.partConfig;
+            var cfg = part.partInfo?.partConfig;
             if (cfg != null)
-                foreach (ConfigNode module in cfg.GetNodes("MODULE"))
-                    if (module.GetValue("name") == "Welded") return true;
+            {
+                foreach (var module in cfg.GetNodes("MODULE"))
+                {
+                    if (module.GetValue("name") == "Welded")
+                    {
+                        return true;
+                    }
+                }
+            }
+
             return false;
         }
 
         private static string Identity(ModuleEngines engine)
         {
-            Part part = engine.part;
+            var part = engine.part;
             return "engine=" + engine.moduleName + "#" + engine.GetInstanceID() +
                 "; part=" + (part == null ? "null" : part.name + "#" + part.GetInstanceID()) +
                 "; scene=" + HighLogic.LoadedScene +
@@ -259,7 +326,7 @@ namespace PartSculptor
 
         private static string CacheState(ModuleEngines engine, string fieldName)
         {
-            FieldInfo field = typeof(ModuleEngines).GetField(fieldName,
+            var field = typeof(ModuleEngines).GetField(fieldName,
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             return fieldName + "=" + (field == null ? "missing field" : field.GetValue(engine) == null ? "null" : "present");
         }
@@ -270,7 +337,11 @@ namespace PartSculptor
         {
             try
             {
-                if (__instance == null || !IsWelded(__instance.part)) return;
+                if (__instance == null || !IsWelded(__instance.part))
+                {
+                    return;
+                }
+
                 Log.Info("[weld-engine] Activate entry; " + Identity(__instance) + "; " +
                     CacheState(__instance, "shutdownEvent") + "; " + CacheState(__instance, "activateEvent"));
                 Welded.BindActivationEvent(__instance, "shutdownEvent", "Shutdown");
@@ -286,13 +357,19 @@ namespace PartSculptor
         // instance. Never swallow or replace a stock exception.
         private static Exception AfterActivate(ModuleEngines __instance, Exception __exception)
         {
-            if (__exception == null) return null;
+            if (__exception == null)
+            {
+                return null;
+            }
+
             try
             {
                 if (__instance != null)
+                {
                     Log.Info("[weld-engine] Activate exception; " + Identity(__instance) +
                         "; welded=" + IsWelded(__instance.part) + "; " + CacheState(__instance, "shutdownEvent") +
                         "; " + CacheState(__instance, "activateEvent") + "; exception=" + __exception);
+                }
             }
             catch (Exception ex) { Log.Info("[weld-engine] Activate finalizer diagnostic failed: " + ex); }
             return __exception;

@@ -7,30 +7,34 @@ namespace PartSculptor
     // Global welding policy, read once after the patched database is ready.
     internal static class WeldSettings
     {
-        static bool loaded;
-        static int minimumParts = 2;
-        static bool requirePatchedConfigForReStock = true, warnReStock = true, warnFreeIVA = true;
+        private static bool loaded;
+        private static int minimumParts = 2;
+        private static bool requirePatchedConfigForReStock = true, warnReStock = true, warnFreeIVA = true;
 
-        static bool warnModuleNotices = true, warnUnsupportedModules = true, warnUnmappedModules = true,
+        private static bool warnModuleNotices = true, warnUnsupportedModules = true, warnUnmappedModules = true,
             warnFilteredModules = true, warnOriginalConfig = true, warnCrewAndIVA = true;
-        static bool requireIntroAcknowledgment = true, allowDebugIntroBypass = true,
+        private static bool requireIntroAcknowledgment = true, allowDebugIntroBypass = true,
             requireWarningAcknowledgment = true, confirmExcludedParts = true;
 
         // Preferences for a new weld, not compatibility overrides. The same
         // profile is used by both reset actions so customized defaults stay consistent.
-        static string defaultConfigSource = "Original", defaultDestination = "Catalog",
+        private static string defaultConfigSource = "Original", defaultDestination = "Catalog",
             defaultFunctionality = "Retain", defaultInventory = "Rule",
             defaultSeparators = "Ask", defaultCompoundParts = "Ask";
-        static bool defaultFreezeSolarPanels, defaultOmitInterior;
-        static bool defaultReportSources = true, defaultReportWarnings = true, defaultReportComments = true;
-        static bool defaultLogDetails, defaultLogRcs, defaultLogAnimations, defaultLogSolar, defaultLogColliders;
+        private static bool defaultFreezeSolarPanels, defaultOmitInterior;
+        private static bool defaultReportSources = true, defaultReportWarnings = true, defaultReportComments = true;
+        private static bool defaultLogDetails, defaultLogRcs, defaultLogAnimations, defaultLogSolar, defaultLogColliders;
 
         internal static bool DefaultFreezeSolarPanels
         {
-            get { Load(); return defaultFreezeSolarPanels && WeldRules.AllowSolarFreeze; }
+            get
+            {
+                Load();
+                return defaultFreezeSolarPanels && WeldRules.AllowSolarFreeze;
+            }
         }
 
-        static bool? PartChoice(string choice)
+        private static bool? PartChoice(string choice)
         {
             return choice == "Ask" ? (bool?)null : choice == "Include";
         }
@@ -78,24 +82,105 @@ namespace PartSculptor
                 session.LogColliders == defaultLogColliders;
         }
 
-        internal static bool WarnModuleNotices { get { Load(); return warnModuleNotices; } }
-        internal static bool WarnUnsupportedModules { get { Load(); return warnUnsupportedModules; } }
-        internal static bool WarnUnmappedModules { get { Load(); return warnUnmappedModules; } }
-        internal static bool WarnFilteredModules { get { Load(); return warnFilteredModules; } }
-        internal static bool WarnOriginalConfig { get { Load(); return warnOriginalConfig; } }
-        internal static bool WarnCrewAndIVA { get { Load(); return warnCrewAndIVA; } }
-        internal static bool RequireIntroAcknowledgment { get { Load(); return requireIntroAcknowledgment; } }
-        internal static bool AllowDebugIntroBypass { get { Load(); return allowDebugIntroBypass; } }
-        internal static bool RequireWarningAcknowledgment { get { Load(); return requireWarningAcknowledgment; } }
-        internal static bool ConfirmExcludedParts { get { Load(); return confirmExcludedParts; } }
+        internal static bool WarnModuleNotices
+        {
+            get
+            {
+                Load();
+                return warnModuleNotices;
+            }
+        }
+        internal static bool WarnUnsupportedModules
+        {
+            get
+            {
+                Load();
+                return warnUnsupportedModules;
+            }
+        }
+        internal static bool WarnUnmappedModules
+        {
+            get
+            {
+                Load();
+                return warnUnmappedModules;
+            }
+        }
+        internal static bool WarnFilteredModules
+        {
+            get
+            {
+                Load();
+                return warnFilteredModules;
+            }
+        }
+        internal static bool WarnOriginalConfig
+        {
+            get
+            {
+                Load();
+                return warnOriginalConfig;
+            }
+        }
+        internal static bool WarnCrewAndIVA
+        {
+            get
+            {
+                Load();
+                return warnCrewAndIVA;
+            }
+        }
+        internal static bool RequireIntroAcknowledgment
+        {
+            get
+            {
+                Load();
+                return requireIntroAcknowledgment;
+            }
+        }
+        internal static bool AllowDebugIntroBypass
+        {
+            get
+            {
+                Load();
+                return allowDebugIntroBypass;
+            }
+        }
+        internal static bool RequireWarningAcknowledgment
+        {
+            get
+            {
+                Load();
+                return requireWarningAcknowledgment;
+            }
+        }
+        internal static bool ConfirmExcludedParts
+        {
+            get
+            {
+                Load();
+                return confirmExcludedParts;
+            }
+        }
 
         // Warning display is separate from functional/structural checks.
         // Feature detection remains available to the acknowledgment logic.
         internal static WeldFeatures VisibleWarningFeatures(WeldFeatures features)
         {
-            if (!WarnModuleNotices) features &= ~(WeldFeatures.ConfigModules | WeldFeatures.RuntimeModules | WeldFeatures.GlowStrip);
-            else if (!WarnUnmappedModules) features &= ~WeldFeatures.RuntimeModules;
-            if (!WarnCrewAndIVA) features &= ~(WeldFeatures.Crew | WeldFeatures.IVA);
+            if (!WarnModuleNotices)
+            {
+                features &= ~(WeldFeatures.ConfigModules | WeldFeatures.RuntimeModules | WeldFeatures.GlowStrip);
+            }
+            else if (!WarnUnmappedModules)
+            {
+                features &= ~WeldFeatures.RuntimeModules;
+            }
+
+            if (!WarnCrewAndIVA)
+            {
+                features &= ~(WeldFeatures.Crew | WeldFeatures.IVA);
+            }
+
             return features;
         }
 
@@ -108,7 +193,10 @@ namespace PartSculptor
 
         internal static bool HasIntroAcknowledgment(bool sessionAcknowledged)
         {
-            if (!RequireIntroAcknowledgment || sessionAcknowledged) return true;
+            if (!RequireIntroAcknowledgment || sessionAcknowledged)
+            {
+                return true;
+            }
             // Check the marker on demand: removing it restores the notice
             // unless the player actually acknowledged it during this session.
             return AllowDebugIntroBypass && File.Exists(Path.Combine(
@@ -117,22 +205,59 @@ namespace PartSculptor
 
         internal static bool NeedsExcludedPartConfirmation(int omittedCount) => ConfirmExcludedParts && omittedCount > 0;
 
-        internal static int MinimumParts { get { Load(); return minimumParts; } }
-        internal static bool RequirePatchedConfigForReStock { get { Load(); return requirePatchedConfigForReStock; } }
-        internal static bool WarnReStock { get { Load(); return warnReStock; } }
-        internal static bool WarnFreeIVA { get { Load(); return warnFreeIVA; } }
-
-        static void Load()
+        internal static int MinimumParts
         {
-            if (loaded || GameDatabase.Instance == null || !GameDatabase.Instance.IsReady()) return;
-            foreach (ConfigNode node in GameDatabase.Instance.GetConfigNodes("PARTSCULPTOR_WELD_SETTINGS"))
+            get
+            {
+                Load();
+                return minimumParts;
+            }
+        }
+        internal static bool RequirePatchedConfigForReStock
+        {
+            get
+            {
+                Load();
+                return requirePatchedConfigForReStock;
+            }
+        }
+        internal static bool WarnReStock
+        {
+            get
+            {
+                Load();
+                return warnReStock;
+            }
+        }
+        internal static bool WarnFreeIVA
+        {
+            get
+            {
+                Load();
+                return warnFreeIVA;
+            }
+        }
+
+        private static void Load()
+        {
+            if (loaded || GameDatabase.Instance == null || !GameDatabase.Instance.IsReady())
+            {
+                return;
+            }
+
+            foreach (var node in GameDatabase.Instance.GetConfigNodes("PARTSCULPTOR_WELD_SETTINGS"))
             {
                 if (node.HasValue("minimumParts"))
                 {
                     int value;
                     if (node.GetValues("minimumParts").Length == 1 && int.TryParse(node.GetValue("minimumParts"), NumberStyles.Integer, CultureInfo.InvariantCulture, out value) && value >= 2)
+                    {
                         minimumParts = value;
-                    else Invalid("minimumParts");
+                    }
+                    else
+                    {
+                        Invalid("minimumParts");
+                    }
                 }
                 requirePatchedConfigForReStock = ReadBool(node, "requirePatchedConfigForReStock", requirePatchedConfigForReStock);
                 warnReStock = ReadBool(node, "warnReStock", warnReStock);
@@ -168,29 +293,46 @@ namespace PartSculptor
             loaded = true;
         }
 
-        static string ReadChoice(ConfigNode node, string key, string previous, params string[] allowed)
+        private static string ReadChoice(ConfigNode node, string key, string previous, params string[] allowed)
         {
-            if (!node.HasValue(key)) return previous;
+            if (!node.HasValue(key))
+            {
+                return previous;
+            }
+
             if (node.GetValues(key).Length == 1)
             {
                 string value = (node.GetValue(key) ?? "").Trim();
                 foreach (string choice in allowed)
-                    if (string.Equals(choice, value, StringComparison.OrdinalIgnoreCase)) return choice;
+                {
+                    if (string.Equals(choice, value, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return choice;
+                    }
+                }
             }
             Invalid(key);
             return previous;
         }
 
-        static bool ReadBool(ConfigNode node, string key, bool previous)
+        private static bool ReadBool(ConfigNode node, string key, bool previous)
         {
-            if (!node.HasValue(key)) return previous;
+            if (!node.HasValue(key))
+            {
+                return previous;
+            }
+
             bool value;
-            if (node.GetValues(key).Length == 1 && bool.TryParse(node.GetValue(key), out value)) return value;
+            if (node.GetValues(key).Length == 1 && bool.TryParse(node.GetValue(key), out value))
+            {
+                return value;
+            }
+
             Invalid(key);
             return previous;
         }
 
-        static void Invalid(string key)
+        private static void Invalid(string key)
         {
             UnityEngine.Debug.LogWarning("PartSculptor: Invalid global weld setting " + key + "; keeping previous value.");
         }

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -21,11 +22,18 @@ namespace PartSculptor
 
         internal static string Number(double n)
         {
-            if (double.IsNaN(n) || double.IsInfinity(n)) throw new InvalidOperationException("Non-finite part value.");
-            return n.ToString("R", CultureInfo.InvariantCulture);
+            return double.IsNaN(n) || double.IsInfinity(n)
+                ? throw new InvalidOperationException("Non-finite part value.")
+                : n.ToString("R", CultureInfo.InvariantCulture);
         }
-        internal static string Vector(Vector3 v) { return Number(v.x) + ", " + Number(v.y) + ", " + Number(v.z); }
-        internal static string NormalizePartName(string s) { return (s ?? "").Replace('_', '.'); }
+        internal static string Vector(Vector3 v)
+        {
+            return Number(v.x) + ", " + Number(v.y) + ", " + Number(v.z);
+        }
+        internal static string NormalizePartName(string s)
+        {
+            return (s ?? "").Replace('_', '.');
+        }
 
         internal static double ConfigNumber(ConfigNode cfg, string key, double fallback)
         {
@@ -34,12 +42,23 @@ namespace PartSculptor
                 !double.IsNaN(value) && !double.IsInfinity(value) ? value : fallback;
         }
 
-        internal static ConfigNode Copy(ConfigNode source) { return Copy(source, source.name); }
+        internal static ConfigNode Copy(ConfigNode source)
+        {
+            return Copy(source, source.name);
+        }
         internal static ConfigNode Copy(ConfigNode source, string name)
         {
-            var result = new ConfigNode(name);
-            foreach (ConfigNode.Value v in source.values) result.AddValue(v.name, v.value);
-            foreach (ConfigNode child in source.nodes) result.AddNode(Copy(child));
+            ConfigNode result = new ConfigNode(name);
+            foreach (ConfigNode.Value v in source.values)
+            {
+                result.AddValue(v.name, v.value);
+            }
+
+            foreach (ConfigNode child in source.nodes)
+            {
+                result.AddNode(Copy(child));
+            }
+
             return result;
         }
 
@@ -49,9 +68,16 @@ namespace PartSculptor
             text.Append(indent).AppendLine(node.name);
             text.Append(indent).AppendLine("{");
             foreach (ConfigNode.Value value in node.values)
+            {
                 text.Append(indent).Append('\t').Append(value.name).Append(" = ").AppendLine(value.name == "description"
                     ? (value.value ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n") : value.value);
-            foreach (ConfigNode child in node.nodes) WriteConfigNode(text, child, depth + 1);
+            }
+
+            foreach (ConfigNode child in node.nodes)
+            {
+                WriteConfigNode(text, child, depth + 1);
+            }
+
             text.Append(indent).AppendLine("}");
         }
 
@@ -59,70 +85,108 @@ namespace PartSculptor
         {
             // Parse exactly the disk snapshot, never a GameDatabase node or MM cache.
             if (!string.Equals(Path.GetExtension(path), ".cfg", StringComparison.OrdinalIgnoreCase))
+            {
                 throw new InvalidOperationException("Expected an original .cfg file, not a database/cache: " + path);
+            }
+
             ConfigNode root = ConfigNode.Parse(snapshot);
-            if (root == null) throw new InvalidOperationException("Cannot parse original part config: " + path);
-            return root;
+            return root ?? throw new InvalidOperationException("Cannot parse original part config: " + path);
         }
 
         internal static ConfigNode FindOriginalPart(AvailablePart info, string path, ConfigNode root)
         {
-            ConfigNode[] candidates = root.name == "PART" ? new[] { root } : root.GetNodes("PART");
+            var candidates = root.name == "PART" ? new[] { root } : root.GetNodes("PART");
             ConfigNode result = null;
-            foreach (ConfigNode candidate in candidates)
+            foreach (var candidate in candidates)
             {
                 // KSP normalizes underscores in internal part names to dots.
                 string candidateName = candidate.GetValue("name");
                 if (string.IsNullOrEmpty(candidateName) ||
-                    !string.Equals(NormalizePartName(candidateName), NormalizePartName(info.name), StringComparison.Ordinal)) continue;
+                    !string.Equals(NormalizePartName(candidateName), NormalizePartName(info.name), StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
                 if (result != null)
+                {
                     throw new InvalidOperationException("More than one matching PART in original config: " + path);
+                }
+
                 result = candidate;
             }
-            if (result == null)
-                throw new InvalidOperationException("No matching literal PART block in original config: " + path + ". Use the loaded config for parts created or renamed by patches.");
-            return result;
+            return result ?? throw new InvalidOperationException("No matching literal PART block in original config: " + path + ". Use the loaded config for parts created or renamed by patches.");
         }
 
         // Locate direct PART display fields without reserializing the CFG (weld comments must survive).
         internal static Match[] PartDisplayFields(string text, string key)
         {
-            var fields = new List<Match>();
+            List<Match> fields = new List<Match>();
             int depth = 0;
             foreach (Match line in Regex.Matches(text, @"[^\r\n]+(?:\r?\n|$)"))
             {
                 string code = line.Value.Trim();
-                if (code.StartsWith("//", StringComparison.Ordinal)) continue;
+                if (code.StartsWith("//", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
                 if (code.IndexOf('=') >= 0)
                 {
-                    if (depth == 1 && Regex.IsMatch(code, @"^" + Regex.Escape(key) + @"\s*=")) fields.Add(line);
+                    if (depth == 1 && Regex.IsMatch(code, @"^" + Regex.Escape(key) + @"\s*="))
+                    {
+                        fields.Add(line);
+                    }
+
                     continue;
                 }
                 int comment = code.IndexOf("//", StringComparison.Ordinal);
-                if (comment >= 0) code = code.Substring(0, comment);
-                foreach (char ch in code) { if (ch == '{') ++depth; else if (ch == '}') --depth; }
+                if (comment >= 0)
+                {
+                    code = code.Substring(0, comment);
+                }
+
+                foreach (char ch in code)
+                {
+                    if (ch == '{')
+                    {
+                        ++depth;
+                    }
+                    else if (ch == '}')
+                    {
+                        --depth;
+                    }
+                }
             }
             return fields.ToArray();
         }
         internal static string ReadPartDisplayField(string text, string key)
         {
-            Match[] fields = PartDisplayFields(text, key);
-            if (fields.Length == 0) return null;
+            var fields = PartDisplayFields(text, key);
+            if (fields.Length == 0)
+            {
+                return null;
+            }
+
             string line = fields[0].Value;
             // Only whitespace-prefixed // marks an inline comment here; https:// is literal text.
             string value = line.Substring(line.IndexOf('=') + 1).Trim();
             int comment = value.IndexOf(" //", StringComparison.Ordinal);
-            if (comment >= 0) value = value.Substring(0, comment).TrimEnd();
+            if (comment >= 0)
+            {
+                value = value.Substring(0, comment).TrimEnd();
+            }
+
             return value;
         }
         internal static string SetPartDisplayField(string text, string key, string value)
         {
-            Match[] fields = PartDisplayFields(text, key);
+            var fields = PartDisplayFields(text, key);
             if (fields.Length == 0)
             {
-                Match opening = Regex.Match(text, @"(?m)^\s*PART\s*\{[ \t]*\r?\n");
-                if (!opening.Success) throw new InvalidOperationException("Cannot locate the PART opening for localization.");
-                return text.Insert(opening.Index + opening.Length, "\t" + key + " = " + value + Environment.NewLine);
+                var opening = Regex.Match(text, @"(?m)^\s*PART\s*\{[ \t]*\r?\n");
+                return !opening.Success
+                    ? throw new InvalidOperationException("Cannot locate the PART opening for localization.")
+                    : text.Insert(opening.Index + opening.Length, "\t" + key + " = " + value + Environment.NewLine);
             }
             for (int i = fields.Length - 1; i >= 0; --i)
             {

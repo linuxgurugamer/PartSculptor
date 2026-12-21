@@ -1,14 +1,14 @@
 // Editor window, navigation, help and configuration controls.
 using ClickThroughFix;
+
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
-using UnityEngine;
 
-using static PartSculptor.RegisterToolbar;
+using UnityEngine;
 
 namespace PartSculptor
 {
@@ -18,7 +18,11 @@ namespace PartSculptor
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void WeldParts()
         {
-            if (!initialized || IgnoreKerbalOrFlag || !HighLogic.LoadedSceneIsEditor) return;
+            if (!initialized || IgnoreKerbalOrFlag || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             string reason = WeldedPartExporter.WeldExclusionReason(part, WeldSettings.DefaultFreezeSolarPanels);
             if (reason != null)
             {
@@ -32,20 +36,20 @@ namespace PartSculptor
 
     internal static partial class WeldedPartExportWindow
     {
-        const int WindowId = 0x514347;
-        static ModulePartSculptor owner;
-        const int WeldIntroWindowId = 0x51434B;
-        const string WeldIntroLockId = "PartSculptor_WeldIntroModal";
+        private const int WindowId = 0x514347;
+        private static ModulePartSculptor owner;
+        private const int WeldIntroWindowId = 0x51434B;
+        private const string WeldIntroLockId = "PartSculptor_WeldIntroModal";
 
-        static bool HasWeldIntroAcknowledgment()
+        private static bool HasWeldIntroAcknowledgment()
         {
             return WeldSettings.HasIntroAcknowledgment(weldIntroAcknowledged);
         }
-        static void AcknowledgeWeldIntro()
+        private static void AcknowledgeWeldIntro()
         {
             weldIntroAcknowledged = true;
         }
-        static string LocalizedWeldIntro(string tag)
+        private static string LocalizedWeldIntro(string tag)
         {
             // A literal // in a CFG value can start a comment. Decode the tokens
             // only after KSP has loaded/localized the text. Support either form of newline.
@@ -53,7 +57,7 @@ namespace PartSculptor
                 .Replace("[[slash]]", "/").Replace("[[backslash]]", "\\")
                 .Replace("\\n", "\n").Replace("<bold>", "<b>").Replace("</bold>", "</b>");
         }
-        static void OpenWeldIntro(ModulePartSculptor module, Part anchor)
+        private static void OpenWeldIntro(ModulePartSculptor module, Part anchor)
         {
             owner = module;
             ClearPreview();
@@ -69,7 +73,7 @@ namespace PartSculptor
             InputLockManager.SetControlLock(WeldIntroLockId);
             weldIntroLocked = true;
         }
-        static void CloseWeldIntro()
+        private static void CloseWeldIntro()
         {
             weldIntroOpen = weldIntroChecked = weldIntroContinue = false;
             weldIntroReachedBottom = false;
@@ -83,14 +87,17 @@ namespace PartSculptor
         }
         internal static void CloseWeldIntroFor(ModulePartSculptor module)
         {
-            if (weldIntroOpen && owner == module) CloseFor(module);
+            if (weldIntroOpen && owner == module)
+            {
+                CloseFor(module);
+            }
         }
-        static void DrawWeldIntro()
+        private static void DrawWeldIntro()
         {
             float w = Mathf.Min(Screen.width, Mathf.Max(760f, Screen.width * .65f));
             float h = Mathf.Min(Screen.height, Mathf.Max(480f, Screen.height * .65f));
             weldIntroWindow = new Rect((Screen.width - w) * .5f, (Screen.height - h) * .5f, w, h);
-            GUISkin old = GUI.skin;
+            var old = GUI.skin;
             int oldDepth = GUI.depth;
             try
             {
@@ -101,7 +108,7 @@ namespace PartSculptor
             }
             finally { GUI.depth = oldDepth; GUI.skin = old; }
         }
-        static void DrawWeldIntroContent(int id)
+        private static void DrawWeldIntroContent(int id)
         {
             float width = Mathf.Max(1f, weldIntroWindow.width - 2f * Padding);
             // Twice the base body font size, without skin-imposed dimensions.
@@ -115,7 +122,7 @@ namespace PartSculptor
             Rect viewport = new Rect(Padding, TitleHeight, width, Mathf.Max(1f, toggleY - TitleHeight - 12f));
             // Measure the actual wrapped content, reserving room for the skin's
             // vertical scrollbar so a horizontal scrollbar cannot hide the last line.
-            GUIStyle scrollbar = GUI.skin.verticalScrollbar;
+            var scrollbar = GUI.skin.verticalScrollbar;
             float scrollReserve = Mathf.Max(24f, scrollbar.fixedWidth + scrollbar.margin.left + 1f);
             float textWidth = Mathf.Max(1f, width - scrollReserve);
             float textHeight = Mathf.Max(viewport.height, Styles.introText.CalcHeight(new GUIContent(weldIntroText), textWidth) + 8f);
@@ -128,10 +135,17 @@ namespace PartSculptor
             // Allow sub-pixel rounding at the bottom, but do not unlock a scrollable
             // notice at its initial position. Once reached, keep the footer unlocked.
             if (needsScroll && weldIntroScroll.y > 0f && weldIntroScroll.y >= maxScrollY - .5f)
+            {
                 weldIntroReachedBottom = true;
+            }
+
             bool canAcknowledge = !needsScroll || weldIntroReachedBottom;
             // A resize before reaching the bottom may make previously fitting text scrollable.
-            if (!canAcknowledge) weldIntroChecked = false;
+            if (!canAcknowledge)
+            {
+                weldIntroChecked = false;
+            }
+
             bool enabled = GUI.enabled;
             try
             {
@@ -140,7 +154,10 @@ namespace PartSculptor
                     checkSize, checkSize), weldIntroChecked, GUIContent.none, Styles.introToggle);
                 if (GUI.Button(new Rect(Padding + checkSize + checkGap, toggleY, labelWidth, toggleHeight),
                     acknowledgment, Styles.introToggleLabel))
+                {
                     weldIntroChecked = !weldIntroChecked;
+                }
+
                 GUI.enabled = enabled && canAcknowledge && weldIntroChecked && !weldIntroContinue;
                 const float okWidth = 120f;
                 if (GUI.Button(new Rect((weldIntroWindow.width - okWidth) * .5f, okY, okWidth, 32f),
@@ -152,13 +169,24 @@ namespace PartSculptor
                 }
             }
             finally { GUI.enabled = enabled; }
-            if (WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);
+            if (WindowCloseButton.Draw(weldIntroWindow))
+            {
+                CloseFor(owner);
+            }
         }
 
         internal static void OpenWeld(ModulePartSculptor module, Part anchor)
         {
-            if (weldIntroOpen) return;
-            if (WeldedRuntimeLoader.Busy) return;
+            if (weldIntroOpen)
+            {
+                return;
+            }
+
+            if (WeldedRuntimeLoader.Busy)
+            {
+                return;
+            }
+
             MorphedPartExportWindow.Close();
             if (!HasWeldIntroAcknowledgment())
             {
@@ -168,10 +196,14 @@ namespace PartSculptor
             owner = module;
             ClearPreview();
             weldCompleted = weldCompletionPending = false;
-            completedWeld = null; weldLiveLoad = null;
-            weldLiveStartError = null; weldLiveErrorScroll = Vector2.zero;
-            confirmRestart = false; restartError = null;
-            checkedWeldName = checkedWeldNameError = null; nextWeldNameCheck = 0f;
+            completedWeld = null;
+            weldLiveLoad = null;
+            weldLiveStartError = null;
+            weldLiveErrorScroll = Vector2.zero;
+            confirmRestart = false;
+            restartError = null;
+            checkedWeldName = checkedWeldNameError = null;
+            nextWeldNameCheck = 0f;
             confirmWeldWarning = false;
             ClearWeldCache();
             weldReStockInstalled = WeldedPartExporter.ReStockInstalled;
@@ -191,16 +223,32 @@ namespace PartSculptor
             try
             {
                 if (EditorLogic.fetch == null || EditorLogic.fetch.ship == null || anchor == null)
+                {
                     throw new InvalidOperationException("No editor vessel is available.");
-                var vesselParts = new HashSet<Part>(EditorLogic.fetch.ship.parts);
+                }
+
+                HashSet<Part> vesselParts = new HashSet<Part>(EditorLogic.fetch.ship.parts);
                 string exclusion = WeldedPartExporter.WeldExclusionReason(anchor, session.FreezeSolarPanels);
-                if (exclusion != null) throw new InvalidOperationException("Cannot weld reference part: " + exclusion);
+                if (exclusion != null)
+                {
+                    throw new InvalidOperationException("Cannot weld reference part: " + exclusion);
+                }
                 // Include blocked rows for explanation only; selection uses the eligible graph.
                 var connected = WeldedPartExporter.ConnectedWeldParts(anchor, vesselParts, true);
-                if (!connected.Contains(anchor)) throw new InvalidOperationException("Reference part is no longer attached to the vessel.");
-                foreach (Part candidate in EditorLogic.fetch.ship.parts)
+                if (!connected.Contains(anchor))
+                {
+                    throw new InvalidOperationException("Reference part is no longer attached to the vessel.");
+                }
+
+                foreach (var candidate in EditorLogic.fetch.ship.parts)
+                {
                     if (candidate != null && connected.Contains(candidate) &&
-                        !WeldedPartExporter.HideWeldCandidate(candidate, session.FreezeSolarPanels)) session.AddCandidate(candidate);
+                        !WeldedPartExporter.HideWeldCandidate(candidate, session.FreezeSolarPanels))
+                    {
+                        session.AddCandidate(candidate);
+                    }
+                }
+
                 session.SelectedParts.Add(anchor);
                 session.PartName = PartExportPaths.SuggestName(anchor.partInfo.name, PartExportKind.Welded);
                 session.PartTitle = "Welded " + (string.IsNullOrWhiteSpace(anchor.partInfo.title) ? session.PartName : anchor.partInfo.title);
@@ -210,11 +258,15 @@ namespace PartSculptor
             FitWindowToScreen();
         }
 
-        static bool DrawWeldHatches(GUIStyle wrap)
+        private static bool DrawWeldHatches(GUIStyle wrap)
         {
             var weldHatches = session.Plan.Hatches;
             var referenceWeldHatch = session.Plan.ReferenceHatch;
-            if (RemoveWeldIVAAndCrew || weldHatches.Count == 0) return false;
+            if (RemoveWeldIVAAndCrew || weldHatches.Count == 0)
+            {
+                return false;
+            }
+
             if (referenceWeldHatch != null)
             {
                 bool unsupported = !StaticMuWriter.CanExportWeldHatch(referenceWeldHatch);
@@ -222,11 +274,11 @@ namespace PartSculptor
                 return unsupported;
             }
             GUILayout.Label(weldHatches.Count == 1 ? "Hatch available on another part:" : "Multiple hatches found. Select which hatch to retain. All other airlock triggers will be removed from the welded model.", wrap);
-            GUIStyle checkboxStyle = HatchCheckboxStyle();
-            GUIStyle labelStyle = HatchToggleStyle();
+            var checkboxStyle = HatchCheckboxStyle();
+            var labelStyle = HatchToggleStyle();
             for (int i = 0; i < weldHatches.Count; ++i)
             {
-                Collider hatch = weldHatches[i];
+                var hatch = weldHatches[i];
                 bool chosen = session.SelectedHatch == hatch;
                 bool wasEnabled = GUI.enabled;
                 GUI.enabled = wasEnabled && StaticMuWriter.CanExportWeldHatch(hatch);
@@ -246,14 +298,17 @@ namespace PartSculptor
                 }
             }
             if (session.SelectedHatch == null)
+            {
                 GUILayout.Label("Select one hatch before previewing or exporting.", wrap);
+            }
+
             return !StaticMuWriter.CanExportWeldHatch(session.SelectedHatch);
         }
-        static GUIStyle HatchCheckboxStyle()
+        private static GUIStyle HatchCheckboxStyle()
         {
             return Styles.hatchCheckboxStyle;
         }
-        static GUIStyle HatchToggleStyle()
+        private static GUIStyle HatchToggleStyle()
         {
             // This is a text label, not a toggle. Never stretch the skin's
             // checkbox textures behind the entire row or wrapped label.
@@ -261,38 +316,57 @@ namespace PartSculptor
             return style;
         }
 
-        static void OpenWeldFuelConfig()
+        private static void OpenWeldFuelConfig()
         {
             try
             {
-                if (session.RemoveFunctionality) throw new InvalidOperationException("Fuel switch configuration requires a functional weld.");
-                if (session.EditedConfig != null) throw new InvalidOperationException("Reset manual config preview edits to generated before configuring welded fuel.");
+                if (session.RemoveFunctionality)
+                {
+                    throw new InvalidOperationException("Fuel switch configuration requires a functional weld.");
+                }
+
+                if (session.EditedConfig != null)
+                {
+                    throw new InvalidOperationException("Reset manual config preview edits to generated before configuring welded fuel.");
+                }
+
                 RefreshWeldCache();
                 var draft = session.GetPlan();
-                if (!draft.CanConfigureFuel) throw new InvalidOperationException("Review the weld before editing fuel.");
+                if (!draft.CanConfigureFuel)
+                {
+                    throw new InvalidOperationException("Review the weld before editing fuel.");
+                }
+
                 string basis = draft.FuelBasis;
                 string snapshot = string.Equals(session.FuelBasis, basis, StringComparison.Ordinal) ? weldFuelSnapshot : null;
                 var editingSession = session;
-                Part anchor = session.ReferencePart;
+                var anchor = session.ReferencePart;
                 FuelSwitchConfigurator.EditorWindow.OpenForWeldedPart(anchor, basis, snapshot, (blocks, savedSnapshot) =>
                 {
                     if (owner == null || session != editingSession || session.ReferencePart != anchor || session.RemoveFunctionality ||
                         session.EditedConfig != null || session.RefreshLiveState() || session.Revision != draft.SessionRevision)
+                    {
                         throw new InvalidOperationException("Weld changed during fuel editing. Reopen Fuel Switch Configurator.");
+                    }
+
                     session.ValidateFuelCandidate(blocks, basis);
                     string display = WeldedPartExporter.FormatSavedWeldFuelConfig(blocks, session.PartName);
-                    session.FuelSwitchConfig = blocks; weldFuelSnapshot = savedSnapshot; session.FuelBasis = basis; weldFuelDisplay = display;
+                    session.FuelSwitchConfig = blocks;
+                    weldFuelSnapshot = savedSnapshot;
+                    session.FuelBasis = basis;
+                    weldFuelDisplay = display;
                     session.Invalidate();
                     ClearPreview();
-                    failed = false; status = "Saved fuel configuration for the pending welded part.";
+                    failed = false;
+                    status = "Saved fuel configuration for the pending welded part.";
                 }, window);
             }
             catch (Exception ex) { failed = true; status = ex.Message; requestedWeldTab = WeldTab.Errors; }
         }
-        static void DrawWeldComplete(int id)
+        private static void DrawWeldComplete(int id)
         {
-            GUIStyle wrap = Styles.centeredWrapLabel; 
-            GUIStyle restart = Styles.restartStyle; 
+            var wrap = Styles.centeredWrapLabel;
+            var restart = Styles.restartStyle;
 
             float bodyWidth = window.width - 2f * Padding;
             GUI.Label(new Rect(Padding, TitleHeight, bodyWidth, 65f), status, wrap);
@@ -307,9 +381,9 @@ namespace PartSculptor
             {
                 // Keep the report request ahead of potentially long exception text.
                 // Scroll within this area so the existing action buttons remain visible.
-                GUIStyle errorStyle = Styles.invalidNameUpperLeftStyle;
+                var errorStyle = Styles.invalidNameUpperLeftStyle;
 
-                GUIStyle detailStyle = Styles.detailStyle;
+                var detailStyle = Styles.detailStyle;
 
                 string instructions = LocalizedWeldIntro("#PartSculptor_WeldInsert_BugReport") +
                     "\n" + WeldedPartExporter.WeldIssueUrl;
@@ -340,7 +414,10 @@ namespace PartSculptor
             {
                 weldLiveStartError = null;
                 weldLiveErrorScroll = Vector2.zero;
-                try { weldLiveLoad = WeldedRuntimeLoader.InsertWeldedPart(completedWeld.PartName, completedWeld.Destination); }
+                try
+                {
+                    weldLiveLoad = WeldedRuntimeLoader.InsertWeldedPart(completedWeld.PartName, completedWeld.Destination);
+                }
                 catch (Exception ex)
                 {
                     weldLiveStartError = "Live loading failed: " + ex.GetBaseException().Message +
@@ -350,32 +427,52 @@ namespace PartSculptor
             }
             GUI.enabled = enabled && !loading;
             if (confirmRestart)
+            {
                 GUI.Label(new Rect(Padding, window.height - FooterHeight - 88f, bodyWidth, 80f),
                     "Restart KSP now? Save your craft first. Unsaved editor changes may be lost.", wrap);
+            }
             else if (!string.IsNullOrEmpty(restartError))
+            {
                 GUI.Label(new Rect(Padding, window.height - FooterHeight - 88f, bodyWidth, 80f), restartError, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
+            }
+
             float y = window.height - FooterHeight + 5f, h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (window.width - 3f * Padding) / 2f);
             if (GUI.Button(new Rect(Padding, y, w, h), confirmRestart ? "Confirm restart" : "Restart game..."))
             {
-                if (!confirmRestart) { confirmRestart = true; restartError = null; }
+                if (!confirmRestart)
+                {
+                    confirmRestart = true;
+                    restartError = null;
+                }
                 else
                 {
                     confirmRestart = false;
-                    try { WeldedPartsWindow.RestartGame(); }
+                    try
+                    {
+                        WeldedPartsWindow.RestartGame();
+                    }
                     catch (Exception ex) { restartError = "Could not restart KSP: " + ex.Message; }
                 }
             }
             if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? "Cancel" : "Close") | WindowCloseButton.Draw(window))
             {
-                if (confirmRestart) confirmRestart = false;
-                else { owner = null; ClearPreview(); ClearWeldCache(); }
+                if (confirmRestart)
+                {
+                    confirmRestart = false;
+                }
+                else
+                {
+                    owner = null;
+                    ClearPreview();
+                    ClearWeldCache();
+                }
             }
             GUI.enabled = enabled;
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
 
-        static void DrawWeldModuleContents(GUIStyle wrap)
+        private static void DrawWeldModuleContents(GUIStyle wrap)
         {
             // Defer expensive source/config inspection and row changes to Layout.
             if (Event.current.type == EventType.Layout)
@@ -394,13 +491,19 @@ namespace PartSculptor
             {
                 GUILayout.Label("Filter:", GUILayout.ExpandWidth(false));
                 weldModuleFilterInput = GUILayout.TextField(weldModuleFilterInput, GUILayout.Width(300));
-                if (GUILayout.Button("Clear", GUILayout.ExpandWidth(false))) weldModuleFilterInput = "";
+                if (GUILayout.Button("Clear", GUILayout.ExpandWidth(false)))
+                {
+                    weldModuleFilterInput = "";
+                }
             }
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Refresh modules", GUILayout.Width(250)))
+                {
                     RequestWeldRefresh();
+                }
+
                 GUILayout.FlexibleSpace();
             }
             GUILayout.Label(weldShowPartModules ?
@@ -414,19 +517,37 @@ namespace PartSculptor
             }
 
             if (session.EditedConfig != null && session.SavedRevision != session.Revision)
+            {
                 GUILayout.Label("Module settings changed. Reset the saved config preview to generated and review your edits.", wrap);
-            if (weldModules == null) return;
+            }
+
+            if (weldModules == null)
+            {
+                return;
+            }
+
             GUILayout.Label("Source = chosen config definitions; additional = loaded or live modules not represented by that count; excluded = modules on selected parts removed by Weld Settings. Final = exported config definitions, not a guarantee of runtime functionality.", wrap);
-            if (session.EditedConfig != null && weldModules.HasFinal) GUILayout.Label("Final counts use the saved config preview edits.", wrap);
+            if (session.EditedConfig != null && weldModules.HasFinal)
+            {
+                GUILayout.Label("Final counts use the saved config preview edits.", wrap);
+            }
+
             if (!string.IsNullOrEmpty(weldModulesError))
+            {
                 GUILayout.Label("Final module list unavailable: " + weldModulesError + " Source modules are shown below; their final status is unknown.", wrap);
-            foreach (string note in weldModules.Notes) GUILayout.Label(note, wrap);
+            }
+
+            foreach (string note in weldModules.Notes)
+            {
+                GUILayout.Label(note, wrap);
+            }
+
             if (weldShowPartModules)
             {
                 DrawWeldPartModules(wrap);
                 return;
             }
-            var visibleRows = weldModules.Rows.Where(r => r.Name.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            List<WeldModuleAuditRow> visibleRows = weldModules.Rows.Where(r => r.Name.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             GUILayout.Label("Showing " + visibleRows.Count + " of " + weldModules.Rows.Count + " module types.", wrap);
             if (weldModules.HasFinal)
             {
@@ -434,28 +555,45 @@ namespace PartSculptor
                 GUILayout.Label("Included in final weld (" + visibleRows.Count(r => r.Final > 0) + " module types, " + visibleRows.Sum(r => r.Final) + " definitions)", GUI.skin.box);
                 GUILayout.Space(10f);
                 foreach (var row in visibleRows.Where(r => r.Final > 0))
+                {
                     DrawWeldModuleRow(row, true, wrap);
+                }
+
                 GUILayout.Space(20f);
                 GUILayout.Label("Not included in final weld (" + visibleRows.Count(r => r.Final == 0) + " module types)", GUI.skin.box);
                 GUILayout.Space(10f);
                 foreach (var row in visibleRows.Where(r => r.Final == 0))
+                {
                     DrawWeldModuleRow(row, true, wrap);
+                }
             }
             else
             {
                 GUILayout.Label("Source modules (final status unknown)", GUI.skin.box);
-                foreach (var row in visibleRows) DrawWeldModuleRow(row, false, wrap);
+                foreach (var row in visibleRows)
+                {
+                    DrawWeldModuleRow(row, false, wrap);
+                }
             }
-            if (weldModules.Rows.Count == 0) GUILayout.Label("No module definitions found.", wrap);
-            else if (visibleRows.Count == 0) GUILayout.Label("No modules match the filter.", wrap);
+            if (weldModules.Rows.Count == 0)
+            {
+                GUILayout.Label("No module definitions found.", wrap);
+            }
+            else if (visibleRows.Count == 0)
+            {
+                GUILayout.Label("No modules match the filter.", wrap);
+            }
         }
-        static void DrawWeldPartModules(GUIStyle wrap)
+        private static void DrawWeldPartModules(GUIStyle wrap)
         {
             GUILayout.Space(16f);
             using (new GUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("Show modules for all parts"))
+                {
                     requestedCollapsedModuleParts.Clear();
+                }
+
                 if (GUILayout.Button("Hide modules for all parts"))
                 {
                     requestedCollapsedModuleParts.Clear();
@@ -466,14 +604,22 @@ namespace PartSculptor
             int shown = 0;
             bool firstVisiblePart = true;
 
-            var partHeading = Styles.partHeadingStyle; 
+            var partHeading = Styles.partHeadingStyle;
 
             foreach (var partRow in weldModules.Parts)
             {
                 var visible = partRow.Modules.Where(m => m.Name.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0 ||
                     partRow.Label.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
-                if (visible.Length == 0 && weldModuleFilter.Length != 0) continue;
-                if (!firstVisiblePart) GUILayout.Space(16f);
+                if (visible.Length == 0 && weldModuleFilter.Length != 0)
+                {
+                    continue;
+                }
+
+                if (!firstVisiblePart)
+                {
+                    GUILayout.Space(16f);
+                }
+
                 firstVisiblePart = false;
                 bool expanded = !weldCollapsedModuleParts.Contains(partRow.Part);
                 using (new GUILayout.HorizontalScope())
@@ -482,18 +628,31 @@ namespace PartSculptor
                         HatchCheckboxStyle(), GUILayout.Width(24f), GUILayout.Height(24f));
                     if (requestedExpanded != expanded)
                     {
-                        if (requestedExpanded) requestedCollapsedModuleParts.Remove(partRow.Part);
-                        else requestedCollapsedModuleParts.Add(partRow.Part);
+                        if (requestedExpanded)
+                        {
+                            requestedCollapsedModuleParts.Remove(partRow.Part);
+                        }
+                        else
+                        {
+                            requestedCollapsedModuleParts.Add(partRow.Part);
+                        }
                     }
                     GUILayout.Label(partRow.Label + (partRow.Effective ? "" : " (excluded by weld options)"), partHeading, GUILayout.ExpandWidth(true));
                 }
-                if (!expanded) continue;
+                if (!expanded)
+                {
+                    continue;
+                }
                 // Indent the entire module section without shifting the part heading
                 // or the right edge of the ignore checkboxes.
                 GUILayout.BeginHorizontal();
                 GUILayout.Space(48f);
                 GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-                if (visible.Length == 0) GUILayout.Label("No modules on this part.", wrap);
+                if (visible.Length == 0)
+                {
+                    GUILayout.Label("No modules on this part.", wrap);
+                }
+
                 foreach (var instance in visible)
                 {
                     ++shown;
@@ -501,8 +660,15 @@ namespace PartSculptor
                     bool hasError = session.Plan.TryModuleError(partRow.Part, instance.Name, out error);
                     bool ignoredType = WeldInstanceIgnores.IsTypeIgnored(instance.Name, session.IgnoredModules);
                     bool ignored = session.IgnoredInstances.Contains(partRow.Part, instance.Name, instance.Ordinal);
-                    if (ignored || ignoredType) hasError = false;
-                    if (instance.Decision != null && !instance.Decision.ParticipatesInValidation) hasError = false;
+                    if (ignored || ignoredType)
+                    {
+                        hasError = false;
+                    }
+
+                    if (instance.Decision != null && !instance.Decision.ParticipatesInValidation)
+                    {
+                        hasError = false;
+                    }
                     //var style = hasError ? InvalidNameStyle(wrap) : ModuleStatusStyle(instance.Name, wrap);
                     var style = hasError ? Styles.invalidNameStyle : Styles.moduleStatusStyle; // ModuleStatusStyle(instance.Name, wrap);
                     GUILayout.BeginVertical(GUI.skin.box);
@@ -516,11 +682,22 @@ namespace PartSculptor
                     var decision = instance.Decision;
                     string state = decision == null ? "Final status unknown" : decision.Action + " — " + decision.Reason;
                     if (decision != null && decision.MergeTarget != null)
+                    {
                         state += " (source #" + decision.MergeTarget.SourceId + ", slot " +
                             decision.MergeTarget.OriginalModuleIndex + ")";
+                    }
+
                     GUILayout.Label((instance.Configured ? "Source config" : "Additional loaded/live module") + " — " + state, style);
-                    if (!string.IsNullOrEmpty(instance.Detail)) GUILayout.Label(instance.Detail, style);
-                    if (hasError) GUILayout.Label(error, style);
+                    if (!string.IsNullOrEmpty(instance.Detail))
+                    {
+                        GUILayout.Label(instance.Detail, style);
+                    }
+
+                    if (hasError)
+                    {
+                        GUILayout.Label(error, style);
+                    }
+
                     GUILayout.EndVertical();
                 }
                 GUILayout.EndVertical();
@@ -529,55 +706,90 @@ namespace PartSculptor
             GUILayout.Label("Showing " + shown + " of " + session.Plan.Modules.Count(m => m.Owner.Selected) + " source module instances.", wrap);
             GUILayout.Label("Status reflects the generated source plan. Generated-only modules and final totals (including fuel setup and manual preview edits) are shown in the grouped view. Merged source modules may contribute to a single exported definition.", wrap);
         }
-        static void DrawWeldModuleRow(WeldModuleAuditRow row, bool hasFinal, GUIStyle wrap)
+        private static void DrawWeldModuleRow(WeldModuleAuditRow row, bool hasFinal, GUIStyle wrap)
         {
             string counts = "Source: " + row.Source + "; additional: " + row.Additional + "; excluded: " + row.Excluded;
             int individuallyIgnored = session.Plan.Modules.Count(m => m.Owner.Selected && m.ModuleName == row.Name &&
                 session.IgnoredInstances.Contains(m.Owner.Part, m.ModuleName, m.Occurrence));
-            if (individuallyIgnored != 0) counts += "; individually ignored: " + individuallyIgnored;
+            if (individuallyIgnored != 0)
+            {
+                counts += "; individually ignored: " + individuallyIgnored;
+            }
+
             if (hasFinal)
             {
                 counts += "; final: " + row.Final;
-                if (row.Conditional > 0) counts += " (" + row.Conditional + " conditional)";
-                if (row.Final > 0 && row.Source + row.Additional == 0) counts += "; generated or added";
-                else if (row.Final > 0 && row.Final < row.Source + row.Additional) counts += "; some source instances merged, replaced or omitted";
+                if (row.Conditional > 0)
+                {
+                    counts += " (" + row.Conditional + " conditional)";
+                }
+
+                if (row.Final > 0 && row.Source + row.Additional == 0)
+                {
+                    counts += "; generated or added";
+                }
+                else if (row.Final > 0 && row.Final < row.Source + row.Additional)
+                {
+                    counts += "; some source instances merged, replaced or omitted";
+                }
                 else if (row.Final == 0)
                 {
                     counts += "; no final definition";
-                    if (row.Source + row.Additional == 0 && row.Excluded > 0) counts += " (source parts excluded)";
-                    else if (session.RemoveFunctionality) counts += " (static snapshot)";
-                    else if (row.Source == 0 && row.Additional > 0) counts += " (not in chosen config source)";
+                    if (row.Source + row.Additional == 0 && row.Excluded > 0)
+                    {
+                        counts += " (source parts excluded)";
+                    }
+                    else if (session.RemoveFunctionality)
+                    {
+                        counts += " (static snapshot)";
+                    }
+                    else if (row.Source == 0 && row.Additional > 0)
+                    {
+                        counts += " (not in chosen config source)";
+                    }
                 }
             }
             string moduleError;
             bool hasError = session.Plan.TryModuleError(null, row.Name, out moduleError);
             bool ignored = WeldInstanceIgnores.IsTypeIgnored(row.Name, session.IgnoredModules);
-            if (ignored) hasError = false;
+            if (ignored)
+            {
+                hasError = false;
+            }
             //var rowStyle = hasError ? InvalidNameStyle(wrap) : ModuleStatusStyle(row.Name, wrap);
             var rowStyle = hasError ? Styles.invalidNameBoldStyle : Styles.moduleStatusBoldStyle; // ModuleStatusStyle(row.Name, wrap);
             GUILayout.BeginVertical(GUI.skin.box);
 
             GUILayout.Label(row.Name, rowStyle, GUILayout.ExpandWidth(true));
-            
+
             bool chosen = DrawModuleIgnoreControl(row.Name, ignored, false, hasError);
             if (chosen != ignored)
             {
-                if (chosen) session.IgnoredModules.Add(row.Name);
+                if (chosen)
+                {
+                    session.IgnoredModules.Add(row.Name);
+                }
                 else
                 {
                     session.IgnoredModules.Remove(row.Name);
                     if (WeldRules.IsControlSurfaceGroup(row.Name))
+                    {
                         session.IgnoredModules.RemoveWhere(WeldRules.IsControlSurfaceGroup);
+                    }
                 }
                 WeldModuleIgnoreChanged();
             }
             GUILayout.Label(counts + (ignored ? "; ignored by user" : ""), rowStyle);
-            if (hasError) GUILayout.Label(moduleError, rowStyle);
+            if (hasError)
+            {
+                GUILayout.Label(moduleError, rowStyle);
+            }
+
             GUILayout.EndVertical();
         }
         // Reserve a separate line for the switch in both views. A text toggle
         // remains readable even in skins with invisible empty checkbox textures.
-        static bool DrawModuleIgnoreControl(string type, bool ignored, bool ignoredType, bool hasError)
+        private static bool DrawModuleIgnoreControl(string type, bool ignored, bool ignoredType, bool hasError)
         {
             bool required = type == "Welded" || type == "(unnamed)";
             bool enabled = GUI.enabled;
@@ -600,7 +812,7 @@ namespace PartSculptor
         }
         // Lightweight renderer for the guide's Markdown subset. Cache parsed text
         // on opening the Instructions tab instead of doing disk I/O on every OnGUI pass.
-        static string FormatWeldInstructionInline(string text)
+        private static string FormatWeldInstructionInline(string text)
         {
             // Don't let angle-bracket markup from the file become Unity rich text.
             text = text.Replace("<", "\uFF1C").Replace(">", "\uFF1E");
@@ -609,7 +821,7 @@ namespace PartSculptor
             text = Regex.Replace(text, @"\u0060([^\u0060]+)\u0060", "$1");
             return text;
         }
-        static void LoadWeldInstructions()
+        private static void LoadWeldInstructions()
         {
             weldInstructionLines = new List<WeldInstructionLine>();
             weldInstructionsError = null;
@@ -621,12 +833,14 @@ namespace PartSculptor
                     string line = raw.Trim();
                     var heading = Regex.Match(line, @"^(#{1,6})\s+(.+)$");
                     int level = heading.Success ? heading.Groups[1].Value.Length : 0;
-                    if (heading.Success) line = heading.Groups[2].Value.Trim();
-                    else line = Regex.Replace(line, @"^[-+*]\s+", "• ");
+                    line = heading.Success ? heading.Groups[2].Value.Trim() : Regex.Replace(line, @"^[-+*]\s+", "• ");
+
                     weldInstructionLines.Add(new WeldInstructionLine { Heading = level, Text = FormatWeldInstructionInline(line) });
                 }
                 if (!weldInstructionLines.Any(line => !string.IsNullOrWhiteSpace(line.Text)))
+                {
                     weldInstructionsError = "Welding instructions file is empty: " + WeldingInstructionsFile;
+                }
             }
             catch (Exception ex)
             {
@@ -634,33 +848,49 @@ namespace PartSculptor
                 weldInstructionsError = "Cannot load welding instructions from " + WeldingInstructionsFile + ": " + ex.Message;
             }
         }
-        static void DrawWeldInstructions(GUIStyle wrap)
+        private static void DrawWeldInstructions(GUIStyle wrap)
         {
             bool hidden = ScaleUserSettings.HideWeldingInstructions;
             bool chosen = GUILayout.Toggle(hidden, "Hide welding help button");
             if (chosen != hidden)
+            {
                 ScaleSettingsWindow.SetHideWeldingInstructionsFromWelder(chosen, out weldInstructionsPreferenceError);
+            }
+
             GUILayout.Label(weldInstructionsPreferenceError ?? "Takes effect after closing the welding window. Re-enable in Settings.",
                 string.IsNullOrEmpty(weldInstructionsPreferenceError) ? wrap : Styles.invalidNameStyle); // InvalidNameStyle(wrap));
             GUILayout.Space(8f);
             if (Event.current.type == EventType.Layout && weldInstructionLines == null)
+            {
                 LoadWeldInstructions();
-            if (weldInstructionLines == null) return;
+            }
+
+            if (weldInstructionLines == null)
+            {
+                return;
+            }
+
             if (!string.IsNullOrEmpty(weldInstructionsError))
             {
                 GUILayout.Label(weldInstructionsError, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
                 return;
             }
-            var body = Styles.bodyStyle; 
-            var title = Styles.titleStyle; 
+            var body = Styles.bodyStyle;
+            var title = Styles.titleStyle;
             var heading = Styles.headingStyle;
-            foreach (WeldInstructionLine line in weldInstructionLines)
+            foreach (var line in weldInstructionLines)
             {
-                if (string.IsNullOrEmpty(line.Text)) GUILayout.Space(8f);
-                else GUILayout.Label(line.Text, line.Heading == 1 ? title : line.Heading > 1 ? heading : body, GUILayout.ExpandWidth(true));
+                if (string.IsNullOrEmpty(line.Text))
+                {
+                    GUILayout.Space(8f);
+                }
+                else
+                {
+                    GUILayout.Label(line.Text, line.Heading == 1 ? title : line.Heading > 1 ? heading : body, GUILayout.ExpandWidth(true));
+                }
             }
         }
-        static void DrawWeldModWarnings(GUIStyle wrap, GUIStyle warning)
+        private static void DrawWeldModWarnings(GUIStyle wrap, GUIStyle warning)
         {
             GUILayout.Label("It is recommended to remove the mods listed below before welding.", warning);
             GUILayout.Label("Restart KSP after removing either mod so that its patches and loaded assets are no longer active.", wrap);
@@ -669,7 +899,10 @@ namespace PartSculptor
                 GUILayout.Space(8f);
                 GUILayout.Label("ReStock is installed", warning);
                 GUILayout.Label("ReStock replaces part models and textures, which can cause problems when welding.", wrap);
-                if (WeldSettings.RequirePatchedConfigForReStock) GUILayout.Label("If ReStock is installed, the configs used will be those generated AFTER ModuleManager has modified them.", wrap);
+                if (WeldSettings.RequirePatchedConfigForReStock)
+                {
+                    GUILayout.Label("If ReStock is installed, the configs used will be those generated AFTER ModuleManager has modified them.", wrap);
+                }
             }
             if (weldFreeIVAInstalled && WeldSettings.WarnFreeIVA)
             {
@@ -679,7 +912,7 @@ namespace PartSculptor
             }
         }
 
-        static bool Fold(Section id, string label, string summary, int errors = 0, int warnings = 0)
+        private static bool Fold(Section id, string label, string summary, int errors = 0, int warnings = 0)
         {
             bool open = expanded.Contains(id);
             var foldStyle = Styles.foldStyle;
@@ -696,13 +929,28 @@ namespace PartSculptor
                 }
             }
             string caption = (open ? "−  " : "+  ") + label + (string.IsNullOrEmpty(summary) ? "" : "  —  " + summary);
-            if (errors > 0) caption += "  •  " + errors + " error(s)";
-            if (warnings > 0) caption += "  •  " + warnings + " warning(s)";
+            if (errors > 0)
+            {
+                caption += "  •  " + errors + " error(s)";
+            }
+
+            if (warnings > 0)
+            {
+                caption += "  •  " + warnings + " warning(s)";
+            }
+
             GUILayout.Space(5f);
 
             if (GUILayout.Button(caption, foldStyle, GUILayout.ExpandWidth(true), GUILayout.MinHeight(30f)))
             {
-                if (open) nextExpanded.Remove(id); else nextExpanded.Add(id);
+                if (open)
+                {
+                    nextExpanded.Remove(id);
+                }
+                else
+                {
+                    nextExpanded.Add(id);
+                }
             }
             if (focusSection == id && Event.current.type == EventType.Repaint)
             {
@@ -712,7 +960,7 @@ namespace PartSculptor
             return open;
         }
 
-        static GUIStyle WeldActionStyle(string left, string right, out float width, out float height)
+        private static GUIStyle WeldActionStyle(string left, string right, out float width, out float height)
         {
             var style = Styles.weldActionStyle;
 
@@ -725,7 +973,7 @@ namespace PartSculptor
         }
 
 
-        static void DrawSettings(GUIStyle wrap, GUIStyle warning, HashSet<Part> parts, bool hasCompounds, bool hasSeparators,
+        private static void DrawSettings(GUIStyle wrap, GUIStyle warning, HashSet<Part> parts, bool hasCompounds, bool hasSeparators,
             bool hatchError, bool wheelError, bool canFuel, string error, string titleError)
         {
             //EnsureStyles(); // temporary
@@ -734,10 +982,22 @@ namespace PartSculptor
             if (Event.current.type == EventType.Layout)
             {
                 bool decision = draft.Selection.NeedCompound || draft.Selection.NeedSeparator;
-                if (wheelError && !needWheel) nextExpanded.Add(Section.Special);
+                if (wheelError && !needWheel)
+                {
+                    nextExpanded.Add(Section.Special);
+                }
+
                 needWheel = wheelError;
-                if (decision && !needCompound) nextExpanded.Add(Section.Special);
-                if (hatchError && !needHatch) nextExpanded.Add(Section.Crew);
+                if (decision && !needCompound)
+                {
+                    nextExpanded.Add(Section.Special);
+                }
+
+                if (hatchError && !needHatch)
+                {
+                    nextExpanded.Add(Section.Crew);
+                }
+
                 needCompound = decision;
                 needHatch = hatchError;
                 expanded.Clear();
@@ -748,10 +1008,16 @@ namespace PartSculptor
             {
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Expand all", GUILayout.Width(120)))
+                {
                     nextExpanded.UnionWith(Enum.GetValues(typeof(Section)).Cast<Section>());
+                }
+
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("Collapse all", GUILayout.Width(120)))
+                {
                     nextExpanded.Clear();
+                }
+
                 GUILayout.FlexibleSpace();
             }
 
@@ -770,12 +1036,17 @@ namespace PartSculptor
                         GUILayout.Label("New part name (letters, numbers, underscores and dashes only)", wrap);
                         error = WeldNameError();
                         string inputName =
-                            GUILayout.TextField(session.PartName, 80, error == null ? GUI.skin.textField :Styles.invalidNameTextStyle /* InvalidNameStyle(GUI.skin.textField) */, GUILayout.Width(500));
-                        if (session.PartName != inputName) { session.PartName = inputName; session.Invalidate(); DeferWeldTextBuild(); }
+                            GUILayout.TextField(session.PartName, 80, error == null ? GUI.skin.textField : Styles.invalidNameTextStyle /* InvalidNameStyle(GUI.skin.textField) */, GUILayout.Width(500));
+                        if (session.PartName != inputName)
+                        {
+                            session.PartName = inputName;
+                            session.Invalidate();
+                            DeferWeldTextBuild();
+                        }
                         error = WeldNameError();
                         GUILayout.Label("Part title (display name in the VAB/SPH)", wrap);
                         titleError = WeldedPartExporter.WeldTitleError(session.PartTitle);
-                        GUIStyle titleStyle = titleError == null ? Styles.validTitleStyle : Styles.invalidNameTextStyle;
+                        var titleStyle = titleError == null ? Styles.validTitleStyle : Styles.invalidNameTextStyle;
 
 
                         string newTitle = GUILayout.TextField(session.PartTitle, titleStyle, GUILayout.Width(500));
@@ -789,7 +1060,9 @@ namespace PartSculptor
 
                         GUILayout.Label("Config source for all selected parts:", wrap);
                         if (weldRequiresPatchedConfig)
+                        {
                             GUILayout.Label(weldReStockInstalled ? "After ModuleManager patches (required: ReStock installed)" : "After ModuleManager patches (required: ReStock model in the weld)", wrap);
+                        }
                         else
                         {
                             int configSource;
@@ -811,7 +1084,8 @@ namespace PartSculptor
                             {
                                 session.UseOriginalConfig = configSource == 0;
                                 session.IgnoredInstances.Clear();
-                                session.Invalidate(); confirmWeldWarning = false;
+                                session.Invalidate();
+                                confirmWeldWarning = false;
                                 // A preview saved under the other source must never be displayed or exported.
                                 ClearPreview();
                                 failed = false;
@@ -829,12 +1103,21 @@ namespace PartSculptor
                             confirmWeldWarning = false;
                         }
                         if (session.SaveAsSubassembly)
+                        {
                             GUILayout.Label("After exporting, click Insert subassembly (experimental) to save it in the current game's Subassemblies. The underlying PART and model must remain in GameData. Save your craft first. Do not restart before insertion succeeds.", wrap);
+                        }
+
                         GUILayout.Label("Advanced settings control which comments are kept. Live geometry, resources, mass, cost and crew are combined from the vessel.", wrap, GUILayout.Width(boxWidth - 20));
 
-                        if (error != null) GUILayout.Label(error, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
-                        if (titleError != null) GUILayout.Label(titleError, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
+                        if (error != null)
+                        {
+                            GUILayout.Label(error, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
+                        }
 
+                        if (titleError != null)
+                        {
+                            GUILayout.Label(titleError, Styles.invalidNameStyle); // InvalidNameStyle(wrap));
+                        }
                     }
                 }
             }
@@ -852,9 +1135,21 @@ namespace PartSculptor
                         int mode = !session.RemoveFunctionality ? 0 : session.KeepIVAAndCrew ? 1 : 2;
                         // Only a positive transition can change mode. Clicking the active toggle leaves it checked.
                         int chosen = mode;
-                        if (GUILayout.Toggle(mode == 0, "Retain functional modules") && mode != 0) chosen = 0;
-                        if (GUILayout.Toggle(mode == 1, "Remove functional modules, leave IVA and crew") && mode != 1) chosen = 1;
-                        if (GUILayout.Toggle(mode == 2, "Remove functional modules, IVA and crew (static snapshot)") && mode != 2) chosen = 2;
+                        if (GUILayout.Toggle(mode == 0, "Retain functional modules") && mode != 0)
+                        {
+                            chosen = 0;
+                        }
+
+                        if (GUILayout.Toggle(mode == 1, "Remove functional modules, leave IVA and crew") && mode != 1)
+                        {
+                            chosen = 1;
+                        }
+
+                        if (GUILayout.Toggle(mode == 2, "Remove functional modules, IVA and crew (static snapshot)") && mode != 2)
+                        {
+                            chosen = 2;
+                        }
+
                         if (chosen != mode)
                         {
                             session.RemoveFunctionality = chosen != 0;
@@ -881,17 +1176,40 @@ namespace PartSculptor
                      !RemoveWeldIVAAndCrew && crewTotal > 0 ? (draft.Hatches.Count == 0 ? 1 : 0) + (session.OmitInterior || interiors.Count == 0 ? 1 : 0) : 0))
             {
                 GUILayout.Label("Source crew capacity " + crewTotal + "   •   Final capacity " + draft.CrewCapacity, wrap);
-                if (RemoveWeldIVAAndCrew) GUILayout.Label("The static snapshot removes crew, IVA and hatches.", wrap);
+                if (RemoveWeldIVAAndCrew)
+                {
+                    GUILayout.Label("The static snapshot removes crew, IVA and hatches.", wrap);
+                }
                 else
                 {
                     bool omit = GUILayout.Toggle(session.OmitInterior, "Remove IVA (keep crew capacity)");
-                    if (omit != session.OmitInterior) { session.OmitInterior = omit; WeldRemovalOptionsChanged(); }
-                    if (crewTotal > 0 && draft.Hatches.Count == 0) GUILayout.Label("Crew will have no accessible hatch.", warning);
-                    if (crewTotal > 0 && (session.OmitInterior || interiors.Count == 0)) GUILayout.Label("Crew capacity retained without an IVA.", warning);
-                    if (weldFreeIVAInstalled && WeldSettings.WarnFreeIVA) GUILayout.Label("FreeIVA support is experimental. Review Mod Warnings.", warning);
+                    if (omit != session.OmitInterior)
+                    {
+                        session.OmitInterior = omit;
+                        WeldRemovalOptionsChanged();
+                    }
+                    if (crewTotal > 0 && draft.Hatches.Count == 0)
+                    {
+                        GUILayout.Label("Crew will have no accessible hatch.", warning);
+                    }
+
+                    if (crewTotal > 0 && (session.OmitInterior || interiors.Count == 0))
+                    {
+                        GUILayout.Label("Crew capacity retained without an IVA.", warning);
+                    }
+
+                    if (weldFreeIVAInstalled && WeldSettings.WarnFreeIVA)
+                    {
+                        GUILayout.Label("FreeIVA support is experimental. Review Mod Warnings.", warning);
+                    }
+
                     if (!session.OmitInterior && interiors.Count > 0)
                     {
-                        if (interiors.Count > 1) GUILayout.Label("Only one IVA can be retained. Check seat compatibility.", warning);
+                        if (interiors.Count > 1)
+                        {
+                            GUILayout.Label("Only one IVA can be retained. Check seat compatibility.", warning);
+                        }
+
                         int current = interiors.FindIndex(pair => pair.Key == session.InteriorSource);
                         current = current < 0 ? 0 : Math.Min(interiors.Count - 1, current + session.InteriorIndex);
                         int pick = GUILayout.SelectionGrid(current, interiors.Select(pair => pair.Key.partInfo.title + " — " + pair.Value.GetValue("name")).ToArray(), 1);
@@ -912,7 +1230,10 @@ namespace PartSculptor
                 string combined = draft.CombinedInventory;
                 if (Fold(Section.Inventory, "Inventory", session.RemoveFunctionality || removed ? "Removed" : session.SumInventories ? combined : largest))
                 {
-                    if (session.RemoveFunctionality) GUILayout.Label("Static snapshots omit inventory functionality.", wrap);
+                    if (session.RemoveFunctionality)
+                    {
+                        GUILayout.Label("Static snapshots omit inventory functionality.", wrap);
+                    }
                     else
                     {
                         int mode = removed ? 2 : session.SumInventories ? 1 : 0;
@@ -920,8 +1241,15 @@ namespace PartSculptor
                             "Merge welded cargo volumes — " + combined, "Remove inventory functionality" }, 1);
                         if (choice != mode)
                         {
-                            if (choice == 2) session.IgnoredModules.Add(WeldRules.InventoryModuleName);
-                            else session.IgnoredModules.Remove(WeldRules.InventoryModuleName);
+                            if (choice == 2)
+                            {
+                                session.IgnoredModules.Add(WeldRules.InventoryModuleName);
+                            }
+                            else
+                            {
+                                session.IgnoredModules.Remove(WeldRules.InventoryModuleName);
+                            }
+
                             session.SumInventories = choice == 1;
                             WeldModuleIgnoreChanged();
                         }
@@ -952,7 +1280,10 @@ namespace PartSculptor
                     }
                 }
 
-                foreach (string line in solarRows) GUILayout.Label(line, wrap);
+                foreach (string line in solarRows)
+                {
+                    GUILayout.Label(line, wrap);
+                }
             }
             if ((specialRows.Count > 0 || hasCompounds || hasSeparators || session.KeepSeparators || focusSection == Section.Special) &&
                 Fold(Section.Special, "Special parts and static geometry", specialRows.Count + " affected • " +
@@ -964,8 +1295,16 @@ namespace PartSculptor
                     bool? choice = session.IncludeCompoundParts;
                     bool showChosen = GUILayout.Toggle(session.IncludeCompoundParts == true, "Include them for show");
                     bool removeChosen = GUILayout.Toggle(session.IncludeCompoundParts == false, "Remove them from the weld");
-                    if (session.IncludeCompoundParts != true && showChosen) choice = true;
-                    if (session.IncludeCompoundParts != false && removeChosen) choice = false;
+                    if (session.IncludeCompoundParts != true && showChosen)
+                    {
+                        choice = true;
+                    }
+
+                    if (session.IncludeCompoundParts != false && removeChosen)
+                    {
+                        choice = false;
+                    }
+
                     if (choice != session.IncludeCompoundParts)
                     {
                         session.IncludeCompoundParts = choice;
@@ -982,13 +1321,23 @@ namespace PartSculptor
                     {
                         bool keep = GUILayout.Toggle(session.IncludeSeparators == true, "Include engine plates, decouplers, separators, wheels and landing gear without functionality");
                         bool remove = GUILayout.Toggle(session.IncludeSeparators == false, "Remove engine plates, decouplers, separators and disconnected branches");
-                        if (keep && session.IncludeSeparators != true) separatorChoice = true;
-                        if (remove && session.IncludeSeparators != false) separatorChoice = false;
+                        if (keep && session.IncludeSeparators != true)
+                        {
+                            separatorChoice = true;
+                        }
+
+                        if (remove && session.IncludeSeparators != false)
+                        {
+                            separatorChoice = false;
+                        }
                     }
                     else if (draft.HasWheels)
                     {
                         bool staticGear = GUILayout.Toggle(session.KeepSeparators, "Include wheels and landing gear without functionality");
-                        if (staticGear != session.KeepSeparators) separatorChoice = staticGear;
+                        if (staticGear != session.KeepSeparators)
+                        {
+                            separatorChoice = staticGear;
+                        }
                     }
                     if (separatorChoice != session.IncludeSeparators)
                     {
@@ -999,12 +1348,20 @@ namespace PartSculptor
                         UpdateWeldSelection(new HashSet<Part>(session.SelectedParts));
                     }
                     if (hasSeparators)
+                    {
                         GUILayout.Label("Removal excludes branches disconnected from the reference part. Including retains geometry, solid colliders and attachment nodes, but no separation, jettison or dynamic node switching.", wrap);
+                    }
+
                     if (draft.HasWheels)
+                    {
                         GUILayout.Label("Wheels and landing gear are static when included; extend landing legs before welding. No wheel or landing gear functionality is retained. When unchecked, functional wheel welding is blocked unless all functional modules are removed.", wrap);
+                    }
                 }
 
-                foreach (string line in specialRows) GUILayout.Label(line, wrap);
+                foreach (string line in specialRows)
+                {
+                    GUILayout.Label(line, wrap);
+                }
             }
             if (Fold(Section.Fuel, "Fuel Switch Configurator", fuelSummary, 0, session.FuelSwitchConfig != null && weldModulesError != null ? 1 : 0))
             {
@@ -1013,9 +1370,19 @@ namespace PartSculptor
                     GUILayout.Space(20);
                     using (new GUILayout.VerticalScope(Styles.insetStyle, GUILayout.Width(boxWidth)))
                     {
-                        if (session.RemoveFunctionality) GUILayout.Label("Fuel switching requires a functional weld.", warning);
-                        else if (session.EditedConfig != null) GUILayout.Label("Reset manual preview edits before opening the configurator.", warning);
-                        else if (!canFuel) GUILayout.Label("Resolve selection and validation errors before editing fuel.", warning);
+                        if (session.RemoveFunctionality)
+                        {
+                            GUILayout.Label("Fuel switching requires a functional weld.", warning);
+                        }
+                        else if (session.EditedConfig != null)
+                        {
+                            GUILayout.Label("Reset manual preview edits before opening the configurator.", warning);
+                        }
+                        else if (!canFuel)
+                        {
+                            GUILayout.Label("Resolve selection and validation errors before editing fuel.", warning);
+                        }
+
                         using (new GUILayout.HorizontalScope())
                         {
                             const string openLabel = "Open Fuel Switch Configurator",
@@ -1026,18 +1393,31 @@ namespace PartSculptor
                             GUI.enabled = enabled && canFuel && session.EditedConfig == null;
                             GUILayout.FlexibleSpace();
                             if (GUILayout.Button(openLabel, actionStyle, GUILayout.Width(actionWidth), GUILayout.Height(actionHeight)))
+                            {
                                 OpenWeldFuelConfig();
+                            }
+
                             GUI.enabled = enabled;
                             GUILayout.FlexibleSpace();
                             if (GUILayout.Button(refreshLabel, actionStyle, GUILayout.Width(actionWidth), GUILayout.Height(actionHeight)))
+                            {
                                 RequestWeldRefresh();
+                            }
+
                             GUILayout.FlexibleSpace();
 
                         }
-                        if (weldModulesError != null) GUILayout.Label(weldModulesError, warning);
+                        if (weldModulesError != null)
+                        {
+                            GUILayout.Label(weldModulesError, warning);
+                        }
+
                         GUILayout.Label(weldModulesError == null ? "Current fuel configuration" : "Configuration unavailable or out of date", wrap);
                         using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandWidth(true)))
+                        {
                             GUILayout.Label(fuelContents ?? "No configuration available.", wrap);
+                        }
+
                         if (session.FuelSwitchConfig != null && GUILayout.Button("Remove saved welded fuel config"))
                         {
                             session.FuelSwitchConfig = weldFuelSnapshot = session.FuelBasis = weldFuelDisplay = null;
@@ -1061,17 +1441,36 @@ namespace PartSculptor
                         bool rcs = GUILayout.Toggle(session.LogRcs, "Enable RCS diagnostic logging on export and in flight");
                         if (comments != session.ReportComments || warnings != session.ReportWarnings || sources != session.ReportSources || rcs != session.LogRcs)
                         {
-                            session.ReportComments = comments; session.ReportWarnings = warnings; session.ReportSources = sources; session.LogRcs = rcs;
+                            session.ReportComments = comments;
+                            session.ReportWarnings = warnings;
+                            session.ReportSources = sources;
+                            session.LogRcs = rcs;
                             WeldModuleIgnoreChanged();
                         }
                         session.LogDetails = GUILayout.Toggle(session.LogDetails, "Detailed welding logging");
                         session.LogAnimations = GUILayout.Toggle(session.LogAnimations, "Animation diagnostic logging");
                         session.LogSolar = GUILayout.Toggle(session.LogSolar, "Solar panel diagnostic logging");
                         session.LogColliders = GUILayout.Toggle(session.LogColliders, "Collider diagnostic logging");
-                        if (weldRequiresPatchedConfig) GUILayout.Label("ReStock requires the loaded configuration.", wrap);
-                        if (!string.IsNullOrEmpty(weldExperimentalModuleWarnings)) GUILayout.Label(weldExperimentalModuleWarnings, warning);
-                        if (!string.IsNullOrEmpty(weldModuleWarnings)) GUILayout.Label(weldModuleWarnings, wrap);
-                        if (!session.ReportWarnings) GUILayout.Label("Enable the warning report to inspect binding details.", wrap);
+                        if (weldRequiresPatchedConfig)
+                        {
+                            GUILayout.Label("ReStock requires the loaded configuration.", wrap);
+                        }
+
+                        if (!string.IsNullOrEmpty(weldExperimentalModuleWarnings))
+                        {
+                            GUILayout.Label(weldExperimentalModuleWarnings, warning);
+                        }
+
+                        if (!string.IsNullOrEmpty(weldModuleWarnings))
+                        {
+                            GUILayout.Label(weldModuleWarnings, wrap);
+                        }
+
+                        if (!session.ReportWarnings)
+                        {
+                            GUILayout.Label("Enable the warning report to inspect binding details.", wrap);
+                        }
+
                         GUILayout.Label("Transform, animation and effect bindings", wrap);
                         GUILayout.Label(string.IsNullOrEmpty(geometryNotes) ? "No binding changes available." : geometryNotes, wrap);
                         GUILayout.Label("Collider checks run during model export. Static wheels and legs lose suspension. Extend legs before welding.", wrap);
@@ -1088,25 +1487,39 @@ namespace PartSculptor
                             }
                             GUILayout.FlexibleSpace();
                             if (GUILayout.Button(allLabel, actionStyle, GUILayout.Width(actionWidth), GUILayout.Height(actionHeight)))
+                            {
                                 resetConfirm = true;
+                            }
+
                             GUILayout.FlexibleSpace();
                         }
                         if (resetConfirm)
                         {
                             GUILayout.Label("Discard module choices, fuel setup and preview edits? Name, title and eligible selections are retained.", warning);
-                            if (GUILayout.Button("Confirm reset")) resetPending = true;
-                            if (GUILayout.Button("Cancel reset")) resetConfirm = false;
+                            if (GUILayout.Button("Confirm reset"))
+                            {
+                                resetPending = true;
+                            }
+
+                            if (GUILayout.Button("Cancel reset"))
+                            {
+                                resetConfirm = false;
+                            }
                         }
                     }
                 }
             }
         }
 
-        const float WeldStatusHeight = 26f;
+        private const float WeldStatusHeight = 26f;
 
-        static void DrawWeldStatus(int included, int errors, int warnings, bool needsConfirmation)
+        private static void DrawWeldStatus(int included, int errors, int warnings, bool needsConfirmation)
         {
-            if (Event.current.type != EventType.Repaint) return;
+            if (Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+
             bool current = !weldModulesDirty && weldModules != null && weldModulesRevision == session.Revision &&
                 session.Plan.SessionRevision == session.Revision;
             string modules = current && weldModules.HasFinal ? weldModules.Rows.Sum(r => r.Final).ToString() : "—";
@@ -1117,19 +1530,23 @@ namespace PartSculptor
                 new GUIContent(warnings + (warnings == 1 ? " Warning" : " Warnings")), new GUIContent(state) };
             var style = Styles.weldStatusStyle;
 
-            var bar = new Rect(Padding, window.height - WeldStatusHeight - 2f, window.width - 2f * Padding - WeldResizeGrip, WeldStatusHeight);
-            var divider = new GUIContent("|");
+            Rect bar = new Rect(Padding, window.height - WeldStatusHeight - 2f, window.width - 2f * Padding - WeldResizeGrip, WeldStatusHeight);
+            GUIContent divider = new GUIContent("|");
             float width;
             const float marker = 14f;
             do
             {
                 width = items.Sum(item => style.CalcSize(item).x) + 2f * marker + 4f * style.CalcSize(divider).x;
-                if (width + 24f <= bar.width || style.fontSize <= 10) break;
+                if (width + 24f <= bar.width || style.fontSize <= 10)
+                {
+                    break;
+                }
+
                 --style.fontSize;
             } while (true);
             float gap = Mathf.Clamp((bar.width - width) / 8f, 0f, 12f);
             float x = bar.x + Mathf.Max(0f, (bar.width - width - 8f * gap) / 2f);
-            Color old = GUI.color;
+            var old = GUI.color;
             try
             {
                 GUI.color = new Color(0f, 0f, 0f, 0.55f);
@@ -1167,23 +1584,34 @@ namespace PartSculptor
         }
 
         // Preserve the same compatibility answers for all IMGUI events of a review.
-        static string controlSurfaceError, solarPoseError;
-        static bool hatchError, parachuteError, wheelError, deployableError;
+        private static string controlSurfaceError, solarPoseError;
+        private static bool hatchError, parachuteError, wheelError, deployableError;
 
-        static void DrawWeld(int id)
+        private static void DrawWeld(int id)
         {
-            if (Event.current.type == EventType.Layout && resetPending) ResetSettings();
+            if (Event.current.type == EventType.Layout && resetPending)
+            {
+                ResetSettings();
+            }
+
             DrawWeldResizeGrip();
             // Bind all panes to one snapshot before the first selection row is drawn.
             // An input event can invalidate it, but the next Layout changes the control tree.
             if (session.Plan == null || (Event.current.type == EventType.Layout &&
                 (weldModulesDirty || weldModules == null || weldModulesRevision != session.Revision) && WeldBuildDue()))
+            {
                 RefreshWeldModules();
+            }
+
             var draft = session.Plan;
             // Defer changes to Layout to keep IMGUI control IDs and scroll views stable.
             if (Event.current.type == EventType.Layout && requestedWeldTab.HasValue)
             {
-                if (requestedWeldTab.Value == WeldTab.Instructions) weldReturnTab = weldTab;
+                if (requestedWeldTab.Value == WeldTab.Instructions)
+                {
+                    weldReturnTab = weldTab;
+                }
+
                 weldTab = requestedWeldTab.Value;
                 if (weldTab != WeldTab.PartSelection)
                 {
@@ -1191,8 +1619,15 @@ namespace PartSculptor
                     weldDisplayRevision = -1;
                 }
                 requestedWeldTab = null;
-                if (weldTab != WeldTab.Settings) focusSection = null;
-                if (weldTab == WeldTab.Instructions) weldInstructionLines = null;
+                if (weldTab != WeldTab.Settings)
+                {
+                    focusSection = null;
+                }
+
+                if (weldTab == WeldTab.Instructions)
+                {
+                    weldInstructionLines = null;
+                }
             }
             if (Event.current.type == EventType.Layout && requestedAdvancedWeldWarnings.HasValue)
             {
@@ -1200,7 +1635,9 @@ namespace PartSculptor
                 requestedAdvancedWeldWarnings = null;
             }
             if (showWeldHelpButton && WindowCloseButton.DrawHelp())
+            {
                 requestedWeldTab = weldTab == WeldTab.Instructions ? weldReturnTab : WeldTab.Instructions;
+            }
             // Help has its own scroll position outside the tab grid.
             string[] tabLabels = weldVisibleTabLabels;
             int tabIndex = Array.IndexOf(weldVisibleTabs, weldTab);
@@ -1208,26 +1645,41 @@ namespace PartSculptor
             int tabRows = (tabLabels.Length + tabColumns - 1) / tabColumns;
             float tabsHeight = tabRows == 1 ? 42f : 36f * tabRows;
 
-            GUIStyle tabStyle = Styles.tabStyle; 
-            
+            var tabStyle = Styles.tabStyle;
+
             int tab = GUI.SelectionGrid(new Rect(Padding, TitleHeight, window.width - 2f * Padding, tabsHeight),
                 tabIndex, tabLabels, tabColumns, tabStyle);
             if (tab >= 0 && tab < weldVisibleTabs.Length && weldVisibleTabs[tab] != weldTab)
+            {
                 requestedWeldTab = weldVisibleTabs[tab];
+            }
+
             Rect body = new Rect(Padding, TitleHeight + tabsHeight + 4f, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - tabsHeight - 4f - FooterHeight - WeldStatusHeight));
             GUILayout.BeginArea(body);
             weldTabScroll[(int)weldTab] = GUILayout.BeginScrollView(weldTabScroll[(int)weldTab], GUILayout.ExpandHeight(true));
-            GUIStyle wrap = Styles.labelWrap;
-            GUIStyle warning = Styles.warningWrap; 
+            var wrap = Styles.labelWrap;
+            var warning = Styles.warningWrap;
             warning.normal.textColor = Color.yellow;
-            var redParts = new HashSet<Part>();
-            var yellowParts = new HashSet<Part>();
+            HashSet<Part> redParts = new HashSet<Part>();
+            HashSet<Part> yellowParts = new HashSet<Part>();
             string error = WeldNameError();
             string titleError = WeldedPartExporter.WeldTitleError(session.PartTitle);
-            if (weldTab == WeldTab.PartSelection) DrawPartSelection(wrap);
-            if (weldTab == WeldTab.ModWarnings) DrawWeldModWarnings(wrap, warning);
-            if (weldTab == WeldTab.Instructions) DrawWeldInstructions(wrap);
+            if (weldTab == WeldTab.PartSelection)
+            {
+                DrawPartSelection(wrap);
+            }
+
+            if (weldTab == WeldTab.ModWarnings)
+            {
+                DrawWeldModWarnings(wrap, warning);
+            }
+
+            if (weldTab == WeldTab.Instructions)
+            {
+                DrawWeldInstructions(wrap);
+            }
+
             bool hasCompounds = draft.Selection.Compounds.Count != 0;
             bool hasSeparators = draft.Selection.Separators.Count != 0;
             var effectiveSelection = draft.IncludedParts;
@@ -1236,7 +1688,10 @@ namespace PartSculptor
                 GUILayout.Label("Parts to weld after options: " + effectiveSelection.Count, wrap);
                 GUILayout.Space(8f);
                 GUILayout.Label("Excluded parts (" + weldExcludedRows.Count + ")", wrap);
-                foreach (string row in weldExcludedRows) GUILayout.Label(row, wrap);
+                foreach (string row in weldExcludedRows)
+                {
+                    GUILayout.Label(row, wrap);
+                }
             }
             if (weldTab == WeldTab.Weld)
             {
@@ -1245,7 +1700,10 @@ namespace PartSculptor
                 {
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button("Manage welded parts...", GUILayout.Width(300)))
+                    {
                         WeldedPartsWindow.Open();
+                    }
+
                     GUILayout.FlexibleSpace();
                 }
                 GUILayout.Label("Output: GameData/" + PartExportPaths.WeldExportDirectory + "/" + (error == null ? session.PartName : "<part-name>"), wrap);
@@ -1266,25 +1724,44 @@ namespace PartSculptor
                 deployableError = !session.RemoveFunctionality && effectiveSelection.Any(p => WeldedPartExporter.HasWeldDeployable(p, session.FreezeSolarPanels, WeldExclusions));
                 session.Plan.ClearDiagnostics();
                 if (session.UseOriginalConfig && WeldSettings.WarnOriginalConfig)
+                {
                     RecordDiagnostic("yellow:original", WeldedPartExporter.WeldOriginalMeshWarning +
                         " Original configs may contain different modules or conditional nodes. Review the preview carefully; a missing literal PART blocks export in this mode. ModuleManager will still process the new part on restart.");
+                }
+
                 if (hasCompounds)
+                {
                     RecordDiagnostic("yellow:compound", WeldedPartExporter.WeldCompoundChoiceWarning,
                         draft.Selection.Compounds);
+                }
+
                 if (hasSeparators)
+                {
                     RecordDiagnostic("yellow:separator", draft.Selection.NeedSeparator ? "Choose how to handle separators in Weld Settings." : session.KeepSeparators ? WeldedPartExporter.WeldSeparatorChoiceWarning : "Engine plates, decouplers, separators and disconnected branches will be excluded. Enable inclusion in Weld Settings to retain them without functionality.",
                         draft.Selection.Separators);
+                }
+
                 if (session.IncludeSeparators == false && WeldedPartExporter.HasWeldSeparator(session.ReferencePart))
+                {
                     RecordDiagnostic("yellow:separator-reference", "Reopen welding with a different reference part to remove this reference.");
+                }
+
                 if (session.IncludeCompoundParts == false && WeldedPartExporter.HasWeldCompound(session.ReferencePart))
+                {
                     RecordDiagnostic("yellow:compound-reference", "The reference is a compound part. Reopen welding with a non-compound reference to remove it.");
+                }
+
                 if (weldFeatures != WeldFeatures.None)
                 {
                     // Each feature has its own actual affected parts, not the union of all yellow warnings.
                     foreach (var feature in weldYellowWarningGroups.OrderBy(pair => (int)pair.Key))
+                    {
                         if (WeldSettings.VisibleWarningFeatures(feature.Key) != WeldFeatures.None)
+                        {
                             RecordDiagnostic("yellow:feature:" + feature.Key, WarningPanelText(WeldedPartExporter.WeldWarning(feature.Key, session.RemoveFunctionality, weldUnmappedModules, session.KeepIVAAndCrew)), feature.Value,
                                 allowDeselection: RemoveWeldIVAAndCrew || feature.Key != WeldFeatures.Crew);
+                        }
+                    }
                 }
                 foreach (var group in weldExperimentalWarningGroups)
                 {
@@ -1292,32 +1769,61 @@ namespace PartSculptor
                     string heading = group.Key.Substring(0, newline);
                     string count = group.Value.Count > 1 ? " (" + group.Value.Count + " parts)" : "";
                     foreach (string reason in group.Key.Substring(newline + 1).Split('\n'))
+                    {
                         RecordDiagnostic("yellow:module:" + group.Key + "\nreason:" + reason, heading + count + "\n" + WarningPanelText(reason), group.Value);
+                    }
                 }
                 RecordDiagnostic("red:name", error);
                 RecordDiagnostic("red:title", titleError);
                 if (effectiveSelection.Count < WeldSettings.MinimumParts || !effectiveSelection.Contains(session.ReferencePart))
+                {
                     RecordDiagnostic("red:selection", "Select at least " + WeldSettings.MinimumParts + " connected parts after exclusions. Check Part Selection and Weld Settings.");
+                }
+
                 if (draft.Selection.NeedSeparator)
+                {
                     RecordDiagnostic("red:separator-choice", "Choose whether to include or remove engine plates, decouplers and separators in Weld Settings.");
+                }
+
                 if (draft.Selection.NeedCompound)
+                {
                     RecordDiagnostic("red:compound-choice", "Choose whether to include or remove compound parts in Weld Settings.");
+                }
+
                 if (hatchError)
+                {
                     RecordDiagnostic("red:hatch", draft.ReferenceHatch != null ? "Cannot retain reference hatch: " + StaticMuWriter.WeldHatchLabel(draft.ReferenceHatch, session.Candidates) : "Select an exportable hatch in Weld Settings before previewing or exporting.");
-                if (weldEngineError != null) RecordDiagnostic("red:engine", weldEngineError,
+                }
+
+                if (weldEngineError != null)
+                {
+                    RecordDiagnostic("red:engine", weldEngineError,
                     effectiveSelection.Where(p => weldIncompatibleEngines.Contains(p)));
-                if (controlSurfaceError != null) RecordDiagnostic("red:control-surface", controlSurfaceError,
+                }
+
+                if (controlSurfaceError != null)
+                {
+                    RecordDiagnostic("red:control-surface", controlSurfaceError,
                     effectiveSelection.Where(p => WeldedPartExporter.CountWeldControlSurfaces(p, WeldExclusions) != 0));
-                if (solarPoseError != null) RecordDiagnostic("red:solar-pose", solarPoseError,
+                }
+
+                if (solarPoseError != null)
+                {
+                    RecordDiagnostic("red:solar-pose", solarPoseError,
                     effectiveSelection.Where(p => WeldedPartExporter.FrozenSolarError(p, WeldExclusions) != null));
+                }
+
                 if (parachuteError)
                 {
                     RecordDiagnostic("red:parachute", WeldedPartExporter.WeldParachuteError,
                         effectiveSelection.Where(p => WeldedPartExporter.HasWeldParachute(p, WeldExclusions)));
                 }
                 if (wheelError)
+                {
                     RecordDiagnostic("red:wheel", WeldedPartExporter.WeldWheelError,
                         effectiveSelection.Where(p => WeldedPartExporter.HasWeldWheel(p, WeldExclusions)));
+                }
+
                 if (deployableError)
                 {
                     RecordDiagnostic("red:deployable", WeldedPartExporter.WeldDeployableError,
@@ -1330,7 +1836,9 @@ namespace PartSculptor
                     string count = group.Value.Count > 1 ? " (" + group.Value.Count + " parts)" : "";
                     // One toggle per warning reason, with the original grouped part heading.
                     foreach (string reason in group.Key.Substring(newline + 1).Split('\n'))
+                    {
                         RecordDiagnostic("red:module:" + group.Key + "\nreason:" + reason, heading + count + "\n" + WarningPanelText(reason), group.Value);
+                    }
                 }
                 // Preserve build errors across redraws. Prefer an existing interactive
                 // row when it already explains the same selection or validation issue.
@@ -1338,10 +1846,18 @@ namespace PartSculptor
                 {
                     if (session.Plan.Diagnostics.Any(d => d.Message == issue.Message ||
                         (d.Code == "red:selection" && (issue.Code == "PLAN002" || issue.Code == "PLAN003" || issue.Code == "PLAN007")) ||
-                        (d.Code == "red:hatch" && issue.Code == "HATCH001"))) continue;
+                        (d.Code == "red:hatch" && issue.Code == "HATCH001")))
+                    {
+                        continue;
+                    }
+
                     session.Plan.AddDiagnostic(issue);
                 }
-                if (failed && !string.IsNullOrEmpty(status)) RecordDiagnostic("red:status", status);
+                if (failed && !string.IsNullOrEmpty(status))
+                {
+                    RecordDiagnostic("red:status", status);
+                }
+
                 RecordModuleDiagnostics();
                 session.Plan.UpdateState(session.Revision, weldModules.HasFinal);
                 reviewedPlan = session.Plan;
@@ -1351,15 +1867,21 @@ namespace PartSculptor
             int errors = session.Plan.ReviewErrorCount;
             int warnings = session.Plan.WarningCount;
             if (weldTab == WeldTab.Settings)
+            {
                 DrawSettings(wrap, warning, effectiveSelection, hasCompounds, hasSeparators, hatchError, wheelError,
                     draft.CanConfigureFuel && error == null && titleError == null, error, titleError);
+            }
+
             if (weldTab == WeldTab.Warnings || weldTab == WeldTab.Errors)
             {
                 bool yellow = weldTab == WeldTab.Warnings;
                 if (yellow)
                 {
                     bool advanced = GUILayout.Toggle(showAdvancedWeldWarnings, "Advanced");
-                    if (advanced != showAdvancedWeldWarnings) requestedAdvancedWeldWarnings = advanced;
+                    if (advanced != showAdvancedWeldWarnings)
+                    {
+                        requestedAdvancedWeldWarnings = advanced;
+                    }
                 }
                 else
                 {
@@ -1371,14 +1893,18 @@ namespace PartSculptor
                         RequestWeldRefresh();
                     }
                 }
-                var deferredToggles = new List<Action>();
+                List<Action> deferredToggles = new List<Action>();
                 var affected = yellow ? yellowParts : redParts;
                 var severity = yellow ? WeldSeverity.Warning : WeldSeverity.Error;
                 foreach (var diagnostic in session.Plan.Diagnostics)
                 {
                     if (diagnostic.ModuleDetail || diagnostic.Severity != severity ||
-                        (yellow && diagnostic.Advanced && !showAdvancedWeldWarnings)) continue;
-                    GUIStyle style = yellow ? warning : Styles.invalidNameStyle; // InvalidNameStyle(wrap);
+                        (yellow && diagnostic.Advanced && !showAdvancedWeldWarnings))
+                    {
+                        continue;
+                    }
+
+                    var style = yellow ? warning : Styles.invalidNameStyle; // InvalidNameStyle(wrap);
                     if (diagnostic.Code == "red:deployable" || diagnostic.Code == "red:parachute")
                     {
                         style = Styles.internalOverwriteWordWrapError;
@@ -1387,15 +1913,31 @@ namespace PartSculptor
                         diagnostic.AffectedParts.Select(p => p.Part), affected,
                         diagnostic.CanDeselectPart, deferredToggles);
                 }
-                foreach (Action drawToggle in deferredToggles) drawToggle();
+                foreach (var drawToggle in deferredToggles)
+                {
+                    drawToggle();
+                }
+
                 if (!yellow && errors != 0)
+                {
                     DrawWarningDeselection("Deselect toggled parts with red warnings", redParts, wrap);
-                else if (!yellow) GUILayout.Label("No red warnings or errors.", wrap);
+                }
+                else if (!yellow)
+                {
+                    GUILayout.Label("No red warnings or errors.", wrap);
+                }
                 else if (deferredToggles.Count != 0)
+                {
                     DrawWarningDeselection("Deselect toggled parts with yellow warnings", yellowParts, wrap);
+                }
                 else if (!showAdvancedWeldWarnings)
+                {
                     GUILayout.Label("No selectable yellow warnings. Enable Advanced to show informational warnings.", wrap);
-                else if (warnings == 0) GUILayout.Label("No yellow warnings.", wrap);
+                }
+                else if (warnings == 0)
+                {
+                    GUILayout.Label("No yellow warnings.", wrap);
+                }
             }
             if (weldTab == WeldTab.Weld)
             {
@@ -1417,26 +1959,49 @@ namespace PartSculptor
                 GUILayout.Label(outputStats, wrap);
                 GUILayout.Label("Fuel setup — " + fuelSummary, wrap);
                 if (draft.Resources.Count > 0)
+                {
                     GUILayout.Label("Initial resource capacity " + WeldNumber(draft.ResourceCapacityLiters) + " L", wrap);
-                if (weldModulesError != null) GUILayout.Label(weldModulesError, warning);
+                }
+
+                if (weldModulesError != null)
+                {
+                    GUILayout.Label(weldModulesError, warning);
+                }
+
                 GUILayout.Label("Parts to weld: " + effectiveSelection.Count + " (minimum " + WeldSettings.MinimumParts + ").", wrap);
                 GUILayout.Label("Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; the title comes from the title field and the description from the reference part. The original vessel is unchanged.", wrap);
                 if (hasFunctionality)
+                {
                     GUILayout.Label("Review the Warnings and Errors tabs before acknowledging the weld warning. Retained functionality is experimental and may not work.", wrap);
+                }
+
                 if (!draft.CanExport)
+                {
                     GUILayout.Label(draft.CanPreview ? "Export is unavailable. Review the errors or reset the preview." :
                         "Config preview and export are unavailable. Review Part Selection, Weld Settings and Errors.", wrap);
+                }
+
                 bool warningEnabled = GUI.enabled;
                 GUI.enabled = warningEnabled && hasFunctionality;
                 confirmWeldWarning = GUILayout.Toggle(hasFunctionality && confirmWeldWarning, "I understand the weld warning");
                 GUI.enabled = warningEnabled;
-                if (session.EditedConfig != null) GUILayout.Label("Saved config edits will be used. If selection or values change, review the preview again.", wrap);
+                if (session.EditedConfig != null)
+                {
+                    GUILayout.Label("Saved config edits will be used. If selection or values change, review the preview again.", wrap);
+                }
             }
             // The Mod Warnings tab already explains the installed ReStock config requirement.
             if (!string.IsNullOrEmpty(status) && !failed &&
                 (weldTab != WeldTab.ModWarnings || status != WeldReStockInstalledStatus))
+            {
                 GUILayout.Label(status, wrap);
-            if (failed && weldTab != WeldTab.Errors) GUILayout.Label("See Errors for the last operation error.", wrap);
+            }
+
+            if (failed && weldTab != WeldTab.Errors)
+            {
+                GUILayout.Label("See Errors for the last operation error.", wrap);
+            }
+
             GUILayout.EndScrollView();
             GUILayout.EndArea();
             DrawWeldStatus(effectiveSelection.Count, errors, warnings, hasFunctionality && !confirmWeldWarning);
@@ -1449,7 +2014,11 @@ namespace PartSculptor
                 {
                     bool acknowledged = (!hasFunctionality || confirmWeldWarning);
                     GUI.enabled = enabled && acknowledged && draft.CanPreview;
-                    if (GUI.Button(new Rect(Padding, y, w, h), "Preview config")) OpenPreview();
+                    if (GUI.Button(new Rect(Padding, y, w, h), "Preview config"))
+                    {
+                        OpenPreview();
+                    }
+
                     GUI.enabled = enabled && acknowledged && draft.CanExport && draft.SessionRevision == session.Revision;
                     if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
                     {
@@ -1458,10 +2027,15 @@ namespace PartSculptor
                             RefreshWeldCache();
                             ValidateWeldWarning();
                             if (session.EditedConfig != null && session.SavedRevision != session.Revision)
+                            {
                                 throw new InvalidOperationException("Weld selection or settings changed. Reopen Preview config, reset to generated and review your edits.");
+                            }
+
                             weldOmissions = CollectWeldOmissions();
                             if (!WeldSettings.NeedsExcludedPartConfirmation(weldOmissions.Count))
+                            {
                                 FinishWeldExport();
+                            }
                             else
                             {
                                 weldConfirmationRevision = session.Revision;
@@ -1470,29 +2044,44 @@ namespace PartSculptor
                             }
                         }
                         catch (Exception ex) { failed = true; status = ex.Message; ScaleDebug.RestoreWarning("Part weld failed: " + ex); }
-                        if (failed) requestedWeldTab = WeldTab.Errors;
+                        if (failed)
+                        {
+                            requestedWeldTab = WeldTab.Errors;
+                        }
                     }
                 }
                 finally { GUI.enabled = enabled; }
             }
             float closeWidth = weldTab == WeldTab.Weld ? w : Mathf.Min(160f, window.width - 2f * Padding - WeldResizeGrip);
             if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), "Close") | WindowCloseButton.Draw(window))
-            { owner = null; ClearPreview(); ClearWeldCache(); }
+            {
+                owner = null;
+                ClearPreview();
+                ClearWeldCache();
+            }
             // Draw last so buttons, fields, scrollbars and the resize grip take priority.
             GUI.DragWindow();
         }
 
-        static void DrawWeldConfirmation(int id)
+        private static void DrawWeldConfirmation(int id)
         {
-            var wrap = Styles.weldConfirmationStyle; 
+            var wrap = Styles.weldConfirmationStyle;
 
             GUILayout.BeginArea(new Rect(Padding, TitleHeight, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - FooterHeight)));
             GUILayout.Label("Parts to weld: " + session.Plan.IncludedParts.Count + "    Excluded parts: " + weldOmissions.Count, wrap);
             GUILayout.Label("The following parts will not be included in the exported part. The original vessel is unchanged.", wrap);
             weldConfirmationScroll = GUILayout.BeginScrollView(weldConfirmationScroll, GUILayout.ExpandHeight(true));
-            if (weldOmissions.Count == 0) GUILayout.Label("No excluded parts.", wrap);
-            foreach (string line in weldOmissions.Values) GUILayout.Label(line, wrap);
+            if (weldOmissions.Count == 0)
+            {
+                GUILayout.Label("No excluded parts.", wrap);
+            }
+
+            foreach (string line in weldOmissions.Values)
+            {
+                GUILayout.Label(line, wrap);
+            }
+
             GUILayout.EndScrollView();
             GUILayout.Label("Continue with welding?", wrap);
             GUILayout.EndArea();
@@ -1507,33 +2096,48 @@ namespace PartSculptor
                     var current = CollectWeldOmissions();
                     if (weldConfirmationRevision != session.Revision || current.Count != weldOmissions.Count ||
                         current.Any(pair => !weldOmissions.TryGetValue(pair.Key, out string previous) || previous != pair.Value))
+                    {
                         throw new InvalidOperationException("The vessel or exclusions changed. Review the selection and confirm again.");
+                    }
+
                     if (session.EditedConfig != null && session.SavedRevision != session.Revision)
+                    {
                         throw new InvalidOperationException("Weld selection or settings changed. Review your config edits again.");
+                    }
+
                     FinishWeldExport();
                 }
                 catch (Exception ex) { failed = true; status = ex.Message; ScaleDebug.RestoreWarning("Part weld failed: " + ex); }
                 requestedWeldConfirmation = false;
-                if (failed) requestedWeldTab = WeldTab.Errors;
+                if (failed)
+                {
+                    requestedWeldTab = WeldTab.Errors;
+                }
             }
             if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Cancel") | WindowCloseButton.Draw(window))
+            {
                 requestedWeldConfirmation = false;
+            }
+
             GUI.DragWindow(new Rect(0f, 0f, window.width, TitleHeight));
         }
 
-        static void CancelWeldResize()
+        private static void CancelWeldResize()
         {
             if (weldResizeControl != 0 && GUIUtility.hotControl == weldResizeControl)
+            {
                 GUIUtility.hotControl = 0;
+            }
+
             weldResizeControl = 0;
             weldResizePending = false;
         }
-        static void DrawWeldResizeGrip()
+        private static void DrawWeldResizeGrip()
         {
             Rect grip = new Rect(window.width - WeldResizeGrip - 3f, window.height - WeldResizeGrip - 3f,
                 WeldResizeGrip, WeldResizeGrip);
             int control = GUIUtility.GetControlID(FocusType.Passive, grip);
-            Event e = Event.current;
+            var e = Event.current;
             switch (e.GetTypeForControl(control))
             {
                 case EventType.MouseDown:
@@ -1562,14 +2166,22 @@ namespace PartSculptor
                     }
                     break;
                 case EventType.Layout:
-                    if (weldResizeControl != 0 && !Input.GetMouseButton(0)) CancelWeldResize();
+                    if (weldResizeControl != 0 && !Input.GetMouseButton(0))
+                    {
+                        CancelWeldResize();
+                    }
+
                     break;
             }
             GUI.Box(grip, new GUIContent("///", "Drag to resize welding window"), GUI.skin.box);
         }
-        static void ApplyWeldResize()
+        private static void ApplyWeldResize()
         {
-            if (!weldResizePending) return;
+            if (!weldResizePending)
+            {
+                return;
+            }
+
             weldResizePending = false;
             // Limit growth to available space so the top-left corner remains fixed.
             float maxWidth = Mathf.Max(1f, Screen.width - ScreenMargin - window.x);
@@ -1578,7 +2190,7 @@ namespace PartSculptor
             weldWindowSize.y = Mathf.Clamp(weldResizeRequested.y, Mathf.Min(WeldMinHeight, maxHeight), maxHeight);
         }
         // Keep the entire dialog on-screen, not just a draggable title corner.
-        static void FitWindowToScreen()
+        private static void FitWindowToScreen()
         {
             bool weldSize = !weldCompleted;
             window.width = Mathf.Min(weldSize ? weldWindowSize.x : PreferredWidth, Mathf.Max(1f, Screen.width - 2f * ScreenMargin));
@@ -1588,17 +2200,34 @@ namespace PartSculptor
         }
         internal static bool TryCloseForPartExport()
         {
-            if (weldIntroOpen || WeldedRuntimeLoader.Busy) return false;
-            if (owner != null) CloseFor(owner);
+            if (weldIntroOpen || WeldedRuntimeLoader.Busy)
+            {
+                return false;
+            }
+
+            if (owner != null)
+            {
+                CloseFor(owner);
+            }
+
             return true;
         }
 
         internal static void CloseFor(ModulePartSculptor module)
         {
-            if (owner == module && weldIntroOpen) CloseWeldIntro();
-            if (owner == module) { owner = null; ClearPreview(); ClearWeldCache(); }
+            if (owner == module && weldIntroOpen)
+            {
+                CloseWeldIntro();
+            }
+
+            if (owner == module)
+            {
+                owner = null;
+                ClearPreview();
+                ClearWeldCache();
+            }
         }
-        static void ClearPreview()
+        private static void ClearPreview()
         {
             reportPreview = null;
             previewOpen = false;
@@ -1608,8 +2237,16 @@ namespace PartSculptor
         }
         internal static void DrawFor(ModulePartSculptor module)
         {
-            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor) return;
-            if (FuelSwitchConfigurator.EditorWindow.IsEditingWeldFuel) return;
+            if (owner == null || owner != module || !HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
+            if (FuelSwitchConfigurator.EditorWindow.IsEditingWeldFuel)
+            {
+                return;
+            }
+
             if (weldIntroOpen)
             {
                 if (!weldIntroContinue || Event.current.type != EventType.Layout)
@@ -1617,13 +2254,17 @@ namespace PartSculptor
                     DrawWeldIntro();
                     return;
                 }
-                Part anchor = weldIntroAnchor;
+                var anchor = weldIntroAnchor;
                 CloseWeldIntro();
-                if (anchor == null) { CloseFor(module); return; }
+                if (anchor == null)
+                {
+                    CloseFor(module);
+                    return;
+                }
                 OpenWeld(module, anchor);
             }
             FitWindowToScreen();
-            GUISkin old = GUI.skin;
+            var old = GUI.skin;
             try
             {
                 GUI.skin = ScaleUserSettings.WindowSkin(old);
@@ -1631,14 +2272,21 @@ namespace PartSculptor
                 if (Event.current.type == EventType.Layout && requestedPreview.HasValue)
                 {
                     previewOpen = requestedPreview.Value;
-                    if (!previewOpen) reportPreview = null;
+                    if (!previewOpen)
+                    {
+                        reportPreview = null;
+                    }
+
                     requestedPreview = null;
                 }
                 if (Event.current.type == EventType.Layout && requestedWeldConfirmation.HasValue)
                 {
                     weldConfirmationOpen = requestedWeldConfirmation.Value;
                     requestedWeldConfirmation = null;
-                    if (!weldConfirmationOpen) weldOmissions = null;
+                    if (!weldConfirmationOpen)
+                    {
+                        weldOmissions = null;
+                    }
                 }
                 if (weldConfirmationOpen)
                 {
@@ -1648,10 +2296,10 @@ namespace PartSculptor
                 else if (previewOpen)
                 {
                     ExportConfigPreview.Fit(ref previewWindow);
-                    if (reportPreview != null)
-                        previewWindow = ClickThruBlocker.GUIWindow(PreviewWindowId, previewWindow, reportPreview.Draw, "PartSculptor - Weld Report");
-                    else
-                        previewWindow = ClickThruBlocker.GUIWindow(PreviewWindowId, previewWindow, DrawPreview, "PartSculptor - Edit export config");
+                    previewWindow = reportPreview != null
+                        ? ClickThruBlocker.GUIWindow(PreviewWindowId, previewWindow, reportPreview.Draw, "PartSculptor - Weld Report")
+                        : ClickThruBlocker.GUIWindow(PreviewWindowId, previewWindow, DrawPreview, "PartSculptor - Edit export config");
+
                     ExportConfigPreview.Fit(ref previewWindow);
                 }
                 else
@@ -1664,7 +2312,9 @@ namespace PartSculptor
                         ClearWeldCache();
                     }
                     if (weldCompleted && completedWeld != null)
+                    {
                         window = ClickThruBlocker.GUIWindow(WindowId, window, DrawWeldComplete, "PartSculptor - Weld complete");
+                    }
                     else
                     {
                         // Coalesce bursts of editor notifications; no scanning on Repaint.
@@ -1672,7 +2322,10 @@ namespace PartSculptor
                         {
                             float now = Time.realtimeSinceStartup;
                             if (now >= nextWeldRefresh || (weldCacheDirty && now >= nextWeldDirtyRefresh))
+                            {
                                 PollWeldCache(now);
+                            }
+
                             ApplyWarningDeselection();
                         }
                         window = ClickThruBlocker.GUIWindow(WindowId, window, DrawWeld, "PartSculptor - Weld parts");
@@ -1686,22 +2339,22 @@ namespace PartSculptor
 
         // The report is a read-only snapshot. Never share the editable config buffer,
         // regenerate on repaint, or save a different revision from the one shown.
-        sealed class WeldReportPreview
+        private sealed class WeldReportPreview
         {
-            readonly string report;
-            readonly string[] lines;
-            readonly GUIStyle style;
-            readonly float lineHeight, contentWidth;
-            Vector2 scroll;
-            string message = "Save this report as a text file in Logs/PartSculptor.";
+            private readonly string report;
+            private readonly string[] lines;
+            private readonly GUIStyle style;
+            private readonly float lineHeight, contentWidth;
+            private Vector2 scroll;
+            private string message = "Save this report as a text file in Logs/PartSculptor.";
 
             internal WeldReportPreview(WeldPlan draft)
             {
                 report = WeldPlanReport.Format(draft);
                 lines = report.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
-                style = Styles.weldPlanReportPreviewStyle; 
+                style = Styles.weldPlanReportPreviewStyle;
                 lineHeight = Mathf.Max(1f, Mathf.Ceil(style.CalcSize(new GUIContent("Ag")).y) + 2f);
-                var content = new GUIContent();
+                GUIContent content = new GUIContent();
                 float widest = 0f;
                 foreach (string line in lines)
                 {
@@ -1718,28 +2371,37 @@ namespace PartSculptor
                 float height = Mathf.Clamp(wrap.CalcHeight(new GUIContent(message), width), 42f, 96f);
                 GUI.Label(new Rect(Padding, TitleHeight, width, height), message, wrap);
                 float top = TitleHeight + height + 4f;
-                var viewport = new Rect(Padding, top, width, Mathf.Max(1f, previewWindow.height - top - FooterHeight));
+                Rect viewport = new Rect(Padding, top, width, Mathf.Max(1f, previewWindow.height - top - FooterHeight));
                 scroll = GUI.BeginScrollView(viewport, scroll, new Rect(0f, 0f, contentWidth, lines.Length * lineHeight));
                 int first = Mathf.Max(0, Mathf.FloorToInt(scroll.y / lineHeight));
                 int end = Mathf.Min(lines.Length, first + Mathf.CeilToInt(viewport.height / lineHeight) + 1);
                 for (int i = first; i < end; i++)
+                {
                     GUI.Label(new Rect(0f, i * lineHeight, contentWidth, lineHeight), lines[i], style);
+                }
+
                 GUI.EndScrollView();
 
                 float y = previewWindow.height - FooterHeight + 5f;
                 float w = Mathf.Max(1f, (width - 4f) / 2f), h = FooterHeight - 12f;
                 if (GUI.Button(new Rect(Padding, y, w, h), "Save"))
                 {
-                    try { message = "Saved weld report to " + WeldPlanReport.Save(report); }
+                    try
+                    {
+                        message = "Saved weld report to " + WeldPlanReport.Save(report);
+                    }
                     catch (Exception ex) { message = "Could not save weld report. " + ex.GetBaseException().Message; }
                 }
                 if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), "Close") | WindowCloseButton.Draw(previewWindow))
+                {
                     requestedPreview = false;
+                }
+
                 GUI.DragWindow(new Rect(0f, 0f, previewWindow.width, TitleHeight));
             }
         }
 
-        static void OpenPreview()
+        private static void OpenPreview()
         {
             try
             {
@@ -1758,7 +2420,7 @@ namespace PartSculptor
             }
             catch (Exception ex) { failed = true; status = "Cannot preview config: " + ex.Message; requestedWeldTab = WeldTab.Errors; }
         }
-        static void DrawPreview(int id)
+        private static void DrawPreview(int id)
         {
             var action = ExportConfigPreview.Draw(previewWindow, ref previewText, previewStatus, ref previewScroll);
             if (action == PreviewAction.Reset)
@@ -1780,7 +2442,9 @@ namespace PartSculptor
                 {
                     string generated = WeldConfigText();
                     if (previewWeldRevision != session.Revision || !string.Equals(generated, previewBaseline, StringComparison.Ordinal))
+                    {
                         throw new InvalidOperationException("Export config changed. Reset to generated and review your edits again.");
+                    }
                     // Compare before normalization can rewrite inventory or report comments.
                     bool useGenerated = string.Equals(previewText, generated, StringComparison.Ordinal);
                     WeldPlanValidator.ValidateEditedConfig(previewText, session.PartName, session.GetPlan().ExportDirectory);
@@ -1795,7 +2459,10 @@ namespace PartSculptor
                     WeldedPartExporter.ValidateWeldCompoundConfig(previewText);
                     previewText = WeldedPartExporter.StripWeldPreviewModules(previewText);
                     if (!session.RemoveFunctionality && !WeldInstanceIgnores.IsTypeIgnored(WeldRules.InventoryModuleName, session.IgnoredModules))
+                    {
                         previewText = WeldedPartExporter.RestoreWeldInventory(previewText, session.GetPlan().InventoryConfig);
+                    }
+
                     WeldedPartExporter.ValidateInstanceIgnoredWeldModules(previewText, generated, SelectedWeldParts(), session.IgnoredInstances);
                     if (useGenerated)
                     {
@@ -1817,7 +2484,9 @@ namespace PartSculptor
                 catch (Exception ex) { previewStatus = "Cannot save config: " + ex.Message; }
             }
             if (action == PreviewAction.Cancel)
+            {
                 requestedPreview = false;
+            }
         }
     }
 }
