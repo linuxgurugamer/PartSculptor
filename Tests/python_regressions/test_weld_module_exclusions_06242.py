@@ -5,9 +5,10 @@ from weld_sources import EXPORT_SOURCE
 S = EXPORT_SOURCE
 class ExclusionPlanning(unittest.TestCase):
     def test_grouped_and_instance_selection(self):
-        self.assertEqual(S.count('ignoredInstances = WeldInstanceIgnores.Combine(ignoredInstances, ignoredModules);'), 2)
-        self.assertIn('IsUserIgnoredWeldModule(Name(key), Types) || ForPart(part).Contains(key)', S)
-        self.assertIn('IsUserIgnoredWeldModule(pair.Value.GetValue("name"), source.InstanceIgnores.Types)', S)
+        from weld_sources import ROOT
+        self.assertIn('Exclusions = WeldInstanceIgnores.Combine(IgnoredInstances, IgnoredModules)', (ROOT/'Welding/WeldSession.cs').read_text())
+        self.assertIn('IsTypeIgnored(Name(key), Types) || ForPart(part).Contains(key)', (ROOT/'Welding/WeldInstanceIgnores.cs').read_text())
+        self.assertIn('WeldInstanceIgnores.IsTypeIgnored(type, source.InstanceIgnores.Types)', S)
         self.assertIn('nextWeldDirtyRefresh = 0f;', S)
         self.assertIn('if (ignored || ignoredType) hasError = false;', S)
     def test_before_checks_and_sampling(self):

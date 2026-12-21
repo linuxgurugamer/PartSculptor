@@ -9,8 +9,11 @@ BODY = E.split('static bool HasWeldIntroAcknowledgment()', 1)[1].split('static v
 
 class WeldIntroDebug(unittest.TestCase):
     def test_marker_checked_in_mod_root(self):
-        self.assertIn('return weldIntroAcknowledged || File.Exists(Path.Combine(', BODY)
-        self.assertIn('Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor"), "debug.txt"', BODY)
+        self.assertIn('return WeldSettings.HasIntroAcknowledgment(weldIntroAcknowledged);', BODY)
+        policy = (ROOT / 'PartSculptor/Welding/WeldSettings.cs').read_text()
+        self.assertIn('if (!RequireIntroAcknowledgment || sessionAcknowledged) return true;', policy)
+        self.assertIn('return AllowDebugIntroBypass && File.Exists(Path.Combine(', policy)
+        self.assertIn('Path.Combine(KSPUtil.ApplicationRootPath, "GameData/PartSculptor"), "debug.txt"', policy)
         self.assertNotIn('weldIntroAcknowledged =', BODY)
         self.assertFalse((ROOT / 'GameData/PartSculptor/debug.txt').exists())
 

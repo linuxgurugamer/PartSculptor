@@ -5,7 +5,7 @@ Full model/controller behavior requires testing inside the KSP editor.
 import unittest
 from pathlib import Path
 
-from weld_sources import EXPORT_SOURCE
+from weld_sources import WELDED_EXPORT, EXPORT_SOURCE
 S = EXPORT_SOURCE
 UI = S.split('static void DrawWeldModules(', 1)[1].split('static void DrawWeldModuleRow(', 1)[0]
 ROW = UI.split('static void DrawWeldPartModules(', 1)[1]
@@ -13,7 +13,7 @@ KEYS = S.split('internal sealed class WeldInstanceIgnores', 1)[1].split('interna
 AUDIT = S.split('internal static WeldModuleAudit GetWeldModuleAudit(', 1)[1].split('internal static string FinalWeldModuleAuditText(', 1)[0]
 SLOTS = S.split('static IEnumerable<KeyValuePair<string, T>> WeldInstanceSlots<T>(', 1)[1].split('static List<WeldSource> PrepareWeld(', 1)[0]
 PREP = S.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vector3 WeldPoint(', 1)[0]
-WELD = S.split('internal static string BuildWeldedConfigText(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
+WELD = S.split('internal static void DescribeWeldModules(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
 
 class WeldModuleInstances(unittest.TestCase):
     def test_toggle_and_independent_rows(self):
@@ -23,7 +23,7 @@ class WeldModuleInstances(unittest.TestCase):
         self.assertIn('foreach (var partRow in weldModules.Parts)', ROW)
         self.assertIn('foreach (var instance in visible)', ROW)
         self.assertIn('instance.Name + " #" + (instance.Ordinal + 1)', ROW)
-        self.assertIn('weldIgnoredInstances.Set(partRow.Part, instance.Name, instance.Ordinal, chosen)', ROW)
+        self.assertIn('session.IgnoredInstances.Set(partRow.Part, instance.Name, instance.Ordinal, chosen)', ROW)
         self.assertIn('DrawModuleIgnoreControl(instance.Name, ignored, ignoredType, hasError)', ROW)
         self.assertIn('if (chosen != ignored)', ROW)
         self.assertIn('partRow.Label.IndexOf(weldModuleFilter, StringComparison.OrdinalIgnoreCase)', ROW)
@@ -50,7 +50,7 @@ class WeldModuleInstances(unittest.TestCase):
         self.assertIn('requestedCollapsedModuleParts.Clear();', S)
         visibility = ROW.split('foreach (var instance in visible)', 1)[0]
         self.assertNotIn('WeldModuleIgnoreChanged()', visibility)
-        self.assertNotIn('weldIgnoredInstances.Set', visibility)
+        self.assertNotIn('session.IgnoredInstances.Set', visibility)
 
     def test_spacing_around_visibility_buttons(self):
         buttons = ROW.split('int shown = 0;', 1)[0]
@@ -66,14 +66,14 @@ class WeldModuleInstances(unittest.TestCase):
         self.assertIn('keys.Remove(Key(name, occurrence))', KEYS)
         self.assertIn('counts[name] = occurrence + 1;', SLOTS)
         self.assertIn('WeldInstanceIgnores.Key(name, occurrence)', SLOTS)
-        self.assertIn('weldIgnoredInstances.Clear();', S)
+        self.assertIn('session.IgnoredInstances.Clear();', S)
 
     def test_all_instances_from_config_patched_and_live(self):
         self.assertIn('report.Parts.Add(partRow);', AUDIT)
         self.assertIn('for (int i = 0; i < total; ++i)', AUDIT)
         self.assertIn('Ordinal = i, Configured = i < chosen', AUDIT)
         self.assertIn('states.TryGetValue(WeldInstanceIgnores.Key(name, i)', AUDIT)
-        self.assertIn('partRow.Errors.TryGetValue(instance.Name, out error)', ROW)
+        self.assertIn('session.Plan.TryModuleError(partRow.Part, instance.Name, out error)', ROW)
 
     def test_filter_before_merge_and_binding_planning(self):
         self.assertIn('source.Config = Copy(source.Config);', SLOTS)
@@ -86,19 +86,19 @@ class WeldModuleInstances(unittest.TestCase):
         self.assertIn('WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleControlSurface>()', S)
 
     def test_preserve_correct_local_reference(self):
-        self.assertIn('WeldInstanceSlots(source.OriginalModuleSlots', SLOTS)
+        self.assertIn('WeldInstanceSlots(source.WorkingModuleSlots', SLOTS)
         self.assertIn('entry.Key == original[index].Key', SLOTS)
         self.assertIn('if (next < 0)', SLOTS)
         self.assertIn('node.SetValue(field, next.ToString(CultureInfo.InvariantCulture), true);', SLOTS)
-        self.assertIn('source.OriginalModuleSlots = retained.Select(pair => pair.Value).ToArray();', SLOTS)
+        self.assertIn('source.WorkingModuleSlots = retained.Select(pair => pair.Value).ToArray();', SLOTS)
         self.assertIn('source.RemovedWheelModules.Clear();', SLOTS)
 
     def test_inventory_preview_and_export(self):
         self.assertIn('SelectMany(p => WeldInstanceLiveModules(p, ignoredInstances))', S)
-        self.assertIn('CreateWeldInventory(sources.Select(source => source.Part), sumInventories, sources[0].InstanceIgnores)', S)
-        self.assertIn('RestoreWeldInventory(previewText, SelectedWeldParts(), sumWeldInventories, weldIgnoredInstances)', S)
-        self.assertIn('PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules, ignoredInstances)', WELD)
-        self.assertIn('PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig, freezeSolar, keepIVAAndCrew, removeWheelModules, ignoredInstances)', WELD)
+        self.assertIn('cfg.AddNode(Copy(plan.InventoryConfig))', S)
+        self.assertIn('RestoreWeldInventory(previewText, session.GetPlan().InventoryConfig)', S)
+        self.assertIn('DescribeWeldModules(List<WeldSource> sources', S)
+        self.assertIn('writer.SaveWelded(plan,', WELDED_EXPORT)
         self.assertIn('ValidateInstanceIgnoredWeldModules(configText, filteredBaseline, parts, ignoredInstances)', WELD)
         self.assertIn('User-ignored source #', S)
 

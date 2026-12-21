@@ -8,6 +8,6 @@ WINDOW=(ROOT/'PartSculptor/ProceduralPartGenerator.cs').read_text().split('inter
 class ProceduralName0616(unittest.TestCase):
     def test_export_name_does_not_hide_unity_object_name(self):
         self.assertNotRegex(WINDOW,r'\bstring\s+name\s*=')
-        for text in ('string exportPartName="ProceduralPart"','exportPartName=GUILayout.TextField(exportPartName,80)','SuggestGeneratedName()','BuildGeneratedConfigText(preview,exportPartName,fuelConfig)','ValidateEditedConfig(draft,exportPartName,generated: true)','NameError(exportPartName)','pendingName=exportPartName'):
+        for text in ('string exportPartName="ProceduralPart"','exportPartName=GUILayout.TextField(exportPartName,80)','PartExportPaths.SuggestName(null, PartExportKind.Generated)','BuildGeneratedConfigText(preview,exportPartName,fuelConfig)','GeneratedPartValidator.Validate(draft, exportPartName)','NameError(exportPartName)','pendingName=exportPartName'):
             self.assertIn(text,WINDOW)
         self.assertIn('texture.name=',WINDOW)

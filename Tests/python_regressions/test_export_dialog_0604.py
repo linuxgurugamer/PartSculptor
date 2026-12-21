@@ -5,7 +5,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from weld_sources import method, EXPORT_SOURCE
 SRC = EXPORT_SOURCE
-WINDOW = SRC.split('internal static partial class MorphedPartExportWindow', 1)[1].split('internal static partial class MorphedPartExporter', 1)[0]
+from weld_sources import FILES
+WINDOW = FILES['MorphedPartExportWindow']
 DRAW = method(WINDOW, 'static void Draw(int id)')
 
 class ExportDialog0604(unittest.TestCase):
@@ -32,14 +33,15 @@ class ExportDialog0604(unittest.TestCase):
     def test_export_validation_and_close_remain_independent(self):
         gate = DRAW.index('GUI.enabled = enabled && error == null && plan != null && plan.BlockReason == null;')
         export = DRAW.index('GUI.Button(exportRect,')
-        write = DRAW.index('owner.ExportCurrentPart(name, plan, savedConfig, savedBaseline)')
+        write = DRAW.index('owner.ExportCurrentPart(partName, plan, editedConfig, editBaseline)')
         restore = DRAW.index('finally { GUI.enabled = enabled; }')
         close = DRAW.index('GUI.Button(closeRect, "Close")')
         self.assertLess(gate, export)
         self.assertLess(export, write)
         self.assertLess(write, restore)
         self.assertLess(restore, close)
-        self.assertIn('owner = null;', DRAW[close:])
+        self.assertIn('Close();', DRAW[close:])
+        self.assertIn('owner = null;', method(WINDOW, 'internal static void Close()'))
 
     def test_scroll_reset_and_title_drag(self):
         self.assertIn('bodyScroll = Vector2.zero;', WINDOW)

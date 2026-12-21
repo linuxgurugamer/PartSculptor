@@ -16,18 +16,18 @@ class ConnectedFunctionalWeld0609(unittest.TestCase):
             self.assertIn(token, CONN)
         self.assertIn('ConnectedWeldParts(anchor, selected)', PREP)
     def test_selection_frontier_prunes_disconnected_branches(self):
-        for token in ('(wasSelected || (!incompatible && weldFrontier.Contains(p)))', 'SelectBranch(weldAnchor, eligible)', 'UpdateWeldSelection(previousSelection)', 'SelectConnectedWeldParts(weldAnchor, eligible, false)'):
+        for token in ('(wasSelected || (!incompatible && weldFrontier.Contains(p)))', 'SelectBranch(session.ReferencePart, eligible)', 'UpdateWeldSelection(previousSelection)', 'SelectConnectedWeldParts(session.ReferencePart, eligible, false)'):
             self.assertIn(token, DRAW)
-        self.assertIn('weldSelection.IntersectWith(MorphedPartExporter.ConnectedWeldParts(weldAnchor, weldSelection, true))', SRC)
+        self.assertIn('session.SelectedParts.IntersectWith(WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, session.SelectedParts, true))', SRC)
     def test_functionality_retained_by_default_warning_acknowledged(self):
-        self.assertIn('removeWeldFunctionality = false;', SRC)
-        self.assertIn('bool hasFunctionality = weldFeatures != MorphedPartExporter.WeldFeatures.None;', DRAW)
-        self.assertIn('GetWeldFeatures(weldSelection)', SRC)
+        self.assertIn('session.RemoveFunctionality = false;', SRC)
+        self.assertIn('bool hasFunctionality = weldFeatures != WeldFeatures.None;', DRAW)
+        self.assertIn('GetWeldFeatures(session.SelectedParts)', SRC)
         self.assertIn('I understand the weld warning', DRAW)
         self.assertIn('(!hasFunctionality || confirmWeldWarning)', DRAW)
-        self.assertIn('++weldRevision; confirmWeldWarning = false;', DRAW)
+        self.assertIn('session.Invalidate(); confirmWeldWarning = false;', DRAW)
     def test_copy_config_modules_and_single_iva(self):
-        for token in ('if (!removeFunctionality)', 'crewCapacity += p.CrewCapacity;', 'if (!Baked.Contains(module.GetValue("name") ?? "")) cfg.AddNode(Copy(module));', 'if (retainedIVA == null)', 'retainedIVA = Copy(iva); break;', 'if (retainedIVA != null) cfg.AddNode(retainedIVA);'):
+        for token in ('if (!removeFunctionality)', 'crewCapacity += p.CrewCapacity;', 'cfg.AddNode(Copy(module.OutputConfig));', 'if (retainedIVA == null)', 'retainedIVA = Copy(iva); break;', 'if (retainedIVA != null) cfg.AddNode(retainedIVA);'):
             self.assertIn(token, CFG)
         self.assertNotIn('AddValue("name", "ExcludePartSculptor")', CFG)
         self.assertNotIn('AddValue("PartSculptorBakedExport"', CFG)
@@ -37,8 +37,8 @@ class ConnectedFunctionalWeld0609(unittest.TestCase):
         self.assertIn('if (removeFunctionality) return retained;', SRC)
         self.assertIn('m.moduleName == type && retained.Add(m)', SRC)
     def test_preview_export_share_mode_and_keep_interaction_colliders(self):
-        self.assertIn('BuildWeldedConfigText(weldAnchor, SelectedWeldParts(), name, removeWeldFunctionality)', SRC)
-        self.assertIn('ExportWelded(weldAnchor, SelectedWeldParts(), name, savedConfig, savedBaseline, removeWeldFunctionality)', SRC)
+        self.assertIn('BuildWeldedConfigText(session.ReferencePart, SelectedWeldParts(), session.PartName, session.RemoveFunctionality)', SRC)
+        self.assertIn('WeldedPartExporter.Export(fresh)', SRC)
         self.assertIn('WeldedText(PrepareWeld(anchor, parts, false, removeFunctionality), name, removeFunctionality)', SRC)
         self.assertIn('new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality, null)', SRC)
         self.assertIn('if (trigger && removeIVA)', SRC)

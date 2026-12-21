@@ -16,14 +16,14 @@ class WeldJettisonWarning(unittest.TestCase):
         self.assertNotIn('reason = ' + MSG, BODY)
     def test_runtime_only_jettison_is_yellow(self):
         runtime = BODY.split('foreach (PartModule module in WeldInstanceLiveModules(part, ignores))', 1)[1]
-        block = runtime.split('if (type == "ModuleJettison")', 1)[1].split('if (removeFunctionality', 1)[0]
+        block = runtime.split('if (WeldRules.RemovesJettison(type))', 1)[1].split('if (removeFunctionality', 1)[0]
         self.assertIn('omitted.Contains(type)) continue;', runtime)
         self.assertIn('AddWeldWarningReason(experimentalReasons, ' + MSG + ', type);', block)
         self.assertIn('continue;', block)
     def test_yellow_group_shared_with_ui_and_report(self):
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)', BODY)
         self.assertIn('foreach (var group in weldExperimentalWarningGroups)', S)
-        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores);', S)
+        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores, configsCache: cache);', S)
         self.assertIn('foreach (string message in yellow) writeLines("YELLOW", message);', S)
         self.assertIn('if (IsWeldJettison(config)) continue;', S)
 

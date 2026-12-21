@@ -20,7 +20,7 @@ class WeldVisualSwitcherWarning(unittest.TestCase):
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)', R)
         self.assertIn('foreach (var group in weldExperimentalWarningGroups)', S)
         self.assertIn('foreach (string message in yellow) writeLines("YELLOW", message);', S)
-        self.assertIn('if (Baked.Contains(type) || IsWeldVisualSwitcher(module) || IsWeldCompoundModule(type)) return true;', S)
+        self.assertIn('if (IsWeldVisualSwitcher(module) || IsWeldCompoundModule(type)) return true;', S)
         self.assertIn('if (removeFunctionality) reason = "Static snapshot:', R)
         self.assertIn('AddWeldWarningReason(reasons, reason, type);', R)
 

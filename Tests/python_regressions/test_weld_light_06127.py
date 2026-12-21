@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 from weld_sources import EXPORT_SOURCE
 E=EXPORT_SOURCE
-L=(ROOT/'PartSculptor/WeldedRuntimeLoader.cs').read_text(encoding='utf-8-sig')
+L=(ROOT/'PartSculptor/Welding/Runtime/WeldedRuntimeLoader.cs').read_text(encoding='utf-8-sig')
 S=(ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig')
 class WeldLight(unittest.TestCase):
     def test_native_light_record_and_editor_disabled_lights(self):
@@ -13,13 +13,13 @@ class WeldLight(unittest.TestCase):
         for text in ('w.Write(LightRecord); w.Write((int)light.type);','F(w, intensity); F(w, light.range);','V4(w, new Vector4(c.r, c.g, c.b, c.a));','w.Write(unchecked((uint)light.cullingMask)); F(w, light.spotAngle);','FaceMorphSupport.PrefabTransform(part, light.transform)'):
             self.assertIn(text,writer)
         self.assertIn('if (light != null) WriteWeldLight(w, light);',E)
-        self.assertIn('weldLightSource = !removeIVA && source.MergedDefinitions.Keys.Any(MorphedPartExporter.IsWeldLightModule);',E)
+        self.assertIn('weldLightSource = !removeIVA && source.MergedDefinitions.Keys.Any(WeldedPartExporter.IsWeldLightModule);',E)
     def test_live_clip_and_registered_state_resolution(self):
         lookup=E.split('static List<WeldAnimationBinding> ResolveWeldAnimationBindings(',1)[1].split('static void PlanWeldAnimations(',1)[0]
         for text in ('actualName = light.animationName','registered.Contains(actualName)','state.clip == binding.Clip','actualName = keys.First()'):
             self.assertIn(text,lookup)
-        self.assertIn('Where(IsWeldAnimationController)',E)
-        self.assertIn('if (IsWeldLightModule(module)) continue;',E)
+        self.assertIn('Where(m => IsWeldAnimationController(m) || IsWeldNonTrackingSolar(m) || IsWeldAnimationGroup(m))',E)
+        self.assertIn('if (IsWeldLightModule(module) || IsWeldNonTrackingSolar(module) || IsWeldControlSurface(module)) continue;',E)
     def test_nonanimated_light_no_missing_clip(self):
         plan=E.split('static void PlanWeldAnimations(',1)[1].split('static void NumberWeldAnimationActions(',1)[0]
         self.assertIn('isLight && bindings.Count == 0',plan)
@@ -44,7 +44,7 @@ class WeldLight(unittest.TestCase):
         self.assertIn('UnityEngine.Object.DestroyImmediate(node.SampleMaterial);',E)
     def test_loaded_bindings_and_diagnostics(self):
         self.assertIn('modules.Where(HasWeldAnimationName)',E)
-        self.assertIn('SelectMany(MorphedPartExporter.WeldConfiguredAnimationNames)',L)
+        self.assertIn('SelectMany(WeldedPartExporter.WeldConfiguredAnimationNames)',L)
         self.assertIn('if (!string.IsNullOrEmpty(light.animationName)) names.Add(light.animationName);',S)
         self.assertIn('boundLights=',S)
 if __name__=='__main__': unittest.main()

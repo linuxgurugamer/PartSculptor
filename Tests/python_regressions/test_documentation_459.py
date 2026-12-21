@@ -26,12 +26,8 @@ class Documentation459(unittest.TestCase):
         self.assertLess(len(guide.splitlines()), 440)
 
     def test_version_files_and_assembly(self):
-        a = json.loads((ROOT / 'PartSculptor.version').read_text())['VERSION']
-        b = json.loads((ROOT / 'GameData/PartSculptor/PartSculptor.version').read_text())['VERSION']
-        self.assertEqual(a, b)
-        self.assertGreaterEqual(a['BUILD'], 24)
-        self.assertIn('AssemblyVersion("0.0.6.%d")' % a['BUILD'],
-                      (ROOT/'PartSculptor/AssemblyVersion.cs').read_text())
+        from release_check import check_release
+        check_release(self, ROOT, (0, 0, 6, 24))
 
 if __name__ == '__main__':
     unittest.main()

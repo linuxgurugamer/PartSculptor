@@ -23,7 +23,7 @@ class WeldAnimationLookup(unittest.TestCase):
     def test_resolved_name_and_diagnostics(self):
         for token in ['configured=', 'resolved=', 'states=', 'resolved clip=']:
             self.assertIn(token, LOOKUP)
-        for token in ['ResolveWeldAnimationBindings(source, module, out actualName)', 'resolvedNames.Add(actualName)', 'definition.AddValue("animationName", actualName)', 'WeldAnimationToken(name)', 'definition.AddValue("animationName", group.Name)']:
+        for token in ['ResolveWeldAnimationBindings(source, animationConfig, out actualName)', 'resolvedNames.Add(actualName)', 'definition.AddValue("animationName", actualName)', 'WeldAnimationToken(name)', 'definition.AddValue("animationName", group.Name)']:
             self.assertIn(token, PLAN)
         self.assertLess(PLAN.index('definition.AddValue("animationName", actualName)'), PLAN.index('source.MergedDefinitions.Add(module, definition)'))
 if __name__ == '__main__': unittest.main()

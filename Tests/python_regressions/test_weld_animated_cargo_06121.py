@@ -37,8 +37,8 @@ class AnimatedCargoWeld(unittest.TestCase):
         self.assertIn('if (groups.Length == 0) return;', WRITER)
     def test_native_animation_record_paths_and_keys(self):
         for token in ['AnimationRecord = 2', 'w.Write(AnimationRecord); w.Write(groups.Length);',
-                      'MorphedPartExporter.WeldWrapperName(source, sourceIndex)',
-                      'MorphedPartExporter.WeldExportTransformName(source, t)',
+                      'WeldedPartExporter.WeldWrapperName(source, sourceIndex)',
+                      'WeldedPartExporter.WeldExportTransformName(source, t)',
                       'w.Write(curve.Path); w.Write(curve.Property);', 'w.Write(curve.Times.Length);',
                       'F(w, curve.Times[i]); F(w, curve.Values[i]); F(w, incoming); F(w, outgoing); w.Write(0);',
                       'w.Write(groups[0].Name); w.Write((byte)0);']:
@@ -50,7 +50,7 @@ class AnimatedCargoWeld(unittest.TestCase):
                       'recovered active animated solid collider', 'if (!exportColliders.ContainsKey(container))']:
             self.assertIn(token, WRITER)
         self.assertNotIn('SampleAnimation(binding.Source.Part.gameObject', WRITER)
-        self.assertLess(WRITER.index('PrepareWeldAnimationCurves(sources)'), WRITER.index('PrepareExportColliders(source.Model)'))
+        self.assertIn('WriteWeldAnimations(w, sources, plan.AnimationCurves)', WRITER)
     def test_invalid_bindings_are_rejected(self):
         for token in ['no usable live legacy Animation clip', 'does not reference a retained ModuleAnimateGeneric',
                       'ValidateWeldAnimationConfig(configText, sources, removeFunctionality)', 'modules[provider].GetValue("animationName") != providers[i]',

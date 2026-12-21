@@ -174,7 +174,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             void DrawOverwrite(int id)
             {
                 GUILayout.Label("This configuration already exists:");
-                GUILayout.Label(editor.overwritePath, new GUIStyle(GUI.skin.label) { wordWrap = true });
+                GUILayout.Label(editor.overwritePath, Styles.internalOverwriteWordWrap); 
                 GUILayout.Label("Overwrite the existing file?");
                 GUILayout.BeginHorizontal();
                 if (GUILayout.Button("Overwrite")) editor.overwriteDecision = 1;
@@ -379,14 +379,7 @@ namespace PartSculptor.FuelSwitchConfigurator
 
             static void DrawWarning(string message)
             {
-                var style = new GUIStyle(GUI.skin.label);
-                style.fontStyle = FontStyle.Bold;
-                Color amber = new Color32(255, 191, 0, 255);
-                style.normal.textColor = amber;
-                style.hover.textColor = amber;
-                style.active.textColor = amber;
-                style.focused.textColor = amber;
-                GUILayout.Label(message, style);
+                GUILayout.Label(message, Styles.warningStyle);
             }
 
             bool IsB9Warning(string message)
@@ -1058,13 +1051,12 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.BeginVertical(GUILayout.Width((editor.rect.width - 40) / 2));
                 GUILayout.Label(title);
                 position = GUILayout.BeginScrollView(position, GUILayout.ExpandHeight(true));
-                var style = new GUIStyle(GUI.skin.label) { wordWrap = false };
                 foreach (string line in (text ?? "").Split('\n'))
                 {
                     string key = line.Trim(); int count; bool same = counts.TryGetValue(key, out count) && count > 0;
                     if (same) counts[key] = count - 1;
-                    style.normal.textColor = same ? GUI.skin.label.normal.textColor : (added ? new Color(.45f, .85f, .45f) : new Color(1f, .65f, .25f));
-                    GUILayout.Label((same ? "  " : added ? "+ " : "- ") + line.TrimEnd('\r'), style);
+                    Styles.internalOverwriteNoWrap.normal.textColor = same ? GUI.skin.label.normal.textColor : (added ? new Color(.45f, .85f, .45f) : new Color(1f, .65f, .25f));
+                    GUILayout.Label((same ? "  " : added ? "+ " : "- ") + line.TrimEnd('\r'), Styles.internalOverwriteNoWrap);
                 }
                 GUILayout.EndScrollView(); 
                 GUILayout.EndVertical();

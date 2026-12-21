@@ -59,13 +59,7 @@ class MorphXZLock463(unittest.TestCase):
         self.assertIn('Lock X/Z by default', README)
 
     def test_versions(self):
-        for path in (ROOT/'PartSculptor.version', ROOT/'GameData/PartSculptor/PartSculptor.version'):
-            match = re.search(r'"BUILD": (\d+)', path.read_text())
-            self.assertIsNotNone(match)
-            self.assertGreaterEqual(int(match.group(1)), 1)
-        assembly = (ROOT/'PartSculptor/AssemblyVersion.cs').read_text()
-        match = re.search(r'AssemblyVersion\("0\.0\.6\.(\d+)"\)', assembly)
-        self.assertIsNotNone(match)
-        self.assertGreaterEqual(int(match.group(1)), 1)
+        from release_check import check_release
+        check_release(self, ROOT, (0, 0, 6, 1))
 
 if __name__ == '__main__': unittest.main()

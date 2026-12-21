@@ -8,7 +8,7 @@ COPY = S.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static Li
 VALIDATE = S.split('static void ValidateWeldAnimationConfig(', 1)[1].split('var bays = modules.Where', 1)[0]
 class WeldKerbalSeats(unittest.TestCase):
     def test_seat_binding_is_source_local(self):
-        for token in ('if (removeFunctionality) return;', 'IgnoreModule("KerbalSeat")', 'modules.Length != live.Length',
+        for token in ('if (removeFunctionality) return;', 'WeldRules.IsSeat(m.moduleName)', 'modules.Length != live.Length',
                       'ExponentBinding.FindMember(live[i].GetType(), "seatPivotName")',
                       't.GetComponentInParent<Part>() == source.Part', 't.gameObject.activeInHierarchy',
                       'matches.Length != 1 || !bound.Add(target)', 'other.TransformNames.Values.Contains(renamed)'):
@@ -21,9 +21,9 @@ class WeldKerbalSeats(unittest.TestCase):
             self.assertIn(token, PLAN)
         self.assertIn('value.name.Equals("seatPivotName", StringComparison.OrdinalIgnoreCase)', S)
         self.assertIn('RemapWeldTransformReferences(copy, source.TransformNames);', COPY)
-        self.assertIn('weldTransformNames = source.TransformNames;', S)
-        self.assertIn('weldTransformNames.TryGetValue(t.name, out exportName)', S)
-        self.assertIn('TransformRecord(w, exportName, t.localPosition, t.localRotation, t.localScale', S)
+        self.assertIn('var sources = plan.Sources;', S)
+        self.assertIn('currentWeldSource.TransformMap[t]', S)
+        self.assertIn('TransformRecord(w, exportName, mapped.Position, mapped.Rotation, mapped.Scale', S)
     def test_independent_modules_and_validation(self):
         self.assertIn('if (IsWeldKerbalSeat(module)) continue;', S)
         self.assertLess(S.index('PlanWeldKerbalSeats(result'), S.index('PlanWeldAnimations(result'))

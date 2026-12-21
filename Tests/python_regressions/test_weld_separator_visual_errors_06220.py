@@ -8,7 +8,7 @@ R = S.split('internal static string GetWeldModuleWarnings(', 1)[1].split('static
 class SeparatorVisualErrors(unittest.TestCase):
     def test_configured_separator_modules_not_reported_as_visual_only(self):
         config = R.split('foreach (ConfigNode module in configured)',1)[1].split('foreach (PartModule module in WeldInstanceLiveModules(part, ignores))',1)[0]
-        self.assertIn('bool separator = HasWeldSeparator(part);', R)
+        self.assertIn('bool separator = HasWeldVisualOnlyPart(part);', R)
         self.assertLess(config.index('else if (separator) { omitted.Add(type); continue; }'), config.index('Visual-only part:'))
         self.assertLess(config.index('if (removeFunctionality)'), config.index('else if (separator)'))
 
@@ -19,11 +19,11 @@ class SeparatorVisualErrors(unittest.TestCase):
         self.assertIn('!retained.Contains(module)', live)
 
     def test_choice_notice_and_validation_remain(self):
-        self.assertIn('DrawWeldWarning("yellow:separator",', S)
+        self.assertIn('RecordDiagnostic("yellow:separator",', S)
         self.assertIn('yellow.Add("* " + WeldSeparatorChoiceWarning', S)
         self.assertIn('ValidateWeldDecoupleConfig(configText)', S)
         self.assertIn('Selected part has no exportable solid collider', S)
         self.assertIn('Jettison disabled:', R)
-        self.assertIn('GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores)', S)
+        self.assertIn('GetWeldModuleWarnings(parts, useOriginalConfig, removeFunctionality, experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores, configsCache: cache)', S)
 
 if __name__ == '__main__': unittest.main()

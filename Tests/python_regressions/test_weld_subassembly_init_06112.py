@@ -2,8 +2,8 @@
 import unittest
 from pathlib import Path
 R=Path(__file__).resolve().parents[2]
-L=(R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
-H=(R/'PartSculptor/WeldEngineActivationHook.cs').read_text()
+L=(R/'PartSculptor/Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
+H=(R/'PartSculptor/Welding/Runtime/WeldEngineActivationHook.cs').read_text()
 S=L.split('static ConfigNode BuildSubassemblySeed(',1)[1].split("// Janitor's Closet",1)[0]
 G=H.split('private static bool BeforeForceActivate(',1)[1].split('private static bool IsWelded(',1)[0]
 class WeldSubassemblyInitialization(unittest.TestCase):

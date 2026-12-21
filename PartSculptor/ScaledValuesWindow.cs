@@ -254,9 +254,8 @@ namespace PartSculptor
             float nameWidth = width * 0.36f;
             float originalWidth = width * 0.23f;
             float currentWidth = width * 0.23f;
-            GUIStyle header = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold, wordWrap = false };
-            GUIStyle cell = new GUIStyle(GUI.skin.label)
-                { wordWrap = false, clipping = TextClipping.Clip };
+            GUIStyle header = Styles.headerNoWrap; 
+            GUIStyle cell = Styles.cellStyle;
 
             using (new GUILayout.HorizontalScope())
             {
@@ -346,13 +345,7 @@ namespace PartSculptor
             // Allow tooltips to show the FULL precision of floats/doubles and
             // the full key list of FloatCurves. If that needs more vertical
             // room than the window has, use a scrollable tooltip.
-            GUIStyle textStyle = new GUIStyle(GUI.skin.label)
-            {
-                wordWrap = true,
-                clipping = TextClipping.Clip,
-                alignment = TextAnchor.UpperLeft,
-                padding = new RectOffset(4, 4, 3, 3)
-            };
+            GUIStyle textStyle = Styles.textStyle;
             GUIContent content = new GUIContent(visibleTooltip ? activeTooltip : string.Empty);
             float maxWidth = Mathf.Max(120f, Mathf.Min(640f, hostWidth - 20f));
             float desiredWidth = textStyle.CalcSize(content).x + 30f;

@@ -1,5 +1,236 @@
 Changelog
 
+0.0.7.53 (2026-12-21)
+	Consolidate part locks and weld rules into Rules.cfg under PARTSCULPTOR, with LOCKS and WELD_RULES child nodes.
+	Replace legacy top-level node loading with direct nested node loading; maintain rule precedence and additive locks.
+
+0.0.7.52 (2026-12-21)
+	Add configurable welding session defaults for config source, destination, functionality, inventory, special parts, crew/IVA, solar and report/logging preferences.
+	Use the same profile for new sessions and both reset actions; preserve existing default behavior and compatibility restrictions.
+	Record effective session options in weld reports and document the final hardcoded-policy audit.
+
+0.0.7.51 (2026-12-21)
+	Add validated handler-specific boolean options for Inventory, SolarPanel, RCS, RCSAnimation and Light, with documented defaults and report entries.
+	Consolidate global warning categories and introduction, weld and excluded-parts acknowledgment policies in WeldSettings; retain error validation and live consistency checks.
+	Honor warn=true on filtered rules without duplicating dedicated GlowStrip notices.
+
+0.0.7.50 (2026-12-21)
+	Register the eleven general merge algorithms and their grouping/finalization policies in WeldHandlerRegistry; remove the module-name switch.
+	Use named merge handlers in WeldRules.cfg and preserve legacy General and implicit handler inference, existing merge formulas and engine-copy isolation.
+
+0.0.7.49 (2026-12-21)
+	Introduce WeldHandlerRegistry for centralized handler registration, selector/action validation and legacy handler inference. Preserve existing processors.
+
+0.0.7.48 (2026-12-21)
+	Extend ControlSurface handler to previously welded surfaces, grouped exclusions, aerodynamic marker validation and configurable limits.
+	Consolidate SolarPanel eligibility and instance matching, record frozen solar conversions and detect live binding changes.
+	Add partName, partNamePattern, partClass and partConfig selectors. Move compound class, fuelLine name and PART module-value fallback policies to WeldRules.cfg.
+
+0.0.7.47 (2026-12-21)
+	Route inventory consolidation and variant snapshots through explicit welding handlers, including inventory Retain defaults and live-state invalidation.
+	Add SurfaceFX thrust-provider remapping and GlowStrip visual baking handlers to WeldRules.cfg. Restore the dedicated GlowStrip warning and preserve preview rejection.
+
+0.0.7.46 (2026-12-20)
+	Add global welding settings for minimum connected parts, ReStock configuration policy and mod advisories.
+
+0.0.7.45 (2026-12-20)
+	Use configured control surface limits during selection and source preparation; centralize final module limit validation.
+
+0.0.7.44 (2026-12-20)
+	Consolidate ordinary welding warning gates in WeldRules, including report and RCS fallback notices. Preserve blocking validation.
+
+0.0.7.43 (2026-12-20)
+	Select drill and fuel switch processing through WeldRules.cfg, including B9 resource processing.
+	Install updated rules alongside the plugin.
+
+0.0.7.42 (2026-12-20)
+	Select animation, animation group, docking, light, cargo bay and seat processors through WeldRules.cfg.
+	Install updated rules alongside the plugin.
+
+0.0.7.41 (2026-12-20)
+	Select engine, gimbal, RCS and RCS animation processors through WeldRules.cfg.
+	Install the updated rules alongside the plugin.
+
+0.0.7.40 (2026-12-20)
+	Move explicit supported-module recognition and metadata warning suppression into WeldRules.cfg.
+	Preserve specialized processors and compatibility checks. Install the updated rules with the plugin.
+
+0.0.7.39 (2026-12-20)
+	Move mandatory source omissions into WeldRules.cfg and apply the selected rules to preview cleanup.
+	Install the updated WeldRules.cfg alongside the plugin.
+
+0.0.7.38 (2026-12-20)
+	Move wheel, parachute, deployable, solar panel and compound controller matching to WeldRules.cfg.
+	Install the updated rules with the plugin to retain the default compatibility checks.
+
+0.0.7.37 (2026-12-20)
+	Group export and welding sources by responsibility. See Docs/ExportLayout.md for the source map.
+	Archive the unused engine converter and disabled category code outside the build.
+
+0.0.7.36 (2026-12-20)
+	Separate single-part and welded export windows, including ownership, preview edits and cleanup.
+	Share configuration editor controls and restrict fuel edits to the original weld session.
+
+0.0.7.35 (2026-12-20)
+	Organize StaticMuWriter into dedicated partial files in MuWriter for shared serialization, single, generated and welded models.
+
+0.0.7.34 (2026-12-20)
+	Route welding callers and processing methods through WeldedPartExporter.
+	Share the generated field filter in PartExportUtilities.
+
+0.0.7.33 (2026-12-20)
+	Move plan-based model, localized configuration and fuel tank file output to WeldedPartExporter.
+	Keep the final live-state and reviewed-plan checks before export.
+
+0.0.7.32 (2026-12-20)
+	Move welding data types into Welding and use them directly in the plan, window and model writer.
+	Keep grouped and per-instance module exclusion checks together in WeldInstanceIgnores.
+
+0.0.7.31 (2026-12-20)
+	Use weld rules for module diagnostics and edited appearance validation.
+	Separate weld cargo and inventory cleanup from individual part export policy.
+
+0.0.7.30 (2026-12-20)
+	Separate shared configuration validation from sculpted, generated and welded part checks.
+	Validate final weld structure against the planned model directory.
+
+0.0.7.29 (2026-12-20)
+	Share original part configuration loading through PartConfigLoader and OriginalPartConfig.
+	Remove the single-part export plan dependency from weld preparation, diagnostics and the file cache.
+	Keep original file comments available for patch-created parts without requiring a matching PART node.
+
+0.0.7.28 (2026-12-20)
+	Extract shared localization, VABOrganizer classification and search tagging into PartExportLocalization.
+	Use the shared localization reader for runtime insertion, generated editor parts and welded part management.
+
+0.0.7.27 (2026-12-20)
+	Extract export destinations, name suggestions, validation and collision checks into PartExportPaths.
+	Use PartExportKind for sculpted, welded, generated and fuel-configured parts. Preserve legacy weld discovery and generated editor placement paths.
+
+0.0.7.26 (2026-12-20)
+	Move shared numeric formatting, configuration copying and serialization, original PART parsing and display field editing into PartExportUtilities.
+	Update export, welding and fuel configuration callers to use the shared methods.
+
+0.0.7.25 (2026-12-20)
+	Extract the existing individual part export module lists into PartExportPolicy.
+	Preserve existing export behavior and migrate the shared welding diagnostics to the policy methods pending their separate migration.
+
+0.0.7.24 (2026-12-19)
+	Move the 11 automatic General merges into WeldRules.cfg. Retain or omit the rule to keep separate definitions.
+	Use configured module, namespace and directory exclusions and remove duplicate separator and visual switch policies.
+	Install the updated WeldRules.cfg with this version.
+
+0.0.7.23 (2026-12-19)
+	Add VisualOnly part rules and the Separator handler for the existing include/remove choice.
+	Strip functional controllers and effects from visual-only sources before processing.
+
+0.0.7.22 (2026-12-19)
+	Add wildcard, inherited class, namespace and directory selectors to WeldRules.cfg.
+	Cache resolved module rules and apply broad output limits.
+
+0.0.7.21 (2026-12-19)
+	Rename the lock configuration to PartSculptorLocks.cfg. Use PARTSCULPTOR_LOCKS for all custom lock nodes and patches.
+
+0.0.7.20 (2026-12-19)
+	Add Exclude to WeldRules.cfg and migrate the five whole-part module exclusions from the blacklist.
+
+0.0.7.19 (2026-12-19)
+	Consolidate source module rules in WeldRules.cfg and silently ignore LaunchClamp.
+	Add Remove, Bake, Convert and Block actions and optional commented source definitions.
+	Keep legacy ignoreModule support, visual B9 handling and control surface limits.
+
+0.0.7.18 (2026-12-19)
+	Sample animated renderer property blocks for RCS glow and lights.
+	Warn and omit empty RCS animations while retaining thrusters and running effects.
+
+0.0.7.17 (2026-12-19)
+	Load module rules from WeldRules.cfg. Support Retain, Ignore, Merge, optional warnings and module limits.
+	Default to merging inventories, with the existing selection available in Weld Settings.
+	Check limits on planned and final modules, including edited configurations.
+
+0.0.7.16 (2026-12-18)
+	Move Preview Weld Report to the Weld tab. Review the report before saving it or close without writing a file.
+
+0.0.7.15 (2026-12-18)
+	Add Save Weld Report under Weld Settings > Advanced settings.
+	Save timestamped text reports in Logs/PartSculptor, including blocked and pending welds.
+
+0.0.7.14 (2026-12-18)
+	Reuse original configuration files and parsed PART definitions during welding.
+	Skip repeated eligibility and warning scans on unchanged vessels. Check for file changes and silent vessel updates.
+	Group rapid editor notifications and defer rebuilding while typing names and titles.
+	Keep independent warning checks and force fresh source reads before export.
+
+0.0.7.13 (2026-12-18)
+	Fix live insertion after welding. Keep the exported part name, folder and subassembly setting when clearing the welding window.
+
+0.0.7.12 (2026-12-17)
+	Generate the PART configuration from the weld plan and preserve the generated baseline for manual edits.
+	Export the validated model, configuration, localization and optional fuel tank definitions together.
+	Reuse prepared sources, transform mappings and sampled animation curves during model export.
+	Check fuel changes with a temporary plan before accepting them.
+
+0.0.7.11 (2026-12-17)
+	Connect selection, settings, module decisions and diagnostics to the cached weld plan.
+	Show consolidated resources, fuel setup volumes, dry and wet mass, costs, crew, inventory and attachment counts.
+	Open the final configuration in Preview and retain the generated basis for reset and stale edit recovery.
+	Require plan approval and warning acknowledgment before export. Allow rechecking after an operation error.
+
+0.0.7.10 (2026-12-17)
+	Cache the weld plan, module audit, preview and review checks across tabs and window redraws.
+	Invalidate the plan on vessel edits and check the live model, scaling, deployment, variants, B9 subtypes and resources.
+	Rebuild and validate before export. Stop for review if the vessel or final configuration changed.
+
+0.0.7.9 (2026-12-17)
+	Use the same resolved attachment nodes for module references, the weld plan and exported PART.
+	Report internal, duplicate and retained nodes with scaled sizes and transformed positions.
+	Calculate wet mass and total cost from the initial fuel loadout, including saved switcher setups.
+	Validate sources, merges, dependencies, bindings, attachments and totals before export and check edited configurations.
+
+0.0.7.8 (2026-12-17)
+	Record engine and RCS effect consumers, shared emitters, independent running groups and unreferenced effects.
+	Consolidate resources by source and validate saved fuel setups against their individual volume limits.
+	Track retained, merged and removed inventories with the largest inventory supplying the remaining settings.
+	Resolve scaled crew capacity independently of IVA selection and record hatches, ladders and seat pivots.
+
+0.0.7.7 (2026-12-17)
+	Share transform mapping between the weld plan and MU writer, including aliases and animated sibling wrappers.
+	Track active and inactive nodes, module references, shared groups and missing targets.
+	Resolve retained clip names, consumers and sampled transform, emissive and light paths during planning.
+	Report frozen poses separately without emitting animation clips.
+
+0.0.7.6 (2026-12-17)
+	Apply the first matching weld exclusion rule and show the reason for each module.
+	Filter configured and user exclusions together before remapping provider indices.
+	Record merge targets, module dependencies, animation clips and effects in the weld plan.
+	Skip functional checks on static welds and remove orphaned RCS drivers.
+
+0.0.7.5 (2026-12-17)
+	Resolve weld choices and disconnected branches consistently in the plan, preview and export.
+	Wait for explicit compound and separator choices and record exclusion reasons.
+	Snapshot source geometry, active variant, config, mass and cost before filtering.
+	Track repeated, unmatched and patched modules with separate config and live indices.
+
+0.0.7.4 (2026-12-17)
+	Record every weld candidate with stable source IDs, selection and reference status.
+	Report missing, destroyed, detached and duplicate candidates before module processing.
+
+0.0.7.3 (2026-12-17)
+	Build the weld plan during the editor module audit. Reuse prepared sources for module decisions, bindings, resource totals and configuration validation.
+	Keep independent checks available on incomplete selections and retain builder diagnostics across window redraws.
+
+0.0.7.2 (2026-12-17)
+	Consolidate weld plan data and track readiness against the session revision and final PART configuration.
+	Keep generated configuration separate from manual edits. Count all errors while grouping module details in the review window.
+
+0.0.7.1 (2026-12-17)
+	Consolidate welding options and selection in WeldSession. Keep part IDs stable across selection changes.
+	Record candidate decisions and individual module slots with independent config copies.
+	Share source-linked diagnostics across the module list, warnings, errors and status bar.
+
+0.0.7.0 (2026-12-17)
+	Add welding session and plan data structures, action and state enums, draft validation and diagnostic reporting. Existing export behavior is unchanged.
+
 0.0.6.253 (2026-12-17)
 	Fix compilation by moving DrawPartSelection into the window partial class that owns the selection state.
 

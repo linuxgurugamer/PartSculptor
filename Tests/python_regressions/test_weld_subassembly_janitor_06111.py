@@ -4,14 +4,14 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[2]
 from weld_sources import EXPORT_SOURCE
 E = EXPORT_SOURCE
-L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
-C = (R/'PartSculptor/WendedPartCategoryAddon.cs').read_text()
+L = (R/'PartSculptor/Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
+C = (R/'PartSculptor/Welding/Runtime/KBFilter.cs').read_text()
 P = (R/'PartSculptor/PartSculptor.cs').read_text()
 class WeldSubassemblyAndJanitor(unittest.TestCase):
     def test_optional_destination_and_preview(self):
-        for t in ('weldAsSubassembly = false;', 'Save as subassembly instead of a regular catalog part (experimental)', 'weldUseOriginalConfig, weldAsSubassembly, selectedWeldHatch)', 'ValidateWeldDestination(previewText, weldAsSubassembly)', 'ValidateWeldDestination(configText, subassemblyOnly)', 'Insert subassembly (experimental)'):
+        for t in ('session.SaveAsSubassembly = false;', 'Save as subassembly instead of a regular catalog part (experimental)', 'SaveAsSubassembly = plan.SaveAsSubassembly;', 'ValidateWeldDestination(previewText, session.SaveAsSubassembly)', 'ValidateWeldDestination(configText, subassemblyOnly)', 'completedWeld.SaveAsSubassembly ? "Insert subassembly (experimental)"'):
             self.assertIn(t,E)
-        self.assertIn('ClearPreview();\n                confirmWeldWarning = false;',E)
+        self.assertIn('session.SaveAsSubassembly = subassembly;\n                    session.Invalidate();\n                    ClearPreview();\n                    confirmWeldWarning = false;',E)
     def test_hidden_definition_is_still_registered(self):
         self.assertIn('if (subassemblyOnly) cfg.SetValue("category", "none", true);', E)
         self.assertIn('weldedMarker.AddValue("subassemblyOnly", "True")',E)

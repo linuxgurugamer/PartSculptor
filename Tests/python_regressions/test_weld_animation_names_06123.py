@@ -4,7 +4,7 @@ import unittest
 R = Path(__file__).resolve().parents[2] / 'PartSculptor'
 from weld_sources import EXPORT_SOURCE
 S = EXPORT_SOURCE
-L = (R / 'WeldedRuntimeLoader.cs').read_text()
+L = (R / 'Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
 M = (R / 'PartSculptor.cs').read_text()
 PLAN = S.split('static void PlanWeldAnimations(',1)[1].split('static void PlanWeldCargoBays(',1)[0]
 CHECK = S.split('internal static bool CheckWeldLoadedAnimationNames(',1)[1].split('static void PlanDuplicateEngineModules(',1)[0]

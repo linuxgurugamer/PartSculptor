@@ -22,7 +22,7 @@ class HatchRegistration(unittest.TestCase):
         self.assertIn('WriteDetachedEvaColliders(w);',W)
         self.assertIn('PrepareDetachedEvaColliders(model);',W)
     def test_scope_and_static(self):
-        self.assertIn('if (!bakeSkinnedMeshes || removeIVA) return;',D)
+        self.assertIn('if (!bakeSkinnedMeshes || removeIVA || omitWeldSourceInteractions) return;',D)
         self.assertIn('detachedEvaColliders.Clear();',W)
         self.assertNotIn('SetActive(',D+S)
     def test_runtime_reference_check(self):

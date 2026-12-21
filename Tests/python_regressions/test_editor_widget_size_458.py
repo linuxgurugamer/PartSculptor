@@ -44,13 +44,8 @@ class EditorWidgetSize458(unittest.TestCase):
         self.assertIn('morphBackground.color = EditorToolGrey;', SOURCE)
 
     def test_version_at_least_458(self):
-        for name in ('PartSculptor.version', 'GameData/PartSculptor/PartSculptor.version'):
-            self.assertGreaterEqual(json.loads((ROOT/name).read_text())['VERSION']['BUILD'], 24)
-        assembly = (ROOT/'PartSculptor/AssemblyVersion.cs').read_text()
-        version = json.loads((ROOT/'PartSculptor.version').read_text())['VERSION']
-        expected = '0.0.%s.%s' % (version['PATCH'], version['BUILD'])
-        self.assertIn('AssemblyVersion("%s")' % expected, assembly)
-        self.assertIn('AssemblyFileVersion("%s")' % expected, assembly)
+        from release_check import check_release
+        check_release(self, ROOT, (0, 0, 6, 24))
 
 
 if __name__ == '__main__':

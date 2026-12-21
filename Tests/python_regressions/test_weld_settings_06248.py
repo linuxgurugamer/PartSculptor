@@ -20,9 +20,10 @@ class Settings(unittest.TestCase):
             self.assertIn(token,W)
 
     def test_current_fuel(self):
-        for token in ['ReadWeldOutput(savedConfig', 'ReadWeldOutputBase(current, false)',
-                      'DescribeWeldFuel(cfg, useSnapshot ? weldFuelSnapshot : null',
-                      'Open Fuel Switch Configurator','GUILayout.Label(fuelContents','ValidateWeldFuelBasis();']:
+        for token in ['ReadWeldOutput(draft)', 'draft.FuelBasis != session.FuelBasis',
+                      'DescribeWeldFuel(draft.FinalConfig', 'session.EditedConfig == null ? weldFuelSnapshot : null',
+                      'foreach (var resource in draft.Resources)', 'setup.AvailableLiters - setup.UsedLiters',
+                      'Open Fuel Switch Configurator','GUILayout.Label(fuelContents','session.ValidateFuelCandidate(blocks, basis);']:
             self.assertIn(token,W)
         self.assertIn('ConfigEmitter.OriginalFuelConfig(definition, switches, tanks)',F)
         self.assertIn('SnapshotSerializer.DecodeSnapshot(snapshot)',F)
@@ -40,23 +41,28 @@ class Settings(unittest.TestCase):
             self.assertEqual(tuple(max(0,min(a,b-min(b,int(c)))) for a,b,c in zip((x,y),(w,h),sizes)),expected)
 
     def test_export_options(self):
-        for key in ['omitInterior','interiorSource','interiorIndex','reportComments','reportSources','reportWarnings','logRcs']:
-            self.assertIn('MorphedPartExportWindow.'+key,W)
-        self.assertIn('weldIgnoredModules.Add("ModuleInventoryPart")',W)
+        self.assertIn('plan.CrewCapacity.ToString', W)
+        crew = W.split('internal static void ResolveWeldCrew(',1)[1].split('static ConfigNode BuildWeldedConfig(',1)[0]
+        for key in ['session.OmitInterior','session.InteriorSource','session.InteriorIndex']:
+            self.assertIn(key, crew)
+        for key in ['session.ReportComments','session.ReportSources','session.ReportWarnings','session.LogRcs']:
+            self.assertIn(key.replace('session.', 'plan.'), W)
+            self.assertIn('= '+key+',', (D/'Welding/WeldPlanBuilder.cs').read_text())
+        self.assertIn('session.IgnoredModules.Add(WeldRules.InventoryModuleName)',W)
         self.assertIn('if (rcsDiagnostics) SampleWeldRcs();',(D/'PartSculptor.cs').read_text())
 
     def test_status_uses_current_weld(self):
         status = W.split('static void DrawWeldStatus(',1)[1].split('static void DrawWeld(int id)',1)[0]
-        for text in ['weldPhysicalParts.Count', 'weldModulesRevision == weldRevision', 'weldModules.HasFinal',
+        for text in ['weldPhysicalParts.Count', 'weldModulesRevision == session.Revision', 'weldModules.HasFinal',
                      'weldModules.Rows.Sum(r => r.Final)', 'Ready to Weld', 'Confirm Warning', 'Review Errors']:
             self.assertIn(text, status)
         self.assertIn('DrawWeldStatus(effectiveSelection.Count, errors, warnings, hasFunctionality && !confirmWeldWarning)', W)
-        self.assertIn('WeldReasonCount(weldExperimentalWarningGroups.Keys)', W)
-        self.assertIn('WeldReasonCount(weldRedWarningGroups.Keys)', W)
-        self.assertIn('if (welding) weldModulesDirty = true;', W)
+        self.assertIn('session.Plan.WarningCount', W)
+        self.assertIn('session.Plan.ReviewErrorCount', W)
+        self.assertIn('session.Invalidate(); session.SavedRevision = session.Revision; weldModulesDirty = true;', ' '.join(W.split()))
 
     def test_functionality_is_exclusive(self):
-        modes = W.split('int mode = !removeWeldFunctionality',1)[1].split('Fold(Section.ModuleList',1)[0]
+        modes = W.split('int mode = !session.RemoveFunctionality',1)[1].split('Fold(Section.ModuleList',1)[0]
         self.assertIn('int chosen = mode;',modes)
         self.assertEqual(modes.count('GUILayout.Toggle('),3)
         for index in range(3):

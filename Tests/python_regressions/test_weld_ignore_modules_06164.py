@@ -8,14 +8,18 @@ B = (ROOT / 'PartSculptor/PartSculptorWhiteBlacklist.cs').read_text()
 R = E.split('internal static string GetWeldModuleWarnings(', 1)[1].split('internal static string WeldRemoveLabel(', 1)[0]
 class WeldIgnoreModules(unittest.TestCase):
     def test_additive_ignore_keys(self):
-        self.assertIn('GetConfigNodes("PARTSCULPTORWHITEBLACKLIST")', B)
+        self.assertIn('PartSculptorRuleConfig.Nodes("LOCKS")', B)
         self.assertIn('node.GetValues("ignoreModule")', B)
         self.assertIn('ignoredModules.Add(name)', B)
         self.assertIn('ignoredModules = new HashSet<string>(StringComparer.OrdinalIgnoreCase)', B)
         self.assertIn('ignoredModules.Contains((moduleName ?? "").Trim())', B)
-        cfg = (ROOT / 'GameData/PartSculptor/PartSculptorBlacklist.cfg').read_text()
+        cfg = (ROOT / 'GameData/PartSculptor/Rules.cfg').read_text()
+        self.assertEqual([line.strip() for line in cfg.splitlines() if line.startswith('PARTSCULPTOR')], ['PARTSCULPTOR'])
         self.assertEqual([line.strip().split(' = ')[1] for line in cfg.splitlines() if line.strip().startswith('ignoreModule = ')],
-            ['ModuleCargoPart', 'ModulePartInfoInPaw', 'ModuleDragModifier', 'ModuleTripLogger', 'ModulePartVariants'])
+            [])
+        rules = (ROOT / 'GameData/PartSculptor/Rules.cfg').read_text()
+        for name in ('ModuleCargoPart', 'ModulePartInfoInPaw', 'ModuleDragModifier', 'ModuleTripLogger', 'ModulePartVariants'):
+            self.assertIn('module = ' + name + '\n', rules)
     def test_group_by_part_and_reason(self):
         self.assertIn('new SortedDictionary<string, SortedSet<string>>', R)
         self.assertIn('title + " (" + part.partInfo.name', R)
@@ -32,10 +36,10 @@ class WeldIgnoreModules(unittest.TestCase):
         self.assertIn('!IsIgnoredWeldModule(m) && !IsBakedWeldModule(p, m)', E)
         self.assertIn('!PartSculptorWhiteBlacklist.IgnoreModule(m.moduleName)', E)
     def test_remove_before_planning_and_keep_original(self):
-        body = E.split('source.Config = useOriginalConfig ? originalPlan.Source : p.partInfo.partConfig;',1)[1]
-        self.assertIn('source.Config = Copy(source.Config);\n                    RemoveIgnoredWeldModules(source.Config);', body)
-        self.assertLess(body.index('RemoveIgnoredWeldModules(source.Config)'), body.index('PlanWeldSolarPanels(result'))
-        self.assertIn('WeldConfigModules(cfg).Where(IsIgnoredWeldModule).ToArray()', E)
+        body = E.split('source.Config = useOriginalConfig ? original.Config : p.partInfo.partConfig;',1)[1]
+        self.assertLess(body.index('source.Config = Copy(source.InputConfig);'), body.index('ApplySourceInstanceIgnores(source, removeFunctionality);'))
+        self.assertLess(body.index('ApplySourceInstanceIgnores(source, removeFunctionality)'), body.index('PlanWeldSolarPanels(result'))
+        self.assertIn('if (IsIgnoredWeldModule(pair.Value) ||', E)
         self.assertIn('!IsIgnoredWeldModule(module)', E.split('static bool RetainWeldConfigModule(',1)[1].split('static void RemapWeldThrustProviderIndex',1)[0])
         self.assertIn('ValidateIgnoredWeldModules(previewText)', E)
         self.assertIn('ValidateIgnoredWeldModules(configText)', E)

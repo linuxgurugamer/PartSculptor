@@ -12,7 +12,7 @@ class WeldIntroModal(unittest.TestCase):
     def test_first_attempt_precedes_weld_selection(self):
         body = E.split('internal static void OpenWeld(', 1)[1].split('static List<Part> SelectedWeldParts', 1)[0]
         self.assertIn('if (weldIntroOpen) return;', body)
-        self.assertLess(body.index('if (!HasWeldIntroAcknowledgment())'), body.index('weldSelection.Add(anchor)'))
+        self.assertLess(body.index('if (!HasWeldIntroAcknowledgment())'), body.index('session.SelectedParts.Add(anchor)'))
         self.assertIn('OpenWeldIntro(module, anchor);\n                return;', body)
         self.assertIn('if (!HasWeldIntroAcknowledgment())', E.split('static void ValidateWeldWarning()', 1)[1].split('static void OpenPreview()', 1)[0])
 
@@ -52,8 +52,8 @@ class WeldIntroModal(unittest.TestCase):
         self.assertIn('InputLockManager.SetControlLock(WeldIntroLockId);', E)
         self.assertIn('InputLockManager.RemoveControlLock(WeldIntroLockId);', E)
         self.assertIn('if (owner == module && weldIntroOpen) CloseWeldIntro();', E)
-        self.assertIn('MorphedPartExportWindow.CloseWeldIntroFor(this);', P.split('void OnDisable()',1)[1])
-        self.assertIn('MorphedPartExportWindow.CloseFor(this);', P.split('void OnDestroy()',1)[1])
+        self.assertIn('WeldedPartExportWindow.CloseWeldIntroFor(this);', P.split('void OnDisable()',1)[1])
+        self.assertIn('WeldedPartExportWindow.CloseFor(this);', P.split('void OnDestroy()',1)[1])
 
     def test_localized_text(self):
         body = next(line.split(' = ', 1)[1] for line in L.splitlines() if '#PartSculptor_WeldIntro_Body =' in line)

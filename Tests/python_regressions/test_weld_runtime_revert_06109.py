@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 R = Path(__file__).resolve().parents[2]
-L = (R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
+L = (R/'PartSculptor/Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
 P = L.split('IEnumerator Register(string name, string destination)',1)[1]
 RESTORE = L.split('static void RestoreSessionParts(',1)[1].split('void OnDestroy()',1)[0]
 

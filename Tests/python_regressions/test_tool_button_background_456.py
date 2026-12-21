@@ -38,14 +38,8 @@ class ToolBackground456(unittest.TestCase):
             self.assertEqual(raw[25], 6, name + ' is not RGBA')
 
     def test_version_and_selection_still_work(self):
-        version = json.loads((ROOT / 'PartSculptor.version').read_text())['VERSION']
-        self.assertGreaterEqual(version['BUILD'], 24)
-        self.assertEqual(version, json.loads((ROOT /
-            'GameData/PartSculptor/PartSculptor.version').read_text())['VERSION'])
-        expected = '{}.{}.{}.{}'.format(version['MAJOR'], version['MINOR'],
-                                       version['PATCH'], version['BUILD'])
-        self.assertIn('AssemblyVersion("{}")'.format(expected),
-                      (ROOT / 'PartSculptor/AssemblyVersion.cs').read_text())
+        from release_check import check_release
+        check_release(self, ROOT, (0, 0, 6, 24))
         self.assertIn('toolButton.onClick.AddListener(ToggleStretch)', SOURCE)
         self.assertIn('morphToolButton.onClick.AddListener(ToggleMorph)', SOURCE)
 

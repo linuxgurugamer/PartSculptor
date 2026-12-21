@@ -2,9 +2,9 @@
 import unittest
 from pathlib import Path
 R=Path(__file__).resolve().parents[2]
-H=(R/'PartSculptor/WeldEngineActivationHook.cs').read_text()
-L=(R/'PartSculptor/WeldedRuntimeLoader.cs').read_text()
-C=(R/'PartSculptor/WendedPartCategoryAddon.cs').read_text().split('public class KBFilter : MonoBehaviour',1)[1]
+H=(R/'PartSculptor/Welding/Runtime/WeldEngineActivationHook.cs').read_text()
+L=(R/'PartSculptor/Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
+C=(R/'PartSculptor/Welding/Runtime/KBFilter.cs').read_text().split('public class KBFilter : MonoBehaviour',1)[1]
 G=H.split('private static bool BeforeForceActivate(',1)[1].split('private static bool IsWelded(',1)[0]
 class WeldParachuteCatalog(unittest.TestCase):
     def test_stock_and_mod_parachutes_protected_even_without_engine(self):

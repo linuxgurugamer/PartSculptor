@@ -1048,31 +1048,24 @@ For installation, setup, and everyday usage instructions, see:
 
 ## Per-part compatibility restrictions
 
-Mods can supply their own top-level `PARTSCULPTORWHITEBLACKLIST` nodes in any GameData `.cfg` file (not inside a `PART` node). All such blocks are merged; repeat a key to list multiple internal part names. Duplicates are ignored. Names are matched case-insensitively with KSP underscore/dot normalization.
+Mods can supply their own `LOCKS` children in their own top-level `PARTSCULPTOR` nodes in any GameData `.cfg` file (not inside a `PART` node). All such blocks are merged; repeat a key to list multiple internal part names. Duplicates are ignored. Names are matched case-insensitively with KSP underscore/dot normalization.
 
 ```cfg
-PARTSCULPTORWHITEBLACKLIST
+PARTSCULPTOR
 {
-    lockScaling = examplePartA
-    lockScaling = examplePartB
-    lockVertexDeformation = examplePartC
-    lockGeometryTransforms = examplePartD
-    lockWelding = examplePartE
-    lockPart = examplePartF
-    excludePartsWithModule = ProceduralPart
-    excludePartsWithModule = WingProcedural
-    excludePartsWithModule = SmartTankPart
-    excludePartsWithModule = DiameterMatcher
-    excludePartsWithModule = ModuleCarnationVariablePart
-    ignoreModule = ModuleCargoPart
-    ignoreModule = ModulePartInfoInPaw
-    ignoreModule = ModuleDragModifier
-    ignoreModule = ModuleTripLogger
-    ignoreModule = ModulePartVariants
+    LOCKS
+    {
+        lockScaling = examplePartA
+        lockScaling = examplePartB
+        lockVertexDeformation = examplePartC
+        lockGeometryTransforms = examplePartD
+        lockWelding = examplePartE
+        lockPart = examplePartF
+    }
 }
 ```
 
-`lockScaling` blocks new scaling operations; `lockVertexDeformation` blocks individual procedural vertex editing; `lockGeometryTransforms` blocks face morph and procedural ring editing; `lockWelding` excludes the part from welds; `lockPart` applies all locks and blocks individual export. Restrictions are additive, not overrides; there is no unlock key. Existing saved geometry is restored normally. Restart KSP after editing lists. The default file `GameData/PartSculptor/PartSculptorBlacklist.cfg` includes these five `ignoreModule` entries. This weld-only key matches exact module class names case-insensitively; ignored source definitions are omitted before planning and do not appear in module warnings. Existing safety exclusions and required generated metadata are unchanged. `excludePartsWithModule` blocks the entire source part from welding (including static snapshots) if its live modules, inherited module classes or loaded config contain the named module, case-insensitively. Repeat the key for multiple modules. The default blocks `ProceduralPart`, `WingProcedural`, `SmartTankPart`, `DiameterMatcher`, and `ModuleCarnationVariablePart`, and this restriction takes precedence over `ignoreModule`. Unsupported module warnings group each part type and identical warning set by reason. See `Docs/PartSculptorWhiteBlacklist.md`.
+`lockScaling` blocks new scaling operations; `lockVertexDeformation` blocks individual procedural vertex editing; `lockGeometryTransforms` blocks face morph and procedural ring editing; `lockWelding` excludes the part from welds; `lockPart` applies all locks and blocks individual export. Restrictions are additive, not overrides; there is no unlock key. Existing saved geometry is restored normally. Restart KSP after editing lists. Use `action = Exclude` in `Rules.cfg` to exclude entire parts by module, or `action = Ignore` to omit only the module. Unsupported module warnings group each part type and identical warning set by reason. See `Docs/PartSculptorWhiteBlacklist.md`.
 
 ### Fuel configuration for a pending weld
 

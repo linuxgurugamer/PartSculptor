@@ -1,20 +1,23 @@
-# PartSculptor White/Blacklist Configuration
+# PartSculptor lock configuration
 
 Starting with PartSculptor 0.0.6.154, mod authors can restrict PartSculptor functionality for specific parts by supplying a configuration file anywhere under `GameData`.
 
 ## Configuration format
 
-Use a top-level `PARTSCULPTORWHITEBLACKLIST` node, not a module inside a `PART` node. No PartModule needs to be added to the affected parts. The previous `MODULE` / `name = PartSculptorWhiteBlacklist` format is no longer read.
+Use a `LOCKS` child node inside a top-level `PARTSCULPTOR` node, not a module inside a `PART` node. No PartModule needs to be added to the affected parts. The previous `MODULE` / `name = PartSculptorWhiteBlacklist` format is no longer read.
 
 ```cfg
-PARTSCULPTORWHITEBLACKLIST
+PARTSCULPTOR
 {
-    lockScaling = partA
-    lockScaling = partB
-    lockVertexDeformation = partC
-    lockGeometryTransforms = partD
-    lockWelding = partE
-    lockPart = partF
+    LOCKS
+    {
+        lockScaling = partA
+        lockScaling = partB
+        lockVertexDeformation = partC
+        lockGeometryTransforms = partD
+        lockWelding = partE
+        lockPart = partF
+    }
 }
 ```
 
@@ -31,6 +34,11 @@ Replace the example names with the internal part names (`name` in the part confi
 | `lockPart` | Disable all PartSculptor functionality for the part. |
 
 ## Combining configurations
+
+In 0.0.7.53, move custom entries from the former PartSculptorLocks.cfg
+into LOCKS children of Rules.cfg or another PARTSCULPTOR root, and remove
+the obsolete shipped file. Legacy top-level PARTSCULPTOR_LOCKS nodes are
+no longer read.
 
 - Repeat a key to restrict multiple parts.
 - A part may appear under more than one key.

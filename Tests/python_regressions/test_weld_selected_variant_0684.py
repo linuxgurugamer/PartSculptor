@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
-SRC=(ROOT/'PartSculptor/MorphedPartExporter.cs').read_text()
+SRC=(ROOT/'PartSculptor/Export/Morphed/MorphedPartExporter.cs').read_text()
 SNAP=SRC.split('internal sealed class WeldVariantSnapshot',1)[1].split('internal sealed class WeldEngineModuleGroup',1)[0]
 class SelectedVariant(unittest.TestCase):
     def test_per_instance_selected_stock_and_b9(self):

@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-H = (ROOT/'PartSculptor/WeldEngineActivationHook.cs').read_text()
+H = (ROOT/'PartSculptor/Welding/Runtime/WeldEngineActivationHook.cs').read_text()
 G = H.split('private static bool BeforeForceActivate(',1)[1].split('private static bool IsWelded(',1)[0]
 
 class StageOnlyGuard(unittest.TestCase):

@@ -213,9 +213,9 @@ namespace PartSculptor
                         }
                         if (part.partInfo != null && part.partInfo.partConfig != null)
                             foreach (ConfigNode group in part.partInfo.partConfig.GetNodes("MODULE"))
-                                if (group.GetValue("name") == "ModuleAnimationGroup" || MorphedPartExporter.IsAnimatedWeldRcs(group))
-                                    names.AddRange(MorphedPartExporter.WeldConfiguredAnimationNames(group));
-                        MorphedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
+                                if (group.GetValue("name") == "ModuleAnimationGroup" || WeldedPartExporter.IsAnimatedWeldRcs(group))
+                                    names.AddRange(WeldedPartExporter.WeldConfiguredAnimationNames(group));
+                        WeldedPartExporter.CheckWeldLoadedAnimationNames(part.gameObject, names,
                             "part OnStartFinished " + part.name, part);
                     }
                     catch (Exception ex) { GeometryLog.Info("[weld-animation] loaded check failed: " + ex); }
@@ -1171,6 +1171,7 @@ namespace PartSculptor
             FaceMorphGizmo.HideFor(this);
             ScalePresetEditor.CloseFor(this);
             MorphedPartExportWindow.CloseFor(this);
+            WeldedPartExportWindow.CloseFor(this);
             ScalePresetsWindow.CloseFor(this);
             scaledValuesWindow.Close();
             CloseControlsWindowFor(this);
@@ -1541,7 +1542,7 @@ namespace PartSculptor
 
         static void OnAnyEditorShipModified(ShipConstruct ship)
         {
-            MorphedPartExportWindow.MarkWeldDirty();
+            WeldedPartExportWindow.MarkWeldDirty();
             if (dispatchingShipNotification) return;
             // Known resource switchers only. Stock tanks get a direct
             // OnPartResourceChanged callback; optionally include all tanks
@@ -1558,7 +1559,7 @@ namespace PartSculptor
         static void OnAnyEditorPartPlaced(Part placed)
         {
             if (!HighLogic.LoadedSceneIsEditor || placed == null) return;
-            MorphedPartExportWindow.MarkWeldDirty();
+            WeldedPartExportWindow.MarkWeldDirty();
             ModulePartSculptor module = placed.FindModuleImplementing<ModulePartSculptor>();
             if (module != null)
             {
@@ -2037,7 +2038,7 @@ namespace PartSculptor
                     foreach (string key in new[] { "numericTiltFace", "numericTiltXDegrees", "numericTiltZDegrees" })
                         if (Fields[key] != null) Fields[key].guiActiveEditor = false;
                 }
-                if (PartSculptorWhiteBlacklist.Locked(part, "lockWelding") && Events["WeldParts"] != null) Events["WeldParts"].guiActiveEditor = false;
+                if ((PartSculptorWhiteBlacklist.Locked(part, "lockWelding") || WeldRules.ExcludedModule(part) != null) && Events["WeldParts"] != null) Events["WeldParts"].guiActiveEditor = false;
                 if (PartSculptorWhiteBlacklist.Locked(part, "lockPart")) HideFields();
             }
 
@@ -3744,6 +3745,7 @@ namespace PartSculptor
             {
                 scaledValuesWindow.Close();
                 MorphedPartExportWindow.CloseFor(this);
+                WeldedPartExportWindow.CloseFor(this);
                 CloseControlsWindowFor(this);
                 return;
             }
@@ -3751,6 +3753,7 @@ namespace PartSculptor
                 scaledValuesWindow.Draw(this);
             ScalePresetEditor.DrawFor(this);
             MorphedPartExportWindow.DrawFor(this);
+            WeldedPartExportWindow.DrawFor(this);
             ScalePresetsWindow.DrawFor(this);
         }
 
@@ -3759,7 +3762,7 @@ namespace PartSculptor
             ScaleGizmo.HideFor(this);
             FaceMorphGizmo.HideFor(this);
             // A scene change may disable the part before OnDestroy is called.
-            MorphedPartExportWindow.CloseWeldIntroFor(this);
+            WeldedPartExportWindow.CloseWeldIntroFor(this);
             scaledValuesWindow.Close();
             CloseControlsWindowFor(this);
             ScalePresetsWindow.CloseFor(this);

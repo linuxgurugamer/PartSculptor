@@ -11,7 +11,7 @@ REPORT = SRC.split('static string WeldReport(', 1)[1].split('static string AddWe
 
 class DuplicateEngines0674(unittest.TestCase):
     def test_exact_definition_and_source_type_and_per_source_ordinal(self):
-        self.assertIn('return type == "ModuleEngines" || type == "ModuleEnginesFX";', SRC)
+        self.assertIn('return WeldRules.IsEngine(type);', SRC)
         self.assertIn('if (!modules.Any(IsWeldEngine)) continue;', PLAN)
         self.assertIn('WriteConfigNode(signature, module, 0);', PLAN)
         self.assertIn('source.Part.partInfo.name + "\\n" + signature.ToString()', PLAN)
@@ -37,9 +37,9 @@ class DuplicateEngines0674(unittest.TestCase):
         self.assertLess(PREP.index('PlanDuplicateEngineModules(result, removeFunctionality);'), PREP.index('RetainedWeldModules(p, removeFunctionality, source.Config, omitted, source.InstanceIgnores)'))
         self.assertIn('m.moduleName == type && matched.Add(m)', SRC)
         self.assertIn('!duplicateEngineModules.Contains(config)) retained.Add(m);', SRC)
-        self.assertIn('RetainWeldConfigModule(source, module)', CFG)
+        self.assertIn('m => m.ProducesModule', CFG)
         self.assertIn('!source.DuplicateEngineModules.Contains(module)', SRC)
-        self.assertIn('cfg.AddNode(CopyWeldEngineModule(source, module));', CFG)
+        self.assertIn('cfg.AddNode(Copy(module.OutputConfig));', CFG)
         self.assertIn('if (removeFunctionality) return;', PLAN)
         self.assertIn('IsWeldJettison(module)', PLAN)
 

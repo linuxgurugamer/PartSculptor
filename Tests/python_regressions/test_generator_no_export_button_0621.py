@@ -8,7 +8,7 @@ EXP=EXPORT_SOURCE
 class GeneratorNoExportButton0621(unittest.TestCase):
     def test_generator_omits_output_label(self):
         self.assertNotIn('GUILayout.Label("Output:',GEN)
-        self.assertNotIn('"Output: GameData/"+MorphedPartExporter.ExportDirectory',GEN)
+        self.assertNotIn('"Output: GameData/"+PartExportPaths.ExportDirectory',GEN)
     def test_other_exporters_remain_available(self):
         self.assertIn('internal static string Export(Part part,',EXP)
         self.assertIn('internal static string ExportGenerated(',EXP)

@@ -20,29 +20,29 @@ class WeldTabs(unittest.TestCase):
 
     def test_selection_display_and_cleanup(self):
         display = SRC.split('static void RefreshWeldDisplay()', 1)[1].split('static void DrawWeld(int id)', 1)[0]
-        for token in ('EffectiveWeldSelection()', 'RestoreWeldHighlights(included)', 'foreach (Part p in weldPhysicalParts)',
-                      'WeldOmissionReason(p, weldEligible)', 'WeldInclusionLabel(p)', 'Color.cyan : Color.green',
+        for token in ('draft.IncludedParts', 'RestoreWeldHighlights(included)', 'foreach (Part p in weldPhysicalParts)',
+                      'WeldOmissionReason(p, weldEligible)', 'entry.Reason', 'Color.cyan : Color.green',
                       'SetHighlight(true, false)'):
             self.assertIn(token, display)
-        self.assertIn('WeldOmissionReason(p, reachable)', SRC)
+        self.assertIn('string reason = resolved.Excluded[p]', SRC)
         self.assertIn('p.SetHighlight(saved.Active, false)', SRC)
         self.assertIn('RestoreWeldHighlights();', SRC.split('static void ClearWeldCache()', 1)[1].split('static void OpenWeld(', 1)[0])
         self.assertIn('RestoreWeldHighlights();', DRAW)
         self.assertIn('Appearance only', SRC)
 
     def test_warning_tabs_and_buttons(self):
-        yellow = DRAW.split('if (weldTab == WeldTab.Warnings)',1)[1].split('if (weldTab == WeldTab.Errors)',1)[0]
-        red = DRAW.split('if (weldTab == WeldTab.Errors)',1)[1].split('GUILayout.Label("Parts to weld: "',1)[0]
-        self.assertIn('DrawWarningDeselection("Deselect toggled parts with yellow warnings"',yellow)
-        self.assertIn('DrawWarningDeselection("Deselect toggled parts with red warnings"',red)
-        self.assertNotIn('DrawWeldWarning("red:',yellow)
-        self.assertNotIn('DrawWeldWarning("yellow:',red)
-        self.assertEqual(DRAW.count('DrawWeldWarning("red:'),red.count('DrawWeldWarning("red:'))
-        self.assertEqual(DRAW.count('DrawWeldWarning("yellow:'),yellow.count('DrawWeldWarning("yellow:'))
+        yellow = DRAW.split('session.Plan.ClearDiagnostics();', 1)[1].split('RecordDiagnostic(\"red:name\"', 1)[0]
+        red = DRAW.split('RecordDiagnostic("red:name"',1)[1].split('GUILayout.Label("Parts to weld: "',1)[0]
+        self.assertIn('DrawWarningDeselection("Deselect toggled parts with yellow warnings"',DRAW)
+        self.assertIn('DrawWarningDeselection("Deselect toggled parts with red warnings"',DRAW)
+        self.assertNotIn('RecordDiagnostic("red:',yellow)
+        self.assertNotIn('RecordDiagnostic("yellow:',red)
+        self.assertEqual(DRAW.count('RecordDiagnostic("red:'),1 + red.count('RecordDiagnostic("red:'))
+        self.assertEqual(DRAW.count('RecordDiagnostic("yellow:'),yellow.count('RecordDiagnostic("yellow:'))
     def test_options_and_footer(self):
-        self.assertIn('bool keep = GUILayout.Toggle(includeWeldSeparators,', SRC)
-        self.assertNotIn('GUILayout.Toggle(includeWeldSeparators == false',SRC)
-        self.assertIn('bool hatchError = !RemoveWeldIVAAndCrew && weldHatches.Count != 0 && !StaticMuWriter.CanExportWeldHatch(selectedWeldHatch);',DRAW)
+        self.assertIn('bool keep = GUILayout.Toggle(session.IncludeSeparators == true,', SRC)
+        self.assertIn('GUILayout.Toggle(session.IncludeSeparators == false',SRC)
+        self.assertIn('hatchError = !RemoveWeldIVAAndCrew && draft.Hatches.Count != 0 && !StaticMuWriter.CanExportWeldHatch(session.SelectedHatch);',DRAW)
         footer = DRAW.split('GUILayout.EndArea();',1)[1]
         self.assertIn('if (weldTab == WeldTab.Weld)',footer)
         self.assertIn('(!hasFunctionality || confirmWeldWarning)',footer)

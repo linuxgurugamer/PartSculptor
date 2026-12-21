@@ -4,8 +4,8 @@ from pathlib import Path
 from weld_sources import EXPORT_SOURCE
 S = EXPORT_SOURCE
 DRAW = S.split('static void DrawWeld(int id)', 1)[1].split('// Re-scan the physical vessel', 1)[0]
-YELLOW = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0]
-RED = DRAW.split('if (weldTab == WeldTab.Errors)', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]
+YELLOW = DRAW.split('session.Plan.ClearDiagnostics();', 1)[1].split('RecordDiagnostic(\"red:name\"', 1)[0]
+RED = DRAW.split('RecordDiagnostic("red:name"', 1)[1].split('GUILayout.Label("Parts to weld: "', 1)[0]
 FUEL = S.split('if (Fold(Section.Fuel,',1)[1].split('if (Fold(Section.Advanced,',1)[0]
 REPORT = S.split('internal static string GetWeldModuleWarnings(', 1)[1].split('internal static string WeldRemoveLabel(', 1)[0]
 
@@ -19,20 +19,20 @@ class WeldTabDetails(unittest.TestCase):
         self.assertIn('AddWeldWarningGroup(heading, reasons, part, warnings, warningGroups)', REPORT)
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)', REPORT)
         self.assertIn('foreach (var group in weldExperimentalWarningGroups)', YELLOW)
-        self.assertIn('warning, group.Value, yellowParts, deferredToggles: deferredToggles, showNonToggleable: showAdvancedWeldWarnings);', YELLOW)
+        self.assertIn('WarningPanelText(reason), group.Value);', YELLOW)
         self.assertNotIn('weldExperimentalWarningGroups', RED)
     def test_comments_and_acknowledgment(self):
         self.assertIn('experimentalWarnings.Add(experimentalText);', REPORT)
         self.assertIn('return FormatWeldWarningGroups(warnings);', REPORT)
-        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores);', S)
-        self.assertIn('!string.IsNullOrEmpty(liveExperimentalWarnings)', S)
+        self.assertIn('experimentalWarnings: yellow, removeWheelModules: sources[0].RemoveWheelModules, ignores: sources[0].InstanceIgnores, configsCache: cache);', S)
+        self.assertIn('WeldSettings.NeedsWarningAcknowledgment(session.UseOriginalConfig, liveFeatures, liveModuleWarnings, liveExperimentalWarnings)', S)
     def test_saved_fuel_display(self):
-        self.assertIn('if (weldFuelBlocks != null &&', FUEL)
+        self.assertIn('if (session.FuelSwitchConfig != null &&', FUEL)
         self.assertIn('GUILayout.Label(fuelContents ??', FUEL)
         self.assertNotIn('FormatSavedWeldFuelConfig(', FUEL)
-        self.assertIn('string display = MorphedPartExporter.FormatSavedWeldFuelConfig(blocks, name);', S)
+        self.assertIn('string display = WeldedPartExporter.FormatSavedWeldFuelConfig(blocks, session.PartName);', S)
         self.assertIn('weldFuelDisplay = display;', S)
-        self.assertEqual(S.count('weldFuelBlocks = weldFuelSnapshot = weldFuelBasis = weldFuelDisplay = null;'), 3)
+        self.assertEqual(S.count('session.FuelSwitchConfig = weldFuelSnapshot = session.FuelBasis = weldFuelDisplay = null;'), 3)
         formatter = S.split('internal static string FormatSavedWeldFuelConfig(',1)[1].split('static ConfigNode[] ApplyWeldFuelBlocks(',1)[0]
         self.assertIn('ApplyIndependentFuelBlocks(cfg, fuelBlocks, name)', formatter)
         self.assertIn('foreach (ConfigNode tank in tanks) WriteConfigNode', formatter)

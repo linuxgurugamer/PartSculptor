@@ -21,7 +21,8 @@ class WeldPhysics(unittest.TestCase):
         self.assertIn('if (NormalizeWeldPhysicsSignificance(cfg))', E.split('static string AddWeldReport(',1)[1])
         self.assertIn('configText = AddWeldReport(configText, sources, removeFunctionality);', E)
     def test_only_welds_affected(self):
-        single = E.split('static bool SkipValue(',1)[1].split('static void CopyLiveNumbers',1)[0]
+        from weld_sources import FILES, method
+        single = method(FILES['PartExportUtilities'], 'internal static bool SkipValue(')
         self.assertNotIn('PhysicsSignificance', single)
         self.assertNotIn('PhysicsSignificance =', MARKER)
     def test_export_diagnostics_show_physical_geometry(self):

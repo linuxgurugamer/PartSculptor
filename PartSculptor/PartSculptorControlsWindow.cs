@@ -1,9 +1,9 @@
 // A complete, scrollable alternative to the editor PartSculptor PAW group.
 // All edits invoke the existing ModulePartSculptor methods: no second scaling,
 // morphing, symmetry, attachment or undo implementation lives in this UI.
+using ClickThroughFix;
 using System;
 using System.Globalization;
-using ClickThroughFix;
 using UnityEngine;
 
 namespace PartSculptor
@@ -166,7 +166,7 @@ namespace PartSculptor
 
         private static void DrawControlsSection(string caption)
         {
-            GUIStyle header = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+            GUIStyle header = Styles.boldLabel; 
             GUILayout.Label(caption, header);
         }
 
@@ -446,10 +446,7 @@ namespace PartSculptor
                     index = (index + choices.Length - 1) % choices.Length;
                     controlsPresetDirty = true;
                 }
-                GUIStyle presetLabelStyle = new GUIStyle(GUI.skin.label)
-                {
-                    alignment = TextAnchor.MiddleCenter
-                };
+                GUIStyle presetLabelStyle = Styles.centeredLabel; 
                 GUILayout.Label(controlsSelectedPreset ?? choices[index],
                     presetLabelStyle, GUILayout.Width(120f));
                 if (GUILayout.Button(">", GUILayout.Width(28f)))
@@ -516,11 +513,11 @@ namespace PartSculptor
             {
                 string bottom = "Bottom: " + TotalTiltText(displayBottomFaceTilt);
                 string top = "Top: " + TotalTiltText(displayTopFaceTilt);
-                GUIStyle tiltReadoutStyle = new GUIStyle(GUI.skin.label)
-                {
-                    alignment = TextAnchor.MiddleLeft,
-                    wordWrap = true
-                };
+                GUIStyle tiltReadoutStyle = Styles.internalOverwriteWordWrap;
+                //{
+                    //alignment = TextAnchor.MiddleLeft,
+                    //wordWrap = true
+                //};
                 GUILayout.Label(new GUIContent("Face Tilt:" + "  " + bottom + "  " + top,
                     "Bottom: " + displayBottomFaceTilt + "\nTop: " + displayTopFaceTilt),
                     tiltReadoutStyle, GUILayout.Width(halfWidth));
@@ -606,7 +603,7 @@ namespace PartSculptor
             // A single size for all actions, capped at 250px at normal window sizes.
             float actionWidth = Mathf.Min(250f, Mathf.Max(60f,
                 (controlsWindowRect.width - 64f) * 0.5f));
-            GUIStyle actionStyle = new GUIStyle(GUI.skin.button) { wordWrap = true };
+            GUIStyle actionStyle = Styles.buttonWrap;
             float actionHeight = 24f;
             // Account for the active skin and wrapping on narrower windows.
             foreach (string caption in new[] { "Hide face morph handles", "Show face morph handles",
@@ -677,10 +674,10 @@ namespace PartSculptor
                 GUILayout.Label("Part:", GUILayout.ExpandWidth(false));
                 // Use the active skin so the highlighted part name remains
                 // legible with either of the PartSculptor window skins.
-                GUIStyle partNameStyle = new GUIStyle(GUI.skin.label)
-                {
-                    fontStyle = FontStyle.Bold
-                };
+                GUIStyle partNameStyle = Styles.boldLabel; 
+                //{
+                    //fontStyle = FontStyle.Bold
+                //};
                 GUILayout.Label(part.partInfo != null ? part.partInfo.title : part.name,
                     partNameStyle, GUILayout.ExpandWidth(true));
                 if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))

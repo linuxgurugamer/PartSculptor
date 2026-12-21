@@ -28,7 +28,7 @@ class WeldEva(unittest.TestCase):
     def test_active_only_and_static_scope(self):
         self.assertLess(P.index('!c.gameObject.activeInHierarchy'),P.index('string evaTag ='))
         self.assertIn('bakeSkinnedMeshes ? WeldEvaTag(c, original) : null',P)
-        self.assertIn('if (removeIVA)',E)
+        self.assertIn('if (removeIVA || omitWeldSourceInteractions)',E)
         self.assertIn('bakeSkinnedMeshes && EvaTag(t.tag) != null ? "Untagged"',O)
         self.assertIn('weldEvaTags.Clear()',P)
     def test_child_records_and_logging(self):

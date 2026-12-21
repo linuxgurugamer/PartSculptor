@@ -132,7 +132,7 @@ namespace PartSculptor
         // Same font as the PG help label, including the host skin's font size.
         internal static GUIStyle HelpLabelStyle()
         {
-            return new GUIStyle(GUI.skin.label) { wordWrap = true, richText = true };
+            return Styles.helpStyle;
         }
 
         // Color standalone axis letters (including slash-separated axes),
@@ -142,20 +142,6 @@ namespace PartSculptor
             return System.Text.RegularExpressions.Regex.Replace(message, @"\b[XYZ]\b", match =>
                 "<color=#" + (match.Value == "X" ? "FF0000" :
                     match.Value == "Y" ? "00FF00" : "4099FF") + ">" + match.Value + "</color>");
-        }
-
-        internal static GUIStyle WithoutHelpBackground(GUIStyle style)
-        {
-            GUIStyle textStyle = new GUIStyle(style);
-            textStyle.normal.background = null;
-            textStyle.hover.background = null;
-            textStyle.active.background = null;
-            textStyle.focused.background = null;
-            textStyle.onNormal.background = null;
-            textStyle.onHover.background = null;
-            textStyle.onActive.background = null;
-            textStyle.onFocused.background = null;
-            return textStyle;
         }
 
         // A skin-independent background shared by all three gizmo help panels.
@@ -204,7 +190,7 @@ namespace PartSculptor
             Color previousColor = GUI.color;
             try
             {
-                GUIStyle textStyle = WithoutHelpBackground(style);
+                GUIStyle textStyle = Styles.WithoutHelpBackgroundBox; // WithoutHelpBackground(style);
                 DrawHelpBackground(bounds, textStyle);
                 // Background opacity must not fade the instructions.
                 GUI.color = new Color(previousColor.r, previousColor.g,

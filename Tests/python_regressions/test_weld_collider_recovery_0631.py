@@ -22,7 +22,7 @@ class WeldColliderRecovery(unittest.TestCase):
         self.assertIn('!c.gameObject.activeInHierarchy', PREP)
         self.assertIn('IsSurfaceAttachHelper(c.transform)', PREP)
         self.assertIn('bool trigger = auxiliary ||', PREP)
-        self.assertIn('if (trigger && removeIVA)', PREP)
+        self.assertIn('if (trigger && (removeIVA || omitWeldSourceInteractions))', PREP)
     def test_disabled_recovery(self):
         self.assertIn('prefabSolid && SupportedCollider(c)', PREP)
         self.assertIn('if (!hasSolid) exportColliders.Add(c, false)', PREP)

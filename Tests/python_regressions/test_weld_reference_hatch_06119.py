@@ -16,11 +16,11 @@ class WeldReferenceHatch(unittest.TestCase):
         self.assertIn('owned.FirstOrDefault(CanExportWeldHatch) ?? owned.FirstOrDefault()', h)
     def test_automatic_choice_and_invalidation(self):
         r = section('static void RefreshWeldHatches()', 'static bool DrawWeldHatches(')
-        self.assertIn('ReferenceWeldHatch(weldAnchor, live)', r)
+        self.assertIn('ReferenceWeldHatch(session.ReferencePart, live)', r)
         self.assertIn('referenceWeldHatch != preferred', r)
-        self.assertIn('selectedWeldHatch = referenceWeldHatch != null ? referenceWeldHatch :', r)
+        self.assertIn('session.SelectedHatch = referenceWeldHatch != null ? referenceWeldHatch :', r)
         self.assertIn('live.Count == 1 ? live[0] : null', r)
-        self.assertIn('++weldRevision;', r)
+        self.assertIn('session.Invalidate();', r)
     def test_reference_choice_hides_list_and_static_omits_hatches(self):
         d = section('static bool DrawWeldHatches(', 'static GUIStyle HatchCheckboxStyle()')
         self.assertIn('if (RemoveWeldIVAAndCrew || weldHatches.Count == 0) return false;', d)
@@ -32,12 +32,12 @@ class WeldReferenceHatch(unittest.TestCase):
         self.assertIn('Collider preferred = ReferenceWeldHatch(anchor, hatches);', r)
         self.assertIn('Collider retained = preferred != null ? preferred :', r)
         self.assertIn('preferred == null && hatches.Count > 1 && selected == null', r)
-        self.assertEqual(S.count('StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality && !keepIVAAndCrew, selectedHatch)'), 2)
+        self.assertIn('var retainedHatch = plan.SelectedHatch;', S)
     def test_checkbox_and_label_are_separate(self):
         d = section('static bool DrawWeldHatches(', 'static GUIStyle HatchCheckboxStyle()')
         self.assertIn('using (new GUILayout.HorizontalScope())', d)
         self.assertIn('GUILayout.Toggle(chosen, "", checkboxStyle, GUILayout.Width(24f), GUILayout.Height(24f), GUILayout.ExpandWidth(false), GUILayout.ExpandHeight(false))', d)
-        self.assertIn('StaticMuWriter.WeldHatchLabel(hatch, weldCandidates), labelStyle, GUILayout.ExpandWidth(true)', d)
+        self.assertIn('StaticMuWriter.WeldHatchLabel(hatch, session.Candidates), labelStyle, GUILayout.ExpandWidth(true)', d)
         self.assertIn('clicked && !chosen', d)
     def test_label_has_no_toggle_background(self):
         c = section('static GUIStyle HatchCheckboxStyle()', 'static GUIStyle HatchToggleStyle()')

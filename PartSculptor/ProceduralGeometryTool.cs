@@ -379,7 +379,8 @@ namespace PartSculptor
         {
             if (!SameVertexList(selectionIdentity, edits, false))
             { ResetVertexSelection(); selectionIdentity = new List<ProceduralVertex>(edits); }
-            selectedVertices.RemoveAll(i => {
+            selectedVertices.RemoveAll(i =>
+            {
                 Vector3 world; Transform mesh;
                 return !module.FaceMorph.TryGetProceduralVertexWorld(i, out world, out mesh);
             });
@@ -463,8 +464,10 @@ namespace PartSculptor
                 int partner; ProceduralVertex mirrored; string error;
                 if (!module.FaceMorph.TryMirrorVertex(edits[index], edits, mirrorAxis,
                     out partner, out mirrored, out error) || partner < 0)
-                { status = partner < 0 && string.IsNullOrEmpty(error) ?
-                    "Missing counterpart: use Create missing mirrors first" : error; return false; }
+                {
+                    status = partner < 0 && string.IsNullOrEmpty(error) ?
+                    "Missing counterpart: use Create missing mirrors first" : error; return false;
+                }
                 if (targets.Contains(partner))
                 { status = "Ambiguous mirror pairing"; return false; }
                 targets.Add(index); signs.Add(partner == index ? 0f : 1f);
@@ -790,7 +793,7 @@ namespace PartSculptor
             count = module.ProceduralVertices.Count;
             GUI.enabled = enabled;
             if (mirrorAxis >= 0) GUILayout.Label("Reflect insert, move, radius and delete across the selected plane. Last-selected member drives a pair.",
-                new GUIStyle(GUI.skin.label) { wordWrap = true });
+                 Styles.labelWrap);
             GUI.enabled = enabled && (addingVertex || count < ProceduralMeshBuilder.MaxIndividualVertices);
             if (addingVertex)
             {
@@ -913,11 +916,9 @@ namespace PartSculptor
                 else status = error;
             }
             GUI.enabled = enabled;
-            GUILayout.Label("Edge/ring insertion snaps to a nearby visible mesh edge. Delete rebuilds topology and retains other edits.",
-                new GUIStyle(GUI.skin.label) { wordWrap = true });
-            GUILayout.Label("Ctrl-click toggles selection. Drag shared X/Y/Z arrows or a selected yellow handle (X/Z; Alt for Y). Esc/right-click cancels drag. Esc deselects.", new GUIStyle(GUI.skin.label) { wordWrap = true });
-            GUILayout.Label("Release to update mesh, collider, affected attachment nodes and calculated volume. Convex collision is approximate.",
-                new GUIStyle(GUI.skin.label) { wordWrap = true });
+            GUILayout.Label("Edge/ring insertion snaps to a nearby visible mesh edge. Delete rebuilds topology and retains other edits.", Styles.labelWrap);
+            GUILayout.Label("Ctrl-click toggles selection. Drag shared X/Y/Z arrows or a selected yellow handle (X/Z; Alt for Y). Esc/right-click cancels drag. Esc deselects.", Styles.labelWrap);
+            GUILayout.Label("Release to update mesh, collider, affected attachment nodes and calculated volume. Convex collision is approximate.", Styles.labelWrap);
         }
 
         private bool UpdateHandlesInternal(ModulePartSculptor module)
@@ -1142,7 +1143,7 @@ namespace PartSculptor
                 Mathf.Min(vertexMode ? 460f : 375f, Mathf.Max(0f, Screen.height - anchor.y)));
             if (panel.height < 60f) return;
             FaceMorphGizmo.DrawHelpBackground(panel, FaceMorphGizmo.HelpLabelStyle());
-            GUILayout.BeginArea(panel, FaceMorphGizmo.WithoutHelpBackground(GUI.skin.box));
+            GUILayout.BeginArea(panel, Styles.WithoutHelpBackgroundBox); //  FaceMorphGizmo.WithoutHelpBackground(GUI.skin.box));
             GUILayout.Label("Procedural Geometry — cross-section rings");
             if (module == null)
             {
@@ -1166,7 +1167,8 @@ namespace PartSculptor
                 vertexPanelScroll = GUILayout.BeginScrollView(vertexPanelScroll);
                 DrawVertexPanel(module);
                 GUI.enabled = panelEnabled;
-                if (!string.IsNullOrEmpty(status)) GUILayout.Label(status, new GUIStyle(GUI.skin.label) { wordWrap = true });
+                if (!string.IsNullOrEmpty(status))
+                    GUILayout.Label(status, Styles.labelWrap); 
                 // Capture while inside the scroll view, then render outside its clipping region.
                 tooltip = HoveredHelpTooltip() ?? tooltip;
                 GUILayout.EndScrollView();
@@ -1217,8 +1219,7 @@ namespace PartSculptor
                 "Preview: Y {0:0.0}%   X {1:0.00}   Z {2:0.00}   TiltX {3:0.00}   TiltZ {4:0.00}",
                 previewRing.Height * 100f, previewRing.Width, previewRing.Depth,
                 previewRing.TiltX, previewRing.TiltZ));
-            GUILayout.Label("Height 0% / 100% reshapes the actual end face; interior rings leave the ends unchanged.",
-                new GUIStyle(GUI.skin.label) { wordWrap = true });
+            GUILayout.Label("Height 0% / 100% reshapes the actual end face; interior rings leave the ends unchanged.", Styles.internalOverwriteWordWrap);
             if (!string.IsNullOrEmpty(status))
             {
                 bool ringError = status == "Maximum of six cross-sections" ||
@@ -1226,11 +1227,7 @@ namespace PartSculptor
                     status == "Enter numeric height, X scale and Z scale";
                 if (ringError)
                 {
-                    // Clone the active skin's label: do not change shared GUI styles.
-                    var errorStyle = new GUIStyle(GUI.skin.label)
-                    { fontStyle = FontStyle.Bold, wordWrap = true };
-                    errorStyle.normal.textColor = Color.red;
-                    GUILayout.Label(status, errorStyle);
+                    GUILayout.Label(status, Styles.errorStyle);
                 }
                 else GUILayout.Label(status);
             }

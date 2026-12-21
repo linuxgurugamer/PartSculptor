@@ -10,7 +10,7 @@ PREP = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vec
 
 class WeldThrustProvider0677(unittest.TestCase):
     def test_zero_based_all_module_order(self):
-        self.assertIn('return type == "ModuleEngines" || type == "ModuleEnginesFX";', SRC)
+        self.assertIn('return WeldRules.IsEngine(type);', SRC)
         self.assertIn('int nextIndex = 0;', PLAN)
         self.assertIn('foreach (ConfigNode module in WeldConfigModules(source.Config))', PLAN)
         self.assertIn('if (!RetainWeldConfigModule(source, module)) continue;', PLAN)
@@ -30,7 +30,7 @@ class WeldThrustProvider0677(unittest.TestCase):
 
     def test_default_invalid_and_static_paths(self):
         self.assertIn('if (removeFunctionality) return;', PLAN)
-        self.assertIn('raw == null && module.GetValue("name") != "ModuleSurfaceFX"', PLAN)
+        self.assertIn('raw == null && !WeldRules.IsSurfaceFX(module.GetValue("name"))', PLAN)
         self.assertIn('int.TryParse(raw ?? "0"', PLAN)
         self.assertIn('localIndex < 0 || localIndex >= modules.Length || !IsWeldEngine(modules[localIndex])', PLAN)
         self.assertIn('source.WeldEngineIndices.TryGetValue(modules[localIndex], out finalIndex)', PLAN)

@@ -10,7 +10,7 @@ COPY = S.split('static ConfigNode CopyWeldEngineModule(', 1)[1].split('static Li
 
 class WeldRcsTransforms(unittest.TestCase):
     def test_stock_and_fx_independent(self):
-        self.assertIn('return type == "ModuleRCS" || type == "ModuleRCSFX";', S)
+        self.assertIn('return WeldRules.IsRcs(type);', S)
         self.assertIn('if (IsWeldRcs(module)) continue;', S)
         self.assertIn('IsWeldRcs(m) && RetainWeldConfigModule(source, m)', PLAN)
         self.assertIn('if (removeFunctionality) return;', PLAN)
@@ -23,8 +23,8 @@ class WeldRcsTransforms(unittest.TestCase):
                       'matches.Length == 0', 'source.TransformNames[target] = renamed',
                       'source.RcsThrusterCounts.Add(renamed, matches.Length)'):
             self.assertIn(token, PLAN)
-        self.assertIn('weldTransformNames.TryGetValue(t.name, out exportName)', S)
-        self.assertIn('TransformRecord(w, exportName, t.localPosition, t.localRotation, t.localScale', S)
+        self.assertIn('currentWeldSource.TransformMap[t]', S)
+        self.assertIn('TransformRecord(w, exportName, mapped.Position, mapped.Rotation, mapped.Scale', S)
 
     def test_shared_original_nozzle_binding_keeps_position_and_rotation(self):
         for token in ('bool first = bound.Add(target)', 'bool shared =', 'if (first && !shared)',

@@ -437,13 +437,19 @@ namespace PartSculptor.FuelSwitchConfigurator
             return new Rect(Mathf.Clamp(x, 0f, Screen.width - width), Mathf.Clamp(y, 0f, Screen.height - height), width, height);
         }
 
+        internal static double WeldResourceCapacity(List<WeldResourcePlan> resources)
+        {
+            if (resources.Count == 0) return 0;
+            var volume = new VolumeMath(instance);
+            volume.LoadResourceVolumes();
+            return resources.Sum(r => r.MaxAmount * volume.ResourceVolume(r.ResourceName));
+        }
+
         internal static string DescribeWeldFuel(ConfigNode definition, string snapshot, out string summary)
         {
             var tanks = GameDatabase.Instance.GetConfigNodes("B9_TANK_TYPE");
             var switches = definition.nodes.Cast<ConfigNode>().Where(n =>
                 (n.name == "MODULE" || n.name.StartsWith("MODULE:", StringComparison.Ordinal)) && IsResourceSwitcher(n, tanks)).ToArray();
-            var volume = new VolumeMath(instance);
-            volume.LoadResourceVolumes();
             var state = string.IsNullOrEmpty(snapshot) ? null : SnapshotSerializer.DecodeSnapshot(snapshot);
             var details = new List<string>();
             summary = switches.Length == 0 ? "Stock resources" :
@@ -452,21 +458,6 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 summary = (state.B9 ? "B9PartSwitch" : state.FS ? "Firespitter" : state.IFS ? "Interstellar Fuel Switch" : "Stock") +
                     " • " + state.Setups.Count + " setup(s)";
-                foreach (var setup in state.Setups)
-                {
-                    double used = volume.UsedVolume(setup);
-                    double limit = state.ManualVolume > 0 ? state.ManualVolume :
-                        state.B9 && state.Imported != null && state.Imported.GetValue("name") == "ModuleB9PartSwitch" &&
-                        setup.OriginalCapacityLiters > 0 ? setup.OriginalCapacityLiters : state.TankVolume;
-                    details.Add(setup.Name + " — " + Fmt(used) + " / " + Fmt(limit) + " L, " +
-                        (used > limit + 0.0001 ? "over capacity" : Fmt(Math.Max(0, limit - used)) + " L free"));
-                }
-            }
-            else if (switches.Length == 0)
-            {
-                double capacity = definition.GetNodes("RESOURCE").Sum(r => Number(r, "maxAmount", 0) * volume.ResourceVolume(r.GetValue("name")));
-                summary += " • " + Fmt(capacity) + " L";
-                details.Add("Existing capacity " + Fmt(capacity) + " L");
             }
             foreach (var module in switches)
                 if (!AssemblyLoader.loadedAssemblies.Any(a => a.assembly != null && (a.assembly.GetType(module.GetValue("name")) != null ||
@@ -1783,6 +1774,22 @@ namespace PartSculptor.FuelSwitchConfigurator
                 if (root.nodes.Count == 0 && (!stock || b9 || fs || ifs || setups[0].Fuels.Count != 0))
                     throw new InvalidOperationException("No fuel configuration was generated.");
                 ConfigNode metadata = root.AddNode("FSC_MANAGED");
+                // Keep the exact validated alternatives in the private save block.
+                // ApplyIndependentFuelBlocks never emits this metadata into PART.
+                if (weldedMode)
+                    foreach (var setup in setups)
+                    {
+                        var saved = metadata.AddNode("WELD_SETUP");
+                        saved.AddValue("name", setup.Name);
+                        saved.AddValue("limit", Volume.SetupLimit(setup).ToString("R", CultureInfo.InvariantCulture));
+                        foreach (var fuel in setup.Fuels)
+                        {
+                            var resource = saved.AddNode("RESOURCE");
+                            resource.AddValue("name", fuel.Name);
+                            resource.AddValue("maxAmount", fuel.Capacity);
+                            resource.AddValue("amount", (Parse(fuel.Capacity) * Parse(fuel.Fill) / 100).ToString("R", CultureInfo.InvariantCulture));
+                        }
+                    }
                 foreach (string name in originalResources.Concat(setups.SelectMany(x => x.Fuels).Select(x => x.Name)).Distinct())
                     metadata.AddValue("resource", name);
                 if (imported != null)
@@ -1848,6 +1855,49 @@ namespace PartSculptor.FuelSwitchConfigurator
                 SetStatus("Exported complete part configuration: " + path + ". Restart KSP to load the new part.", false);
             }
             catch (Exception e) { SetStatus("Export failed: " + e.Message, true); Log.Warning("[FuelSwitchConfigurator] " + e); }
+        }
+
+        internal static List<WeldFuelSetup> ReadWeldSetups(ConfigNode metadata, bool switched)
+        {
+            var volume = new VolumeMath(instance);
+            volume.LoadResourceVolumes();
+            var result = new List<WeldFuelSetup>();
+            foreach (var saved in metadata.GetNodes("WELD_SETUP"))
+            {
+                var setup = new WeldFuelSetup
+                {
+                    Name = saved.GetValue("name"),
+                    AvailableLiters = PartExportUtilities.ConfigNumber(saved, "limit", -1)
+                };
+                foreach (var resource in WeldedPartExporter.ReadWeldResources(saved))
+                {
+                    if (PartResourceLibrary.Instance.GetDefinition(resource.ResourceName) == null)
+                        throw new InvalidOperationException("Unknown resource in welded setup: " + resource.ResourceName);
+                    resource.ManagedByFuelSwitcher = switched;
+                    setup.UsedLiters += resource.MaxAmount * volume.ResourceVolume(resource.ResourceName);
+                    setup.Resources.Add(resource);
+                }
+                if (setup.AvailableLiters <= 0 || setup.UsedLiters > setup.AvailableLiters + Math.Max(1e-9, setup.AvailableLiters * 1e-10))
+                    throw new InvalidOperationException("Setup " + setup.Name + " exceeds available welded tank volume.");
+                result.Add(setup);
+            }
+            if (result.Count == 0)
+                throw new InvalidOperationException("Reopen Fuel Switch Configurator and save the welded setup to validate its capacity.");
+            return result;
+        }
+
+        internal static void ValidateWeldFuelEdits(ConfigNode metadata, IEnumerable<WeldResourcePlan> resources)
+        {
+            // Only the first alternative has a stock fallback. Do not count
+            // other resources such as batteries against the edited tank.
+            var names = new HashSet<string>(metadata.GetValues("resource"), StringComparer.Ordinal);
+            var volume = new VolumeMath(instance);
+            volume.LoadResourceVolumes();
+            double limit = PartExportUtilities.ConfigNumber(metadata.GetNode("WELD_SETUP"), "limit", -1);
+            double used = resources.Where(r => names.Contains(r.ResourceName))
+                .Sum(r => r.MaxAmount * volume.ResourceVolume(r.ResourceName));
+            if (limit <= 0 || used > limit + Math.Max(1e-9, limit * 1e-10))
+                throw new InvalidOperationException("Edited resources exceed available welded tank volume.");
         }
 
         // Only fuel resources and the specific imported resource switcher are

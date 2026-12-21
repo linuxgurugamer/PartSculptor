@@ -4,13 +4,13 @@ import json
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
+from weld_sources import WELDED_EXPORT, EXPORT_SOURCE
 E = EXPORT_SOURCE
 
 class WeldModVersion(unittest.TestCase):
     def test_assembly_version_used(self):
         body = E.split('static string CurrentWeldModVersion()', 1)[1].split('static ConfigNode BuildWeldedConfig', 1)[0]
-        self.assertIn('typeof(MorphedPartExporter).Assembly.GetName().Version.ToString(4)', body)
+        self.assertIn('typeof(WeldedPartExporter).Assembly.GetName().Version.ToString(4)', body)
 
     def test_generated_part_field_and_no_inheritance(self):
         build = E.split('static ConfigNode BuildWeldedConfig(', 1)[1].split('const string WeldCommentBegin', 1)[0]
@@ -23,7 +23,7 @@ class WeldModVersion(unittest.TestCase):
         report = E.split('static string AddWeldReport(', 1)[1].split('static string WeldedText(', 1)[0]
         self.assertIn('cfg.GetValues("modVersion").Length != 1', report)
         self.assertIn('SetPartDisplayField(text, "modVersion", modVersion)', report)
-        export = E.split('internal static string ExportWelded(', 1)[1].split('internal sealed partial class StaticMuWriter', 1)[0]
+        export = WELDED_EXPORT
         self.assertIn('configText = WeldedText(', export)
         self.assertLess(export.index('configText = editedConfig;'), export.index('configText = AddWeldReport('))
         self.assertLess(export.index('configText = AddWeldReport('), export.index('WriteLocalizedPartConfig('))

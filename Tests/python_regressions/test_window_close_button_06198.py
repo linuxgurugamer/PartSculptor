@@ -7,11 +7,13 @@ ROOT = Path(__file__).resolve().parents[2] / 'PartSculptor'
 class WindowCloseButtonTests(unittest.TestCase):
     def test_shared_style_and_project(self):
         s = (ROOT / 'WindowCloseButton.cs').read_text()
-        for text in ('static GUIStyle styleButtonSettings;', 'new GUIStyle(styleButton)',
-                     'new RectOffset(1, 1, 1, 1)', 'styleButtonSettings.active.background',
-                     'TextAnchor.MiddleCenter', 'new Color32(177, 193, 205, 255)',
-                     'FontStyle.Bold', 'new Rect(modWindowRect.width - 32, 2, 30, 20)',
-                     '30, 20), "X"', 'new Rect(2, 2, 30, 20), "?"', 'GUI.Button(rect, label, styleButtonSettings)', 'GUI.skin.button'):
+        styles = (ROOT / 'RegisterToolbar.cs').read_text()
+        for text in ('styleButtonSettingsStyle = new GUIStyle(GUI.skin.button)',
+                     'new RectOffset(1, 1, 1, 1)', 'styleButtonSettingsStyle.active.background',
+                     'TextAnchor.MiddleCenter', 'new Color32(177, 193, 205, 255)', 'FontStyle.Bold'):
+            self.assertIn(text, styles)
+        for text in ('new Rect(modWindowRect.width - 32, 2, 30, 20), "X"',
+                     'new Rect(2, 2, 30, 20), "?"', 'GUI.Button(rect, label, Styles.styleButtonSettingsStyle)'):
             self.assertIn(text, s)
         self.assertIn('Compile Include="WindowCloseButton.cs"', (ROOT/'PartSculptor.csproj').read_text())
 
@@ -20,8 +22,9 @@ class WindowCloseButtonTests(unittest.TestCase):
                     'GeneratedFuelConfig.cs': 2, 'FuelSwitchConfigurator/EditorUi.cs': 6,
                     'ScaleSettingsWindow.cs': 1, 'VesselInspector.cs': 1,
                     'PartSculptorControlsWindow.cs': 2, 'ScalePresetEditor.cs': 1,
-                    'ScalePresetsWindow.cs': 1, 'MorphedPartExporter.cs': 1, 'WeldWindow.cs': 5,
-                    'WeldedPartsWindow.cs': 1}
+                    'ScalePresetsWindow.cs': 1, 'Export/Morphed/MorphedPartExportWindow.cs': 1, 'Welding/UI/WeldedPartExportWindow.cs': 5,
+                    'Export/ExportConfigPreview.cs': 1,
+                    'Welding/UI/WeldedPartsWindow.cs': 1}
         for name, count in expected.items():
             with self.subTest(file=name):
                 self.assertEqual((ROOT/name).read_text().count('WindowCloseButton.Draw('), count)
@@ -29,9 +32,10 @@ class WindowCloseButtonTests(unittest.TestCase):
     def test_existing_close_and_cancel_paths(self):
         cases = {'ScaleSettingsWindow.cs': ['WindowCloseButton.Draw(windowRect)) cancelPending = true;'],
                  'VesselInspector.cs': ['WindowCloseButton.Draw(windowRect)) CloseFromWindow();'],
-                 'WeldWindow.cs': ['WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);',
-                     'WindowCloseButton.Draw(previewWindow))\n                requestedPreview = false;',
+                 'Welding/UI/WeldedPartExportWindow.cs': ['WindowCloseButton.Draw(weldIntroWindow)) CloseFor(owner);',
+                     'if (action == PreviewAction.Cancel)\n                requestedPreview = false;',
                      'WindowCloseButton.Draw(window))\n                requestedWeldConfirmation = false;'],
+                 'Export/ExportConfigPreview.cs': ['WindowCloseButton.Draw(previewWindow))\n                action = PreviewAction.Cancel;'],
                  'GeneratedFuelConfig.cs': ['WindowCloseButton.Draw(window)) Queue(CancelPicker);'],
                  'FuelSwitchConfigurator/EditorUi.cs': ['WindowCloseButton.Draw(editor.overwriteRect)) editor.overwriteDecision = -1;',
                      'WindowCloseButton.Draw(editor.discardRect)) editor.partSelectionDecision = 2;',

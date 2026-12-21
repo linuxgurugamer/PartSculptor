@@ -2,7 +2,7 @@
 import unittest
 import xml.etree.ElementTree as ET
 
-from weld_sources import FILES, ROOT, WELD_FILES, method
+from weld_sources import SOURCE_PATHS, FILES, ROOT, WELD_FILES, method
 
 
 class WeldSourceLayout(unittest.TestCase):
@@ -12,7 +12,7 @@ class WeldSourceLayout(unittest.TestCase):
                     if node.tag.split('}')[-1] == 'Compile']
         for owner in WELD_FILES:
             with self.subTest(owner=owner):
-                self.assertEqual(includes.count(owner + '.cs'), 1)
+                self.assertEqual(includes.count(SOURCE_PATHS[owner].replace('/', chr(92))), 1)
 
     def test_responsibilities(self):
         signatures = {
@@ -28,8 +28,8 @@ class WeldSourceLayout(unittest.TestCase):
             'WeldAnimationProcessor': 'void PlanWeldAnimations(',
             'WeldEffectsProcessor': 'void PlanWeldEffects(',
             'WeldConfigWriter': 'ConfigNode BuildWeldedConfig(',
-            'WeldModelWriter': 'void SaveWelded(',
-            'WeldExporter': 'string ExportWelded(',
+            'WeldModelWriter': 'void PlanWeldSkinnedMeshes(',
+            'WeldExporter': 'void FinishWeldExport(',
         }
         self.assertEqual(set(signatures), set(WELD_FILES))
         for owner, signature in signatures.items():
@@ -39,8 +39,11 @@ class WeldSourceLayout(unittest.TestCase):
 
     def test_config_consolidates_resources_before_writing(self):
         body = method(FILES['WeldConfigWriter'], 'static ConfigNode BuildWeldedConfig(')
-        collect = 'CollectWeldResources(p, original, resources);'
-        write = 'WriteWeldResources(cfg, resources, ref cost);'
+        self.assertIn('plan.ResourceNodes', body)
+        self.assertNotIn('CollectWeldResources(', body)
+        body = method(FILES['WeldResourceProcessor'], 'static void PlanWeldResources(')
+        collect = 'CollectWeldResources(owner.Part,'
+        write = 'WriteWeldResources(cfg, totals, ref cost);'
         self.assertEqual(body.count(collect), 1)
         self.assertEqual(body.count(write), 1)
         self.assertLess(body.index(collect), body.index(write))
@@ -49,11 +52,13 @@ class WeldSourceLayout(unittest.TestCase):
     def test_selection_controls_belong_to_window(self):
         from weld_sources import class_sources
 
-        window = class_sources('MorphedPartExportWindow', WELD_FILES)
+        window = class_sources('WeldedPartExportWindow', WELD_FILES)
         self.assertIn('static void DrawPartSelection(GUIStyle wrap)', window)
         self.assertIn('DrawPartSelection(wrap);', method(window, 'static void DrawWeld('))
-        for field in ('weldSelection', 'weldRowStates', 'weldRowLabels', 'weldAnchor',
-                      'weldIncompatibleEngines', 'weldFrontier', 'weldEligible', 'weldCandidates'):
+        for prop in ('SelectedParts', 'ReferencePart', 'Candidates'):
+            self.assertIn('session.' + prop, window)
+        for field in ('weldRowStates', 'weldRowLabels',
+                      'weldIncompatibleEngines', 'weldFrontier', 'weldEligible'):
             self.assertRegex(window, r'(?m)^        static [^\n(=]+ ' + field + r'\s*[;=]')
         for handler in ('UpdateWeldSelection', 'SelectConnectedWeldParts',
                         'SelectBranch', 'RefreshWeldDisplay'):

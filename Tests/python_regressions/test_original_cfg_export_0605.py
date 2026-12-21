@@ -3,13 +3,16 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
+from weld_sources import EXPORT_SOURCE, FILES, method
 SRC = EXPORT_SOURCE
-WINDOW = SRC.split('internal static partial class MorphedPartExportWindow', 1)[1].split('internal static partial class MorphedPartExporter', 1)[0]
-LOAD = SRC.split('static ConfigNode LoadOriginalConfig(', 1)[1].split('internal static ExportPlan CreatePlan(', 1)[0]
+UTIL = FILES['PartExportUtilities']
+PARSER = method(UTIL, 'internal static ConfigNode ParseOriginalFile(') + method(UTIL, 'internal static ConfigNode FindOriginalPart(')
+from weld_sources import FILES
+WINDOW = FILES['MorphedPartExportWindow']
+LOAD = FILES['PartConfigLoader']
 PLAN = SRC.split('internal static ExportPlan CreatePlan(', 1)[1].split('static void AddChoice(', 1)[0]
 BUILD = SRC.split('static ConfigNode BuildConfig(', 1)[1].split('static void AddNode(', 1)[0]
-VALIDATE = SRC.split('internal void Validate(Part part, Transform model)', 1)[1].split('static ConfigNode LoadOriginalConfig(', 1)[0]
+VALIDATE = SRC.split('internal void Validate(Part part, Transform model)', 1)[1].split('internal static ExportPlan CreatePlan(', 1)[0]
 
 class OriginalConfigExport0605(unittest.TestCase):
     def test_default_stays_loaded_and_checkbox_is_in_scroll_body(self):
@@ -17,16 +20,18 @@ class OriginalConfigExport0605(unittest.TestCase):
         self.assertIn('owner.GetExportPlan()', WINDOW)
         body = WINDOW.split('static void Draw(int id)',1)[1].split('GUILayout.BeginScrollView(',1)[1].split('GUILayout.EndScrollView();',1)[0]
         self.assertIn('GUILayout.Toggle(plan.UseOriginalConfig, "Use original part cfg as the basis")', body)
-        self.assertIn('plan.Source = useOriginalConfig ? LoadOriginalConfig(part, plan) : part.partInfo.partConfig;', PLAN)
+        self.assertIn('OriginalPartConfig originalConfig = PartConfigLoader.LoadOriginal(part);', PLAN)
+        self.assertIn('plan.Source = originalConfig.Config;', PLAN)
+        self.assertIn('else plan.Source = part.partInfo.partConfig;', PLAN)
 
     def test_missing_or_ambiguous_raw_part_cannot_be_exported_as_original(self):
-        for text in ('part.GetPartFilePath()', 'Path.GetFullPath(path)', 'if (!File.Exists(path)) throw',
+        for text in ('part.GetPartFilePath()', 'Path.GetFullPath(part.GetPartFilePath())', 'if (!File.Exists(path)) throw',
                      'ConfigNode.Parse(snapshot)', 'root.GetNodes("PART")', 'root.name == "PART"',
                      'NormalizePartName(candidateName), NormalizePartName(info.name)',
                      'if (result != null)', 'if (result == null)', 'No matching literal PART block'):
-            self.assertIn(text, LOAD)
-        self.assertNotIn('partConfig', LOAD)
-        self.assertIn(".Replace('_', '.')", SRC)
+            self.assertIn(text, LOAD + PARSER)
+        self.assertNotIn('partConfig', LOAD + PARSER)
+        self.assertIn(".Replace('_', '.')", UTIL)
 
     def test_selected_config_drives_module_and_section_review_and_output(self):
         for block in (PLAN, BUILD):
@@ -56,7 +61,7 @@ class OriginalConfigExport0605(unittest.TestCase):
         self.assertIn('fresh.OriginalConfigPath, OriginalConfigPath', VALIDATE)
         self.assertIn('!UseOriginalConfig && fresh.Modules[i].Config != Modules[i].Config', VALIDATE)
         self.assertIn('fresh.Modules[i].Live != Modules[i].Live', VALIDATE)
-        self.assertIn('plan.OriginalFileText = snapshot;', LOAD)
+        self.assertIn('plan.OriginalFileText = originalConfig.FileText;', PLAN)
         self.assertIn('File.ReadAllText(path)', LOAD)
 
     def test_both_bases_keep_baked_model_without_opt_out(self):

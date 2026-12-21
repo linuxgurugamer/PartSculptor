@@ -1330,10 +1330,45 @@ internal static class Program
         Equal(partial.Partial?1:0,1,"partial results flagged");
     }
 
+    private static void IndividualPartExportPolicy()
+    {
+        string[] passive = { "ModuleTestSubject", "ModulePartInfo", "ModuleCommand",
+            "ModuleReactionWheel", "ModuleSAS", "ModuleScienceContainer", "ModuleDataTransmitter" };
+        string[] baked = { "ModulePartSculptor", "TweakScale", "ModulePartVariants", "ExcludePartSculptor" };
+        string[] omitted = { "ModuleCargoPart", "ModuleInventoryPart" };
+        string[] other = { "ModuleRCSFX", "ModuleJettison", "GlowStripX", "LaunchClamp",
+            "modulecommand", "modulecargopart", " TweakScale", "", null! };
+        foreach (string name in passive)
+        {
+            Equal(PartExportPolicy.IsPassive(name) ? 1 : 0, 1, name + " passive");
+            Equal(PartExportPolicy.IsBaked(name) ? 1 : 0, 0, name + " retained");
+            Equal(PartExportPolicy.ShouldOmit(name) ? 1 : 0, 0, name + " not omitted");
+        }
+        foreach (string name in baked)
+        {
+            Equal(PartExportPolicy.IsPassive(name) ? 1 : 0, 0, name + " not passive");
+            Equal(PartExportPolicy.IsBaked(name) ? 1 : 0, 1, name + " baked");
+            Equal(PartExportPolicy.ShouldOmit(name) ? 1 : 0, 0, name + " not always omitted");
+        }
+        foreach (string name in omitted)
+        {
+            Equal(PartExportPolicy.IsPassive(name) ? 1 : 0, 0, name + " not passive");
+            Equal(PartExportPolicy.IsBaked(name) ? 1 : 0, 1, name + " excluded from retained modifiers");
+            Equal(PartExportPolicy.ShouldOmit(name) ? 1 : 0, 1, name + " always omitted");
+        }
+        foreach (string name in other)
+        {
+            Equal(PartExportPolicy.IsPassive(name) ? 1 : 0, 0, name + " not passive");
+            Equal(PartExportPolicy.IsBaked(name) ? 1 : 0, 0, name + " not baked");
+            Equal(PartExportPolicy.ShouldOmit(name) ? 1 : 0, 0, name + " not omitted");
+        }
+    }
+
     private static int Main()
     {
         try
         {
+            IndividualPartExportPolicy();
             GeometricPartVolume();
             MFTVolume();
             RealFuelsTotalVolume();
@@ -1360,7 +1395,7 @@ internal static class Program
             ConfigurableCopyTiltLimit();
             MirroredAttachedMorphSteps();
         ProjectedMidpointDrag();
-            Console.WriteLine("PASS: " + checks + " production math regression checks");
+            Console.WriteLine("PASS: " + checks + " production regression checks");
             return 0;
         }
         catch (Exception e)

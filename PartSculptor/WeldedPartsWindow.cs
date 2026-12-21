@@ -4,7 +4,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
+
 using ClickThroughFix;
+
 using UnityEngine;
 
 namespace PartSculptor
@@ -13,15 +15,23 @@ namespace PartSculptor
     [KSPAddon(KSPAddon.Startup.MainMenu, false)]
     internal sealed class WeldedDescriptionLinks : MonoBehaviour
     {
-        void Start()
+        private void Start()
         {
             foreach (AvailablePart part in PartLoader.LoadedPartsList)
             {
-                if (part == null || part.partPrefab == null || part.partPrefab.Modules == null) continue;
+                if (part == null || part.partPrefab == null || part.partPrefab.Modules == null)
+                {
+                    continue;
+                }
+
                 Welded marker = part.partPrefab.FindModuleImplementing<Welded>();
-                if (marker == null) continue;
-                part.title = MorphedPartExporter.DecodeWeldTitle(part.title, marker.encodedPartTitle);
-                part.description = MorphedPartExporter.RestoreWeldDescription(part.description);
+                if (marker == null)
+                {
+                    continue;
+                }
+
+                part.title = WeldedPartExporter.DecodeWeldTitle(part.title, marker.encodedPartTitle);
+                part.description = WeldedPartExporter.RestoreWeldDescription(part.description);
             }
         }
     }
@@ -30,106 +40,186 @@ namespace PartSculptor
     [KSPAddon(KSPAddon.Startup.EditorAny, false)]
     internal sealed class WeldedPartsWindow : MonoBehaviour
     {
-        const int WindowId = 0x51434A;
-        static bool openRequested;
-        bool visible, refreshRequested;
-        Rect window = new Rect(220, 180, 640, 440);
-        Vector2 scroll;
-        string status = "";
-        bool failed;
-        Entry pendingDelete;
-        readonly List<Entry> entries = new List<Entry>();
-        sealed class Entry
+        private const int WindowId = 0x51434A;
+        private static bool openRequested;
+        private bool visible, refreshRequested;
+        private Rect window = new Rect(220, 180, 640, 440);
+        private Vector2 scroll;
+        private string status = "";
+        private bool failed;
+        private Entry pendingDelete;
+        private readonly List<Entry> entries = new List<Entry>();
+        private sealed class Entry
         {
             internal string Folder, Name, Title, Root, Location;
         }
-        internal static void Open() { openRequested = true; }
-        static bool IsLink(string path)
+        internal static void Open()
+        {
+            openRequested = true;
+        }
+        private static bool IsLink(string path)
         {
             return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
         }
-        static void CheckRoot(string root)
+        private static void CheckRoot(string root)
         {
             // Never traverse a redirected export directory or its GameData parents.
             for (DirectoryInfo dir = new DirectoryInfo(root); dir != null && dir.Exists; dir = dir.Parent)
-                if (IsLink(dir.FullName)) throw new IOException("Linked export locations are not supported for deletion: " + dir.FullName);
+            {
+                if (IsLink(dir.FullName))
+                {
+                    throw new IOException("Linked export locations are not supported for deletion: " + dir.FullName);
+                }
+            }
         }
-        static Entry ReadEntry(string root, string folder)
+        private static Entry ReadEntry(string root, string folder)
         {
             folder = Path.GetFullPath(folder);
             if (!string.Equals(Path.GetDirectoryName(folder), root, StringComparison.Ordinal) ||
-                IsLink(folder)) return null;
+                IsLink(folder))
+            {
+                return null;
+            }
+
             string name = Path.GetFileName(folder);
-            if (MorphedPartExporter.NameError(name) != null) return null;
+            if (PartExportPaths.NameError(name) != null)
+            {
+                return null;
+            }
+
             string cfgPath = Path.Combine(folder, "part.cfg"), modelPath = Path.Combine(folder, "model.mu");
-            if (!File.Exists(cfgPath) || !File.Exists(modelPath) || IsLink(cfgPath) || IsLink(modelPath)) return null;
+            if (!File.Exists(cfgPath) || !File.Exists(modelPath) || IsLink(cfgPath) || IsLink(modelPath))
+            {
+                return null;
+            }
+
             ConfigNode rootNode = ConfigNode.Parse(File.ReadAllText(cfgPath));
-            if (rootNode == null) return null;
+            if (rootNode == null)
+            {
+                return null;
+            }
+
             ConfigNode cfg;
-            if (rootNode.name == "PART") cfg = rootNode;
+            if (rootNode.name == "PART")
+            {
+                cfg = rootNode;
+            }
             else
             {
                 ConfigNode[] parts = rootNode.GetNodes("PART");
-                if (parts.Length != 1 || rootNode.nodes.Count != 1 || rootNode.values.Count != 0) return null;
+                if (parts.Length != 1 || rootNode.nodes.Count != 1 || rootNode.values.Count != 0)
+                {
+                    return null;
+                }
+
                 cfg = parts[0];
             }
-            if (cfg.GetValue("name") != name) return null;
+            if (cfg.GetValue("name") != name)
+            {
+                return null;
+            }
+
             bool welded = false;
             string encodedTitle = null;
             foreach (ConfigNode module in cfg.GetNodes("MODULE"))
+            {
                 if (module.GetValue("name") == "Welded")
                 {
                     welded = true;
-                    encodedTitle = module.GetValue(MorphedPartExporter.WeldTitleEncodedKey);
+                    encodedTitle = module.GetValue(WeldedPartExporter.WeldTitleEncodedKey);
                 }
+            }
+
             ConfigNode[] models = cfg.GetNodes("MODEL");
-            if (!welded || models.Length != 1 || models[0].GetValue("model") != MorphedPartExporter.WeldExportUrl(name, folder) + "/model") return null;
-            return new Entry { Folder = folder, Name = name, Root = root, Location = Path.GetFileName(root), Title = MorphedPartExporter.DecodeWeldTitle(MorphedPartExporter.ResolveExportLocalization(folder, cfg.GetValue("title") ?? name), encodedTitle) };
+            return !welded || models.Length != 1 || models[0].GetValue("model") != PartExportPaths.WeldExportUrl(name, folder) + "/model"
+                ? null
+                : new Entry
+            {
+                Folder = folder,
+                Name = name,
+                Root = root,
+                Location = Path.GetFileName(root),
+                Title = WeldedPartExporter.DecodeWeldTitle(PartExportLocalization.ResolveExportLocalization(folder, cfg.GetValue("title") ?? name), encodedTitle)
+            };
         }
-        static void CheckTree(string directory)
+        private static void CheckTree(string directory)
         {
-            if (IsLink(directory)) throw new IOException("Cannot delete a linked folder: " + directory);
+            if (IsLink(directory))
+            {
+                throw new IOException("Cannot delete a linked folder: " + directory);
+            }
+
             foreach (string file in Directory.GetFiles(directory))
-                if (IsLink(file)) throw new IOException("Cannot delete an export containing linked files: " + file);
-            foreach (string child in Directory.GetDirectories(directory)) CheckTree(child);
+            {
+                if (IsLink(file))
+                {
+                    throw new IOException("Cannot delete an export containing linked files: " + file);
+                }
+            }
+
+            foreach (string child in Directory.GetDirectories(directory))
+            {
+                CheckTree(child);
+            }
         }
-        void Refresh()
+        private void Refresh()
         {
             entries.Clear();
             try
             {
                 int skipped = 0;
-                foreach (string directory in MorphedPartExporter.WeldExportDirectories())
+                foreach (string directory in PartExportPaths.WeldExportDirectories())
                 {
-                    string root = MorphedPartExporter.WeldExportPath(directory);
-                    if (!Directory.Exists(root)) continue;
+                    string root = PartExportPaths.WeldExportPath(directory);
+                    if (!Directory.Exists(root))
+                    {
+                        continue;
+                    }
+
                     try
                     {
                         CheckRoot(root);
                         foreach (string folder in Directory.GetDirectories(root))
                         {
-                            try { Entry entry = ReadEntry(root, folder); if (entry != null) entries.Add(entry); }
+                            try
+                            {
+                                Entry entry = ReadEntry(root, folder);
+                                if (entry != null)
+                                {
+                                    entries.Add(entry);
+                                }
+                            }
                             catch (Exception) { ++skipped; }
                         }
                     }
                     catch (Exception) { ++skipped; }
                 }
                 entries.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
-                if (skipped != 0 && !failed) status = "Could not inspect " + skipped + " export folder(s).";
+                if (skipped != 0 && !failed)
+                {
+                    status = "Could not inspect " + skipped + " export folder(s).";
+                }
             }
             catch (Exception ex) { failed = true; status = "Cannot list welded parts: " + ex.Message; }
         }
-        void Delete(Entry entry)
+        private void Delete(Entry entry)
         {
             try
             {
                 string root = entry.Root;
                 // Revalidate against the fixed list of supported roots before deleting.
-                if (!Array.Exists(MorphedPartExporter.WeldExportDirectories(), d => string.Equals(MorphedPartExporter.WeldExportPath(d), root, StringComparison.Ordinal)))
+                if (!Array.Exists(PartExportPaths.WeldExportDirectories(), d => string.Equals(PartExportPaths.WeldExportPath(d), root, StringComparison.Ordinal)))
+                {
                     throw new IOException("Unsupported weld directory.");
+                }
+
                 CheckRoot(root);
                 Entry current = ReadEntry(root, entry.Folder);
-                if (current == null || current.Name != entry.Name) throw new IOException("The export is no longer a verified welded part.");
+                if (current == null || current.Name != entry.Name)
+                {
+                    throw new IOException("The export is no longer a verified welded part.");
+                }
+
                 CheckTree(current.Folder);
                 Directory.Delete(current.Folder, true);
                 failed = false;
@@ -139,16 +229,39 @@ namespace PartSculptor
             pendingDelete = null;
             refreshRequested = true;
         }
-        void OnDestroy() { openRequested = false; }
-        void OnGUI()
+        private void OnDestroy()
         {
-            if (!HighLogic.LoadedSceneIsEditor) return;
+            openRequested = false;
+        }
+        private void OnGUI()
+        {
+            if (!HighLogic.LoadedSceneIsEditor)
+            {
+                return;
+            }
+
             if (Event.current.type == EventType.Layout)
             {
-                if (openRequested) { openRequested = false; visible = true; refreshRequested = true; pendingDelete = null; status = ""; failed = false; }
-                if (refreshRequested) { refreshRequested = false; Refresh(); }
+                if (openRequested)
+                {
+                    openRequested = false;
+                    visible = true;
+                    refreshRequested = true;
+                    pendingDelete = null;
+                    status = "";
+                    failed = false;
+                }
+                if (refreshRequested)
+                {
+                    refreshRequested = false;
+                    Refresh();
+                }
             }
-            if (!visible) return;
+            if (!visible)
+            {
+                return;
+            }
+
             window.width = Mathf.Min(640f, Mathf.Max(1f, Screen.width - 16f));
             window.height = Mathf.Min(440f, Mathf.Max(1f, Screen.height - 16f));
             window.x = Mathf.Clamp(window.x, 8f, Mathf.Max(8f, Screen.width - window.width - 8f));
@@ -161,23 +274,33 @@ namespace PartSculptor
             }
             finally { GUI.skin = old; }
         }
-        void Draw(int id)
+        private void Draw(int id)
         {
-            GUIStyle wrap = new GUIStyle(GUI.skin.label) { wordWrap = true, richText = false };
-            GUIStyle warning = new GUIStyle(wrap) { fontStyle = FontStyle.Bold };
-            warning.normal.textColor = new Color(1f, .75f, .05f, 1f);
+            GUIStyle wrap = Styles.labelWrapNoRich;
+
+            GUIStyle warning = Styles.warningWrap;
+
+
             float width = window.width - 24f;
             GUI.Label(new Rect(12, 26, width, 42), "Welded exports: VAB, SPH and legacy Exports (" + entries.Count + ")", wrap);
             GUILayout.BeginArea(new Rect(12, 68, width, Mathf.Max(1, window.height - 230)));
             scroll = GUILayout.BeginScrollView(scroll);
-            if (entries.Count == 0) GUILayout.Label("No verified welded parts found.", wrap);
+            if (entries.Count == 0)
+            {
+                GUILayout.Label("No verified welded parts found.", wrap);
+            }
+
             foreach (Entry entry in entries)
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(entry.Title + "\n" + entry.Name + " [" + entry.Location + "]", wrap, GUILayout.ExpandWidth(true));
                 bool previous = GUI.enabled;
                 GUI.enabled = previous && pendingDelete == null;
-                if (GUILayout.Button("Delete...", GUILayout.Width(90f))) pendingDelete = entry;
+                if (GUILayout.Button("Delete...", GUILayout.Width(90f)))
+                {
+                    pendingDelete = entry;
+                }
+
                 GUI.enabled = previous;
                 GUILayout.EndHorizontal();
             }
@@ -187,19 +310,37 @@ namespace PartSculptor
             GUI.Label(new Rect(12, footer, width, 72), pendingDelete == null ?
                 "Deleting removes files from disk, not the currently loaded part. Restart KSP afterward. Existing craft or saves using deleted parts may fail to load." :
                 "Permanently delete " + pendingDelete.Name + " and all files in its export folder? Existing craft or saves using this part may fail to load.", warning);
-            GUIStyle result = new GUIStyle(wrap);
-            if (failed) { result.normal.textColor = Color.red; result.fontStyle = FontStyle.Bold; }
+            GUIStyle result = Styles.labelWrapNoRich;
+            if (failed)
+            {
+                result = Styles.errorStyle;
+            }
+
             GUI.Label(new Rect(12, footer + 72, width, 42), status, result);
             float buttonWidth = (width - 12f) / 2f;
             if (GUI.Button(new Rect(12, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Refresh" : "Confirm delete"))
             {
-                if (pendingDelete == null) { status = ""; failed = false; refreshRequested = true; }
-                else Delete(pendingDelete);
+                if (pendingDelete == null)
+                {
+                    status = "";
+                    failed = false;
+                    refreshRequested = true;
+                }
+                else
+                {
+                    Delete(pendingDelete);
+                }
             }
             if (GUI.Button(new Rect(24 + buttonWidth, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Close" : "Cancel") | WindowCloseButton.Draw(window))
             {
-                if (pendingDelete != null) pendingDelete = null;
-                else visible = false;
+                if (pendingDelete != null)
+                {
+                    pendingDelete = null;
+                }
+                else
+                {
+                    visible = false;
+                }
             }
             GUI.DragWindow(new Rect(0, 0, window.width, 26));
         }
@@ -212,13 +353,20 @@ namespace PartSculptor
             {
                 string executable = current.MainModule.FileName;
                 if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
+                {
                     throw new IOException("Cannot locate the current KSP executable.");
+                }
+
                 string root = Path.GetFullPath(KSPUtil.ApplicationRootPath);
                 ProcessStartInfo start;
                 if (Application.platform == RuntimePlatform.WindowsPlayer)
                 {
                     string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
-                    if (!File.Exists(powershell)) throw new IOException("Windows PowerShell is unavailable. Restart KSP manually.");
+                    if (!File.Exists(powershell))
+                    {
+                        throw new IOException("Windows PowerShell is unavailable. Restart KSP manually.");
+                    }
+
                     const string script = "$p=Get-Process -Id ([int]$env:PS_RESTART_PID) -ErrorAction SilentlyContinue; " +
                         "if($p -and -not $p.WaitForExit(120000)){exit 1}; " +
                         "Start-Process -FilePath $env:PS_RESTART_EXE -WorkingDirectory $env:PS_RESTART_ROOT";
@@ -230,7 +378,11 @@ namespace PartSculptor
                     const string script = "i=0; while kill -0 $PS_RESTART_PID 2>/dev/null; do i=$((i+1)); [ $i -ge 120 ] && exit 1; sleep 1; done; cd \"$PS_RESTART_ROOT\" || exit 1; exec \"$PS_RESTART_EXE\"";
                     start = new ProcessStartInfo("/bin/sh", "-c \"" + script.Replace("\"", "\\\"") + "\"");
                 }
-                else throw new PlatformNotSupportedException("Restart this KSP installation manually.");
+                else
+                {
+                    throw new PlatformNotSupportedException("Restart this KSP installation manually.");
+                }
+
                 start.UseShellExecute = false;
                 start.CreateNoWindow = true;
                 start.WorkingDirectory = root;
@@ -238,7 +390,13 @@ namespace PartSculptor
                 start.EnvironmentVariables["PS_RESTART_EXE"] = executable;
                 start.EnvironmentVariables["PS_RESTART_ROOT"] = root;
                 using (Process helper = Process.Start(start))
-                    if (helper == null) throw new IOException("Could not start the restart helper.");
+                {
+                    if (helper == null)
+                    {
+                        throw new IOException("Could not start the restart helper.");
+                    }
+                }
+
                 Application.Quit();
             }
         }

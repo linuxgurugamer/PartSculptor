@@ -14,7 +14,9 @@ class WeldStackIds(unittest.TestCase):
         self.assertNotIn('+ "_" +', b)
     def test_shared_plan_and_emission(self):
         self.assertIn('WeldStackNodeId(i, ordinal++, node)', E)
-        self.assertIn('"node_stack_" + WeldStackNodeId(i, nodeIndex++, node)', E)
+        self.assertIn('entry.OutputId = renamed;', E)
+        self.assertIn('string key = node.ConfigKey;', E)
+        self.assertIn('"node_stack_" + OutputId', (ROOT/'PartSculptor/Welding/WeldAttachmentPlan.cs').read_text())
         self.assertIn('source.AttachmentNodeNames.Add(node.id, renamed)', E)
     def test_final_validation_before_body_lift(self):
         b = E.split('static void ValidateWeldStackNodeIds(',1)[1].split('static string ValidateWeldBodyLiftAttachment(',1)[0]

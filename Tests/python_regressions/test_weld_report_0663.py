@@ -11,7 +11,7 @@ class WeldReport0663(unittest.TestCase):
     def test_module_inventory(self):
         for token in ('WeldConfigModules(original)', 'part.Modules.Cast<PartModule>()', 'configured.Keys.Union(runtime.Keys)', 'finalConfig.nodes', 'after any preview edits'):
             self.assertIn(token, REPORT)
-        self.assertIn('type != "Welded" && !Baked.Contains(type)', SRC)
+        self.assertIn('type != "Welded" && !IsWeldManagedSource(type)', SRC)
     def test_omission_comments_suppressed(self):
         self.assertNotIn("Live instances omitted.", REPORT)
         self.assertNotIn("Unmapped live instances omitted.", REPORT)

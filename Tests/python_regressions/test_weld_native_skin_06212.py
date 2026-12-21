@@ -13,7 +13,7 @@ class WeldNativeSkin(unittest.TestCase):
         self.assertIn('PlanWeldAnimations(result, removeFunctionality);\n            PlanWeldSkinnedMeshes(result, removeFunctionality);',S)
     def test_native_record_order(self):
         self.assertIn('SkinnedRendererRecord = 9, BoneWeights = 20, BindPoses = 21',S)
-        tokens=['else w.Write(SkinnedRendererRecord);','w.Write(retainedSlots.Count);','w.Write(index);','V(w, bounds.center); V(w, bounds.size);','w.Write((int)nativeSkin.quality);','w.Write((byte)1);','w.Write(bones.Length);','w.Write(MorphedPartExporter.WeldExportTransformName(currentWeldSource, bone));','WriteMesh(w, mesh, true, retainedSlots, bones.Length);']
+        tokens=['else w.Write(SkinnedRendererRecord);','w.Write(retainedSlots.Count);','w.Write(index);','V(w, bounds.center); V(w, bounds.size);','w.Write((int)nativeSkin.quality);','w.Write((byte)1);','w.Write(bones.Length);','w.Write(WeldedPartExporter.WeldExportTransformName(currentWeldSource, bone));','WriteMesh(w, mesh, true, retainedSlots, bones.Length);']
         self.assertEqual([W.index(t) for t in tokens], sorted(W.index(t) for t in tokens))
     def test_weight_and_bindpose_records(self):
         self.assertIn('w.Write(BoneWeights);', M)

@@ -7,10 +7,10 @@ REPORT = SRC.split('static string WeldReport(', 1)[1].split('static string AddWe
 class WeldReport0668(unittest.TestCase):
     def test_warning_writer_stays_inside_its_method(self):
         writer = SRC.split('static void WriteWeldWarningComments(', 1)[1].split('static string WeldReport(', 1)[0]
-        self.assertNotIn('MorphedPartExportWindow.reportWarnings', writer)
+        self.assertNotIn('WeldedPartExportWindow.session.ReportWarnings', writer)
         self.assertRegex(writer, r'var parts = sources[.]Select[^;]+;\s+bool useOriginalConfig = sources')
         self.assertTrue(writer.rstrip().endswith('writeLines("RED", red);\n        }'))
-        self.assertIn('if (MorphedPartExportWindow.reportWarnings) WriteWeldWarningComments(comment, sources, removeFunctionality);', REPORT)
+        self.assertIn('if (plan.ReportWarnings) WriteWeldWarningComments(comment, sources, removeFunctionality, plan.Configs);', REPORT)
     def test_original_ignores_runtime_inventory(self):
         self.assertIn('bool useOriginalConfig = sources[0].UseOriginalConfig;', REPORT)
         self.assertIn('var runtime = useOriginalConfig ? new Dictionary<string, int>(StringComparer.Ordinal) :', REPORT)

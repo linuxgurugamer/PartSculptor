@@ -2,15 +2,15 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
-SRC = EXPORT_SOURCE
+from weld_sources import WELDED_EXPORT, EXPORT_PATHS, EXPORT_SOURCE
+SRC = EXPORT_SOURCE + '\n' + EXPORT_PATHS
 
 class SelectiveExport0603(unittest.TestCase):
     def test_suggest_unique_valid_name(self):
-        for text in ('SuggestName(plan.SourceName)', 'SourceName = part.partInfo.name', '"[^A-Za-z0-9_-]+", "_"', '"_Morphed" : "_Morphed_"', '80 - suffix.Length', 'NameError(candidate) == null && !NameInUse(candidate, parent)'):
+        for text in ('SuggestName(plan.SourceName, PartExportKind.Sculpted)', 'SourceName = part.partInfo.name', '"[^A-Za-z0-9_-]+", "_"', '"_Morphed" : "_Morphed_"', '80 - prefix.Length - suffix.Length', 'NameError(candidate) == null && !NameInUse(candidate, parent)'):
             self.assertIn(text, SRC)
     def test_destination_shared_by_model_and_disk(self):
-        for text in ('ExportDirectory = "PartSculptor/Exports"', '"GameData"), ExportDirectory)', '"Output: GameData/" + MorphedPartExporter.ExportDirectory', 'ExportDirectory + "/" + name + "/model"', 'string destination = Path.Combine(parent, name)'):
+        for text in ('ExportDirectory = "PartSculptor/Exports"', '"GameData"), ExportDirectory)', '"Output: GameData/" + PartExportPaths.ExportDirectory', 'ExportDirectory + "/" + name + "/model"', 'string destination = Path.Combine(parent, name)'):
             self.assertIn(text, SRC)
         self.assertNotIn('PartSculptorExports', SRC)
     def test_individual_selection_and_required_removal(self):
@@ -30,4 +30,4 @@ class SelectiveExport0603(unittest.TestCase):
         self.assertNotIn('if (plan.RemoveIVA &&', SRC)
         self.assertIn('if (!plan.RemoveIVA)\n                foreach (ConfigNode iva in source.GetNodes("INTERNAL")) cfg.AddNode(Copy(iva));', SRC)
         self.assertIn('new StaticMuWriter(part, gameData, temporary, plan.FreezeEffects, false, morph)', SRC)
-        self.assertIn('new StaticMuWriter(anchor, gameData, temporary, true, removeFunctionality && !keepIVAAndCrew, null)', SRC)
+        self.assertIn('new StaticMuWriter(plan.ReferencePart.Part, gameData, temporary, true, plan.StripCrew, null)', WELDED_EXPORT)

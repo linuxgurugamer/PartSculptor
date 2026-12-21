@@ -11,7 +11,9 @@ class MissingLightAnimation(unittest.TestCase):
     def test_fallback_does_not_require_animation_dim_to_be_false(self):
         self.assertIn('if (isLight && bindings.Count == 0)\n', PLAN)
         self.assertIn('continue;', FALLBACK)
-        self.assertNotIn('throw ', FALLBACK)
+        self.assertIn('if (!WeldRules.AllowMissingLightAnimationFallback(module.GetValue("name")))', FALLBACK)
+        self.assertEqual(FALLBACK.count('throw '), 1)
+        self.assertNotIn('throw ', FALLBACK.split('// ModuleLight', 1)[1])
         self.assertIn('if (bindings.Count == 0)\n                        throw', PLAN)
 
     def test_canonical_no_animation_config_and_dimming(self):
@@ -23,12 +25,12 @@ class MissingLightAnimation(unittest.TestCase):
         self.assertIn('definition.AddValue("useAutoDim", autoDim.ToString());', FALLBACK)
 
     def test_existing_light_definition_retained_without_fake_clip(self):
-        self.assertIn('isLight ? source.MergedDefinitions[module] : Copy(module)', PLAN)
+        self.assertIn('isLight || isSolar ? source.MergedDefinitions[module] : Copy(module)', PLAN)
         self.assertNotIn('MergedModules.Add', FALLBACK)
         self.assertNotIn('groups.Add', FALLBACK)
         self.assertIn('group.Bindings.AddRange(bindings);', PLAN)
         self.assertIn('definition.AddValue("animationName", group.Name);', PLAN)
-        self.assertIn('IsWeldLightModule(module) && !string.IsNullOrEmpty(module.GetValue("animationName"))', E)
+        self.assertIn('(IsWeldLightModule(module) || IsWeldNonTrackingSolar(module)) && !string.IsNullOrEmpty(module.GetValue("animationName"))', E)
 
     def test_diagnostics_explain_fallback(self):
         for term in ('[weld-light] no usable animation', 'configured=', 'resolved=', 'previousAnimationDim=', 'useAnimationDim=False; useAutoDim='):

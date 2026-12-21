@@ -8,9 +8,9 @@ MESSAGE = 'Meshes are using the loaded meshes.  If a mod replaces the meshes, th
 
 class WeldOriginalMeshWarning0692(unittest.TestCase):
     def test_exact_warning_only_for_original_config(self):
-        warning_block = DRAW.split('if (weldTab == WeldTab.Warnings)', 1)[1].split('if (weldTab == WeldTab.Errors)', 1)[0].split('if (weldUseOriginalConfig && showAdvancedWeldWarnings)', 1)[1]
-        self.assertIn('GUILayout.Label(MorphedPartExporter.WeldOriginalMeshWarning +', warning_block)
-        self.assertNotIn('DrawWeldWarning("yellow:original"', warning_block)
+        warning_block = DRAW.split('session.Plan.ClearDiagnostics();', 1)[1].split('RecordDiagnostic(\"red:name\"', 1)[0].split('if (session.UseOriginalConfig && WeldSettings.WarnOriginalConfig)', 1)[1]
+        self.assertIn('RecordDiagnostic("yellow:original", WeldedPartExporter.WeldOriginalMeshWarning +', warning_block)
+        self.assertNotIn('session.SelectedParts', warning_block.split('if (hasCompounds)', 1)[0])
         self.assertEqual(SRC.count(MESSAGE), 1)
         self.assertIn('WeldOriginalMeshWarning = "' + MESSAGE + '";', SRC)
 

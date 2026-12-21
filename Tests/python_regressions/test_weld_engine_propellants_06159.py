@@ -12,11 +12,11 @@ class WeldEnginePropellants(unittest.TestCase):
         self.assertIn('propellant.ratio.ToString("R", CultureInfo.InvariantCulture)', HELPER)
         self.assertLess(SRC.index('PreserveWeldEnginePropellants(source, removeFunctionality, syncColliders)'), SRC.index('ValidateWeldEngineConfigs(result);'))
     def test_copy_and_replace_not_append(self):
-        self.assertIn('source.Config = Copy(source.Config);', SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('ApplySourceInstanceIgnores(source, removeFunctionality);', 1)[0])
+        self.assertIn('source.Config = Copy(source.InputConfig);', SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('ApplySourceInstanceIgnores(source, removeFunctionality);', 1)[0])
         self.assertIn('var node = Copy(matches[0]);', HELPER)
         self.assertLess(HELPER.index('target.RemoveNode(node)'), HELPER.index('target.AddNode(node)'))
         self.assertIn('matches.Length != 1', HELPER)
-        self.assertIn('if (removeFunctionality || HasWeldSeparator(source.Part)) return;', HELPER)
+        self.assertIn('if (removeFunctionality || HasWeldVisualOnlyPart(source.Part)) return;', HELPER)
     def test_live_fuels_in_engine_identity(self):
         self.assertIn('signature.Append("\\npropellant:").Append(propellant.name)', SRC)
         self.assertIn('[weld-engine-fuel]', HELPER)

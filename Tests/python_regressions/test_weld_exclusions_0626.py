@@ -4,8 +4,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 from weld_sources import EXPORT_SOURCE
 SRC = EXPORT_SOURCE
-MODULE = SRC.split('static string WeldModuleExclusion(',1)[1].split('static string WeldPathExclusion(',1)[0]
-PATH = SRC.split('static string WeldPathExclusion(',1)[1].split('internal static string WeldExclusionReason(',1)[0]
+import re
+CFG = (ROOT/'GameData/PartSculptor/Rules.cfg').read_text()
+MODULE = re.findall(r'module(?:Pattern)? = ([^\s]+)\s+action = Exclude',CFG)
+PATH = re.findall(r'path = ([^\s]+)\s+action = Exclude', CFG)
+RULES = (ROOT/'PartSculptor/Welding/WeldRules.cs').read_text()
 REASON = SRC.split('internal static string WeldExclusionReason(',1)[1].split('internal static HashSet<Part> ConnectedWeldParts(',1)[0]
 CONN = SRC.split('internal static HashSet<Part> ConnectedWeldParts(',1)[1].split('internal enum WeldFeatures',1)[0]
 OPEN = SRC.split('internal static void OpenWeld(',1)[1].split('static List<Part> SelectedWeldParts(',1)[0]
@@ -16,27 +19,27 @@ PREP = SRC.split('static List<WeldSource> PrepareWeld(',1)[1].split('static Vect
 class WeldExclusions0626(unittest.TestCase):
     def test_module_coverage(self):
         for name in ('ModuleRobotic','ModuleRobotArmScanner','BaseServo','ModuleIRServo','MuMechToggle','MuMechServo','IRServo','Procedural','ModuleProcedural','WingProcedural','ProceduralWing','ModulePartSculptorDoor'):
-            self.assertIn('"'+name+'"', MODULE)
-        self.assertIn('Expansions.Serenity.BaseServo', REASON)
-        self.assertNotIn('"ModulePartSculptor"', MODULE)
+            self.assertIn(name, [m.strip('*') for m in MODULE])
+        self.assertIn('type.BaseType', RULES)
+        self.assertNotIn('ModulePartSculptor', MODULE)
     def test_path_coverage_and_config_fallback(self):
-        for name in ('GeneratedPartsDirectory','MagicSmokeIndustries','InfernalRobotics','ProceduralParts','ProceduralFairings','B9_Aerospace_ProceduralWings','SquadExpansion/Serenity/Parts/Robotics'):
+        for name in ('PartSculptor/GeneratedParts','MagicSmokeIndustries','InfernalRobotics','ProceduralParts','ProceduralFairings','B9_Aerospace_ProceduralWings','SquadExpansion/Serenity/Parts/Robotics'):
             self.assertIn(name, PATH)
-        for text in ('p.Modules','module.moduleName','type.BaseType','partInfo.partUrl','partInfo.configFileFullName','config.GetNodes("MODULE")','config.GetNodes("MODEL")'):
-            self.assertIn(text, REASON)
+        for text in ('candidate.Modules','module.moduleName','type.BaseType','info.partUrl','info.configFileFullName','node.GetValues("name")','config.GetNodes("MODEL")'):
+            self.assertIn(text, RULES)
         self.assertNotIn('module.isEnabled', REASON)
     def test_reference_rejected_before_selection(self):
         event = SRC.split('public void WeldParts()',1)[1].split('internal FaceMorphSupport',1)[0]
-        self.assertLess(event.index('WeldExclusionReason(part)'),event.index('OpenWeld(this, part)'))
-        self.assertLess(OPEN.index('WeldExclusionReason(anchor)'),OPEN.index('weldSelection.Add(anchor)'))
+        self.assertLess(event.index('WeldExclusionReason(part, WeldSettings.DefaultFreezeSolarPanels)'),event.index('OpenWeld(this, part)'))
+        self.assertLess(OPEN.index('WeldExclusionReason(anchor, session.FreezeSolarPanels)'),OPEN.index('session.SelectedParts.Add(anchor)'))
         self.assertIn('Settings.screenMessageTime', event)
     def test_blocked_parts_cut_graph_in_both_directions(self):
         for text in ('bool includeExcluded = false','!includeExcluded && WeldExclusionReason(anchor) != null','includeExcluded || WeldExclusionReason(p.parent) == null','includeExcluded || WeldExclusionReason(child) == null'):
             self.assertIn(text, CONN)
         self.assertEqual(SRC.count('ConnectedWeldParts(anchor, vesselParts, true)'),1)
-        self.assertIn('ConnectedWeldParts(weldAnchor, allowed, true)', SRC)
+        self.assertIn('ConnectedWeldParts(session.ReferencePart, allowed, true)', SRC)
         self.assertIn('if (p == null || !eligible.Contains(p)) return;', SRC)
-        self.assertIn('SelectConnectedWeldParts(weldAnchor, eligible, false)', DRAW)
+        self.assertIn('SelectConnectedWeldParts(session.ReferencePart, eligible, false)', DRAW)
     def test_unselectable_rows_explain_reason(self):
         self.assertIn('!anchor && eligible.Contains(p)', DRAW)
         self.assertIn('WeldExclusionReason(p)', SRC.split('static void RefreshWeldCache()',1)[1].split('static void SelectBranch',1)[0])

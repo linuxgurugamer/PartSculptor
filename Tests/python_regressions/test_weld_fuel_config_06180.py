@@ -6,7 +6,7 @@ HOST=(P/'FuelSwitchConfigurator/FuelSwitchConfigurator.cs').read_text()
 UI=(P/'FuelSwitchConfigurator/EditorUi.cs').read_text()
 from weld_sources import EXPORT_SOURCE
 EXPORT=EXPORT_SOURCE
-LOAD=(P/'WeldedRuntimeLoader.cs').read_text()
+LOAD=(P/'Welding/Runtime/WeldedRuntimeLoader.cs').read_text()
 class WeldFuel(unittest.TestCase):
     def test_weld_context_and_save(self):
         self.assertIn('openLabel = "Open Fuel Switch Configurator"', EXPORT)
@@ -17,11 +17,12 @@ class WeldFuel(unittest.TestCase):
         self.assertIn('IsEditingWeldFuel) return;',EXPORT)
         self.assertIn('editor.originalVolumeCap = editor.tankVolumeLiters = editor.setups.Max',HOST)
     def test_pending_export(self):
-        self.assertIn('weldFuelBlocks = blocks; weldFuelSnapshot = savedSnapshot; weldFuelBasis = basis;',EXPORT)
-        self.assertIn('ValidateWeldFuelBasis();',EXPORT)
-        self.assertIn('freezeWeldSolar, weldFuelBlocks, keepWeldIVAAndCrew, includeWeldSeparators, weldIgnoredModules, weldIgnoredInstances)',EXPORT)
-        self.assertIn('tanks = ApplyWeldFuelBlocks(cfg, fuelBlocks, name, removeFunctionality, subassemblyOnly);',EXPORT)
-        self.assertIn('foreach (ConfigNode tank in fuelTanks)',EXPORT)
+        self.assertIn('session.FuelSwitchConfig = blocks; weldFuelSnapshot = savedSnapshot; session.FuelBasis = basis;',EXPORT)
+        self.assertIn('session.ValidateFuelCandidate(blocks, basis);',EXPORT)
+        self.assertIn('WeldedPartExporter.Export(fresh)',EXPORT)
+        self.assertIn('tanks = ApplyWeldFuelBlocks(cfg, plan.FuelSwitchConfig, plan.PartName,',EXPORT)
+        self.assertIn('dryCost: plan.DryCost', EXPORT)
+        self.assertIn('foreach (ConfigNode tank in tanks)',EXPORT)
         self.assertIn('CloseWeldedFuelEditor();',EXPORT)
     def test_safeguards(self):
         self.assertIn('Multiple independent fuel switch modules cannot be safely edited together.',HOST)

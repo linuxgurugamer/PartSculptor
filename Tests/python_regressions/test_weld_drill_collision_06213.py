@@ -7,7 +7,7 @@ P = S.split('void PrepareExportColliders(Transform model)', 1)[1].split('void Wr
 D = P.split('if (IsMovingWeldDrillCollider(c))', 1)[1].split('bool auxiliary', 1)[0]
 class DrillCollision(unittest.TestCase):
     def test_only_impact_drill_group_motion(self):
-        self.assertIn('MorphedPartExporter.IsWeldAnimationGroup(group.Module) && MorphedPartExporter.HasWeldDrillImpact(group.Source)', S)
+        self.assertIn('WeldedPartExporter.IsWeldAnimationGroup(group.Module) && WeldedPartExporter.HasWeldDrillImpact(group.Source)', S)
         self.assertIn('!string.IsNullOrEmpty(m.GetValue("ImpactTransform"))', S)
         self.assertIn('if (sampleDrill && node.Source != binding.Source.Model)', S)
         self.assertIn('binding.Source.DrillAnimatedWeldTransforms.Add(node.Source)', S)

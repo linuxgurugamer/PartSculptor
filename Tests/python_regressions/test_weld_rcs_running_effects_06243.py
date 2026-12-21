@@ -10,7 +10,7 @@ class RcsEffects(unittest.TestCase):
         self.assertNotIn('AddWeldWarningReason(reasons, "Unmapped live module:', s)
         self.assertIn('AddWeldWarningGroup(heading, experimentalReasons, part, experimental, experimentalGroups)',s)
     def test_per_controller_effect_and_transform(self):
-        self.assertIn('m.GetValue("name") == "ModuleRCSFX" && s.RcsThrusterNames.ContainsKey(m)',s)
+        self.assertIn('IsWeldRcs(m) && s.RcsThrusterNames.ContainsKey(m)',s)
         self.assertIn('local[nozzle] = source.RcsThrusterNames[item.Module]',s)
         self.assertIn('while (!used.Add(unique))',s)
         self.assertIn('source.RcsEmitterNames.Add(item.Module, local)',s)

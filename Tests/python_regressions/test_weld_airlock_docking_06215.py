@@ -9,13 +9,13 @@ ANIM = S.split('static void PlanWeldAnimations(', 1)[1].split('static void Numbe
 class AirlockDocking(unittest.TestCase):
     def test_only_dynamic_airlock_with_other_crew_capacity(self):
         for token in ['IsWeldAnimationModule(module) && ConfigNumber(module, "CrewCapacity", 0) > 0',
-                      'other != source && !HasWeldSeparator(other.Part) && other.Part.CrewCapacity > 0',
+                      'other != source && !HasWeldVisualOnlyPart(other.Part) && other.Part.CrewCapacity > 0',
                       'definition.AddValue("CrewCapacity", "0")', 'source.FixedAirlockCrewModules.Add(module)']:
             self.assertIn(token, ANIM)
         self.assertIn('crewCapacity += p.CrewCapacity;', S)
-        self.assertIn('cfg.AddValue("CrewCapacity", crewCapacity.ToString', S)
+        self.assertIn('cfg.AddValue("CrewCapacity", plan.CrewCapacity.ToString', S)
     def test_capture_before_filtering_and_remap_by_source_ordinal(self):
-        self.assertLess(S.index('source.OriginalModuleSlots ='), S.index('RemoveIgnoredWeldModules(source.Config);'))
+        self.assertLess(S.index('source.OriginalModuleSlots ='), S.index('ApplySourceInstanceIgnores(source, removeFunctionality);'))
         for token in ['originalDocks[i].GetValue("deployAnimationController")', 'IsWeldAnimationModule(original[local])',
                       'original.Take(local).Count(IsWeldAnimationModule)', 'source.AnimationProviders.TryGetValue(animations[ordinal], out group)',
                       'source.DockingAnimationProviders.Add(dock, group.Name)', 'if (local == -1) continue;']:

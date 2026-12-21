@@ -3,7 +3,7 @@ import unittest
 from weld_sources import MARKER_SOURCE
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-H = (ROOT/'PartSculptor/WeldEngineActivationHook.cs').read_text()
+H = (ROOT/'PartSculptor/Welding/Runtime/WeldEngineActivationHook.cs').read_text()
 S = (ROOT/'PartSculptor/PartSculptor.cs').read_text(encoding='utf-8-sig') + MARKER_SOURCE
 P = (ROOT/'PartSculptor/PartSculptor.csproj').read_text()
 
@@ -11,7 +11,7 @@ class ActivationHook(unittest.TestCase):
     def test_installed_before_flight_and_optional(self):
         for token in ('Startup.MainMenu', 'HarmonyLib.Harmony', 'HarmonyLib.HarmonyMethod', 'activation hook unavailable', 'GetMethod("Activate", Type.EmptyTypes)', 'patch.Invoke(harmony, new object[] { target, prefix, null, null, finalizer })'):
             self.assertIn(token, H)
-        self.assertIn('Compile Include="WeldEngineActivationHook.cs"', P)
+        self.assertIn('Compile Include="Welding\\Runtime\\WeldEngineActivationHook.cs"', P)
         self.assertNotIn('using HarmonyLib;', H)
     def test_exact_welded_instance(self):
         prefix = H.split('private static void BeforeActivate(',1)[1].split('private static Exception AfterActivate(',1)[0]

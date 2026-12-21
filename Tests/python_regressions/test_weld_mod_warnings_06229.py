@@ -16,8 +16,8 @@ class WeldModWarnings(unittest.TestCase):
         self.assertIn('return weldReStockInstalled || weldFreeIVAInstalled;', S)
         self.assertIn('weldTab = weldReturnTab = WeldTab.PartSelection;', S)
         self.assertIn('weldTab = weldVisibleTabs[0];', S)
-        self.assertIn('weldReStockInstalled = MorphedPartExporter.ReStockInstalled;', S)
-        self.assertIn('weldFreeIVAInstalled = MorphedPartExporter.FreeIVAInstalled;', S)
+        self.assertIn('weldReStockInstalled = WeldedPartExporter.ReStockInstalled;', S)
+        self.assertIn('weldFreeIVAInstalled = WeldedPartExporter.FreeIVAInstalled;', S)
         self.assertIn('int tabIndex = Array.IndexOf(weldVisibleTabs, weldTab);', S)
         self.assertIn('tabIndex, tabLabels', S)
         self.assertIn('requestedWeldTab = weldVisibleTabs[tab]', S)
@@ -34,12 +34,13 @@ class WeldModWarnings(unittest.TestCase):
         self.assertIn('FreeIVA includes configs for B9PartSwitch which cannot be moved', freeiva)
         self.assertIn('ModuleFreeIVA', freeiva)
         self.assertIn('experimental and is not guaranteed to work', freeiva)
-        self.assertNotIn('weldUseOriginalConfig =', warn)
+        self.assertNotIn('session.UseOriginalConfig =', warn)
 
     def test_restock_installation_forces_patched_everywhere(self):
-        self.assertIn('bool required = weldReStockInstalled || EffectiveWeldSelection().Any(MorphedPartExporter.UsesReStockWeldModel);', S)
-        self.assertIn('weldUseOriginalConfig && (MorphedPartExporter.ReStockInstalled || selectedParts.Any(MorphedPartExporter.UsesReStockWeldModel))', S)
-        for parts in ('selected', 'effective', 'parts'):
+        self.assertIn('bool required = weldReStockInstalled || EffectiveWeldSelection().Any(WeldedPartExporter.UsesReStockWeldModel);', S)
+        self.assertIn('session.UseOriginalConfig && (WeldedPartExporter.ReStockInstalled || selectedParts.Any(WeldedPartExporter.UsesReStockWeldModel))', S)
+        self.assertIn('bool requiresPatched = ReStockInstalled || parts.Any(UsesReStockWeldModel);', S)
+        for parts in ('selected', 'effective'):
             self.assertIn('if (ReStockInstalled || ' + parts + '.Any(UsesReStockWeldModel)) useOriginalConfig = false;', S)
         self.assertIn('After ModuleManager patches (required: ReStock installed)', S)
         # FreeIVA alone does not force the patched config basis.

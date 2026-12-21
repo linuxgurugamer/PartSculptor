@@ -14,17 +14,17 @@ class WeldReStockConfigSource06185(unittest.TestCase):
         self.assertNotIn('partUrl', detection)
     def test_selection_and_preview_invalidation(self):
         refresh = SRC.split('static void RefreshWeldConfigRequirement()', 1)[1].split('static void RefreshWeldModuleWarnings()', 1)[0]
-        for token in ('EffectiveWeldSelection().Any(MorphedPartExporter.UsesReStockWeldModel)', 'weldRequiresPatchedConfig = required;', 'if (required && weldUseOriginalConfig)', 'weldUseOriginalConfig = false;', 'ClearPreview();', 'confirmWeldWarning = false;'):
+        for token in ('EffectiveWeldSelection().Any(WeldedPartExporter.UsesReStockWeldModel)', 'weldRequiresPatchedConfig = required;', 'if (required && session.UseOriginalConfig)', 'session.UseOriginalConfig = false;', 'ClearPreview();', 'confirmWeldWarning = false;'):
             self.assertIn(token, refresh)
-        self.assertNotIn('weldUseOriginalConfig = true', refresh)
+        self.assertNotIn('session.UseOriginalConfig = true', refresh)
         self.assertIn('RefreshWeldConfigRequirement();\n            RefreshWeldModuleWarnings();', SRC)
     def test_hidden_original_choice_and_export_guard(self):
         draw = SRC.split('static void DrawSettings(', 1)[1].split('int mode =', 1)[0]
         self.assertRegex(draw, r'if \(weldRequiresPatchedConfig\)\s+GUILayout.Label')
         self.assertRegex(draw, r'else\s+\{\s+int configSource = GUILayout.SelectionGrid')
         prepare = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1]
-        self.assertLess(prepare.index('if (ReStockInstalled || parts.Any(UsesReStockWeldModel)) useOriginalConfig = false;'), prepare.index('source.Config = useOriginalConfig ?'))
+        self.assertLess(prepare.index('if (requiresPatched) useOriginalConfig = false;'), prepare.index('source.Config = useOriginalConfig ?'))
         validate = SRC.split('static void ValidateWeldWarning()', 1)[1].split('static void OpenPreview()', 1)[0]
-        self.assertIn('selectedParts.Any(MorphedPartExporter.UsesReStockWeldModel)', validate)
+        self.assertIn('selectedParts.Any(WeldedPartExporter.UsesReStockWeldModel)', validate)
 
 if __name__ == '__main__': unittest.main()

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
+from weld_sources import EXPORT_SOURCE, FILES
 SRC = EXPORT_SOURCE
 DRAW = SRC.split('static void Draw(int id)', 1)[1].split('internal static class ExportPartPathExtensions', 1)[0]
 PLAN = SRC.split('internal static ExportPlan CreatePlan(', 1)[1].split('static void AddChoice(', 1)[0]
@@ -14,7 +14,7 @@ class OriginalCfgExportUI0606(unittest.TestCase):
         self.assertIn('public static string GetPartFilePath(this Part part)', SRC)
         self.assertIn('Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "GameData")', SRC)
         self.assertIn("part.GetPartGameDataFilePath().Replace('/', Path.DirectorySeparatorChar)", SRC)
-        self.assertIn('string path = part.GetPartFilePath();', SRC)
+        self.assertIn('Path.GetFullPath(part.GetPartFilePath())', FILES['PartConfigLoader'])
         self.assertIn('path.Substring(prefix.Length)', SRC)
 
     def test_hide_all_module_removal_controls_in_original_mode(self):
@@ -31,7 +31,7 @@ class OriginalCfgExportUI0606(unittest.TestCase):
         self.assertIn('AddChoice(plan, ordinals, type, original, null, null);', raw)
         self.assertIn('continue;', raw)
         self.assertIn('if (!useOriginalConfig)\n                foreach (PartModule m in part.Modules)', PLAN)
-        self.assertIn('if (Baked.Contains(type)) continue;', PLAN)
+        self.assertIn('if (PartExportPolicy.IsBaked(type)) continue;', PLAN)
         raw_output = BUILD.split('if (plan.UseOriginalConfig)',1)[1].split('if (choice.Remove)',1)[0]
         self.assertIn('cfg.AddNode(Copy(choice.Config));', raw_output)
         self.assertIn('continue;', raw_output)

@@ -4,7 +4,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[2]
 from weld_sources import EXPORT_SOURCE
 exporter = EXPORT_SOURCE
-runtime = (root / 'PartSculptor/ModuleWeldedControlSurface.cs').read_text()
+runtime = (root / 'PartSculptor/Welding/Runtime/ModuleWeldedControlSurface.cs').read_text()
 plan = exporter.split('static void PlanWeldControlSurfaces(', 1)[1].split('static void PlanWeldAnimationPathNames(', 1)[0]
 
 class WeldAeroFrameTests(unittest.TestCase):
@@ -12,10 +12,10 @@ class WeldAeroFrameTests(unittest.TestCase):
         for token in ['ModuleWeldedControlSurface.OriginalFrame(surface)', 'root.InverseTransformPoint(originalFrame.position)',
                       'Quaternion.Inverse(root.rotation) * originalFrame.rotation', 'source.Part.CoLOffset', 'source.Part.CoPOffset',
                       'renamed + "_frame"', 'renamed + "_lift"', 'renamed + "_pressure"', 'Parent = null',
-                      'while (!used.Add(name))', 'definition.SetValue("name", "ModuleWeldedControlSurface", true)']:
+                      'while (!used.Add(name))', 'definition.SetValue("name", WeldRules.ControlSurfaceOutputName, true)']:
             self.assertIn(token, plan)
         self.assertIn('WriteLegacyTransforms(w, null);', exporter)
-        self.assertIn('Compile Include="ModuleWeldedControlSurface.cs"', (root / 'PartSculptor/PartSculptor.csproj').read_text())
+        self.assertIn('Compile Include="Welding\\Runtime\\ModuleWeldedControlSurface.cs"', (root / 'PartSculptor/PartSculptor.csproj').read_text())
 
     def test_live_control_settings(self):
         for name in ['ignorePitch', 'ignoreRoll', 'ignoreYaw', 'authorityLimiter', 'ctrlSurfaceRange',

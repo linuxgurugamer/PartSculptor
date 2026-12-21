@@ -2,7 +2,7 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
+from weld_sources import EXPORT_SOURCE, PART_EXPORT_POLICY
 EXPORT = EXPORT_SOURCE
 INSPECTOR = (ROOT / 'PartSculptor/VesselInspector.cs').read_text()
 
@@ -22,13 +22,13 @@ class WeldJettisonControls0672(unittest.TestCase):
     def test_weld_does_not_retain_active_jettison(self):
         match = EXPORT.split('static bool IsWeldJettison(', 1)[1].split('const string WeldJettisonBegin', 1)[0]
         self.assertIn('module.name.StartsWith("MODULE:", StringComparison.Ordinal)', match)
-        self.assertIn('module.GetValues("name").Any(n => n == "ModuleJettison")', match)
+        self.assertIn('module.GetValues("name").Any(WeldRules.RemovesJettison)', match)
         self.assertIn('if (IsWeldJettison(config)) continue;', EXPORT)
         retain = EXPORT.split('static bool RetainWeldConfigModule(', 1)[1].split('static void RemapWeldThrustProviderIndex(', 1)[0]
         self.assertIn('!IsWeldJettison(module)', retain)
         self.assertIn('!source.DuplicateEngineModules.Contains(module) && !source.MergedModules.Contains(module)', retain)
         self.assertIn('if (RetainWeldConfigModule(source, module))', EXPORT)
-        self.assertNotIn('"ModuleJettison"', EXPORT.split('static readonly HashSet<string> AlwaysOmit', 1)[1].split('internal const string ExportDirectory', 1)[0])
+        self.assertNotIn('"ModuleJettison"', PART_EXPORT_POLICY)
 
     def test_preserves_full_source_definitions_and_reports(self):
         comments = EXPORT.split('static string WeldJettisonComments(', 1)[1].split('static string WeldReport(', 1)[0]
@@ -47,8 +47,8 @@ class WeldJettisonControls0672(unittest.TestCase):
         self.assertIn('else previewJettison.Add(module);', report)
         self.assertIn('Regex.Escape(WeldJettisonBegin)', report)
         self.assertIn('Regex.Escape(WeldJettisonEnd)', report)
-        self.assertIn('WeldReport(sources, cfg, removeFunctionality, previewJettison.Count)', report)
-        self.assertIn('return AddWeldReport(text.ToString(), sources, removeFunctionality);', EXPORT)
-        self.assertIn('configText = AddWeldReport(configText, sources, removeFunctionality);', EXPORT)
+        self.assertIn('WeldReport(plan, cfg, previewJettison.Count)', report)
+        self.assertIn('return AddWeldReport(text.ToString(), plan);', EXPORT)
+        self.assertIn('return AddWeldReport(EnsureWeldDescription(text), plan);', EXPORT)
 
 if __name__ == '__main__': unittest.main()

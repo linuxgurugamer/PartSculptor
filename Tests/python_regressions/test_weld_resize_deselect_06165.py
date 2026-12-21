@@ -8,7 +8,7 @@ class WeldResizeDeselect(unittest.TestCase):
     def test_resize_is_weld_only_and_footer_reserved(self):
         self.assertIn('DrawWeldResizeGrip();', D)
         self.assertIn('window.width - 4f * Padding - WeldResizeGrip', D)
-        self.assertIn('bool weldSize = welding && !weldCompleted;', S)
+        self.assertIn('bool weldSize = !weldCompleted;', S)
         self.assertIn('weldSize ? weldWindowSize.x : PreferredWidth', S)
         self.assertIn('GUIUtility.hotControl = control;', S)
         self.assertIn('weldResizeRequested = weldResizeStart + e.mousePosition - weldResizeMouse;', S)
@@ -19,13 +19,13 @@ class WeldResizeDeselect(unittest.TestCase):
         self.assertIn('if (partFeatures != WeldFeatures.None && warningParts != null) warningParts.Add(p);', S)
         self.assertIn('DrawWarningDeselection("Deselect toggled parts with red warnings", redParts, wrap);', D)
         self.assertIn('DrawWarningDeselection("Deselect toggled parts with yellow warnings", yellowParts, wrap);', D)
-        self.assertIn('p != weldAnchor && weldSelection.Contains(p)', S)
+        self.assertIn('p != session.ReferencePart && session.SelectedParts.Contains(p)', S)
     def test_selection_deferred_and_revalidated(self):
         a = S.split('static void ApplyWarningDeselection()',1)[1].split('static void RefreshWeldHatches()',1)[0]
-        self.assertIn('weldSelection.ExceptWith(requestedWarningDeselection.Where(p => p != weldAnchor));', a)
+        self.assertIn('session.SelectedParts.ExceptWith(requestedWarningDeselection.Where(p => p != session.ReferencePart));', a)
         self.assertIn('UpdateWeldSelection(previous);', a)
         self.assertIn('ClearPreview();', a)
         self.assertIn('confirmWeldWarning = false;', a)
-        self.assertIn('weldSelection.IntersectWith(MorphedPartExporter.ConnectedWeldParts(weldAnchor, weldSelection, true));', S)
-        self.assertIn('RefreshWeldCache();\n                            ApplyWarningDeselection();', S)
+        self.assertIn('session.SelectedParts.IntersectWith(WeldedPartExporter.ConnectedWeldParts(session.ReferencePart, session.SelectedParts, true));', S)
+        self.assertIn('PollWeldCache(now);\n                            ApplyWarningDeselection();', S)
 if __name__ == '__main__': unittest.main()

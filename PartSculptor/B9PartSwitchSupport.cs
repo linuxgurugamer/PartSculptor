@@ -489,7 +489,7 @@ namespace PartSculptor
         // B9's serialized NodeData field is a property named
         // CurrentSubtypeName, not a member named currentSubtype. The latter
         // is only a config-node alias. Use the property for change detection.
-        private static string SelectedSubtype(PartModule module)
+        internal static string SelectedSubtype(PartModule module)
         {
             string subtype = Value(module, "CurrentSubtypeName");
             if (string.IsNullOrEmpty(subtype)) subtype = Value(module, "currentSubtype");

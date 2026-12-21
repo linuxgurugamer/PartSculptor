@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 MOD = ROOT / 'GameData/PartSculptor'
-SOURCE = (ROOT / 'PartSculptor/WendedPartCategoryAddon.cs').read_text()
+SOURCE = (ROOT / 'PartSculptor/Welding/Runtime/KBFilter.cs').read_text()
 
 class WelderIconPaths(unittest.TestCase):
     def test_live_loader_paths(self):

@@ -25,7 +25,7 @@ class NativeEngineFX06181(unittest.TestCase):
         self.assertIn('if (first.Length == 0 || !seen.Add(key)) continue;', VALUES)
         self.assertIn('CopyWeldValues(cfg, sources, removeFunctionality);', SRC)
     def test_existing_effects_and_shared_reference_transforms(self):
-        self.assertIn('if (!removeFunctionality) CopyWeldEffects(cfg, sources);', SRC)
+        self.assertIn('foreach (ConfigNode stanza in plan.EffectStanzas.nodes) cfg.AddNode(Copy(stanza));', SRC)
         self.assertIn('WriteLegacyTransforms(w, null);', SRC)
         self.assertIn('WriteLegacyTransforms(w, t);', SRC)
         self.assertIn('PlanWeldSolarPanels(result, removeFunctionality, freezeSolar);', SRC)

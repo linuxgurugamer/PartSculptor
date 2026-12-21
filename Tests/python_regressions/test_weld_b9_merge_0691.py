@@ -2,7 +2,7 @@
 from pathlib import Path
 import unittest
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import EXPORT_SOURCE
+from weld_sources import WELDED_EXPORT, EXPORT_SOURCE
 SRC = EXPORT_SOURCE
 B9 = SRC.split('static bool IsWeldB9(', 1)[1].split('static bool IsWeldVisualSwitcher(', 1)[0]
 PREP = SRC.split('static List<WeldSource> PrepareWeld(', 1)[1].split('static Vector3 WeldPoint(', 1)[0]
@@ -39,13 +39,13 @@ class WeldB9Merge0691(unittest.TestCase):
         self.assertIn('omitted.ExceptWith(source.MergedB9Modules)', PREP)
         self.assertIn('first.Source.MergedDefinitions.Add(first.Module, definition)', B9)
         self.assertIn('if (IsWeldB9(module)) continue;', DUP)
-        self.assertIn('FindWeldB9Live(p, config)', SRC)
+        self.assertIn('FindWeldB9Live(p, config, false, ignoredInstances)', SRC)
     def test_shared_plan_static_and_active_visual_filters(self):
         self.assertIn('if (removeFunctionality) return;', B9.split('static void PlanWeldB9Modules(', 1)[1])
         self.assertIn('if (!RetainWeldConfigModule(source, module)) continue;', B9)
         self.assertIn('return WeldB9Subtypes(module).Any(subtype =>', SRC)
         self.assertLess(PREP.index('PlanWeldB9Modules(result, removeFunctionality);'), PREP.rindex('PlanWeldThrustProviderIndices(result, removeFunctionality);'))
         self.assertLess(PREP.index('PlanWeldB9Modules(result'), PREP.index('RetainedWeldModules(p'))
-        self.assertIn('PrepareWeld(anchor, parts, false, removeFunctionality, useOriginalConfig)', SRC)
-        self.assertIn('PrepareWeld(anchor, parts, true, removeFunctionality, useOriginalConfig)', SRC)
+        self.assertIn('DescribeWeldModules(List<WeldSource> sources', SRC)
+        self.assertIn('writer.SaveWelded(plan,', WELDED_EXPORT)
 if __name__ == '__main__': unittest.main()

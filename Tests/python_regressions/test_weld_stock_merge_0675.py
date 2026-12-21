@@ -1,7 +1,7 @@
 """Source integration contracts, not an execution of KSP/Unity physics."""
 import unittest
 from pathlib import Path
-from weld_sources import EXPORT_SOURCE
+from weld_sources import EXPORT_SOURCE, ROOT
 SRC = EXPORT_SOURCE
 MERGE = SRC.split('static ConfigNode MergeGeneralWeldDefinition(',1)[1].split('static void PlanGeneralWeldModules(',1)[0]
 KEY = SRC.split('static string GeneralWeldKey(',1)[1].split('static ConfigNode MergeGeneralWeldDefinition(',1)[0]
@@ -21,13 +21,15 @@ class StockWeldMerge0675(unittest.TestCase):
         self.assertIn('"storageRange", 1, v => v.Max()', MERGE)
         self.assertIn('"dataIsRecoverable", true, true', MERGE)
         self.assertIn('"evaOnlyStorage", true, false', MERGE)
-        self.assertIn('if (type == "ModuleDataTransmitter") return key + "\\n" + WeldSignature(module);', KEY)
+        registry = (ROOT/'Welding/WeldHandlerRegistry.cs').read_text()
+        self.assertRegex(registry, r'AddMerge\(result, "DataTransmitter", "ModuleDataTransmitter", WeldedPartExporter\.MergeWeldDataTransmitter,\s*WeldedPartExporter\.WeldSignature\)')
+        self.assertIn('handler.GroupKey(module)', KEY)
         self.assertIn('WeldBool(result, "antennaCombinable", false)', MERGE)
         self.assertIn('power * Math.Pow(modules.Count, exponent)', MERGE)
     def test_dedup_keys_keep_conditions_and_distinct_properties(self):
         for token in ['module.name + "\\n" + type', '"shaderProperty"', '"ShaderProperty"', '"textureQuadName"']:
             self.assertIn(token, KEY)
-        self.assertIn('|| IsGeneralWeldMerge(type)) continue;', SRC)
+        self.assertIn('|| SupportsGeneralWeldMerge(type)) continue;', SRC)
         self.assertIn('first.Source.MergedDefinitions.Add(first.Module', SRC)
         self.assertIn('duplicate.Source.MergedModules.Add(duplicate.Module)', SRC)
     def test_transform_partition_and_serialization(self):
@@ -36,8 +38,8 @@ class StockWeldMerge0675(unittest.TestCase):
         self.assertIn('key += "\\n" + source.EngineIdentity;', SRC)
         self.assertIn('RemapWeldTransformReferences(copy, source.TransformNames);', SRC)
         self.assertIn('value.value = replacement;', SRC)
-        self.assertIn('weldTransformNames = source.TransformNames;', SRC)
-        self.assertIn('TransformRecord(w, exportName, t.localPosition', SRC)
+        self.assertIn('var sources = plan.Sources;', SRC)
+        self.assertIn('TransformRecord(w, exportName, mapped.Position', SRC)
         self.assertNotRegex(SRC, r'\bt\.name\s*=(?!=)')
     def test_preview_and_export_shared_plan_and_modifier_accounting(self):
         self.assertLess(PREP.index('PlanWeldEngineTransforms(result'), PREP.index('PlanDuplicateEngineModules(result'))

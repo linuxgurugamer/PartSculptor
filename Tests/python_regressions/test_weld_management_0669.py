@@ -4,7 +4,7 @@ from pathlib import Path
 R = Path(__file__).resolve().parents[2]
 from weld_sources import EXPORT_SOURCE
 E = EXPORT_SOURCE
-M = (R/'PartSculptor/WeldedPartsWindow.cs').read_text()
+M = (R/'PartSculptor/Welding/UI/WeldedPartsWindow.cs').read_text()
 I = (R/'PartSculptor/VesselInspector.cs').read_text()
 
 class WeldManagement0669(unittest.TestCase):
@@ -22,11 +22,11 @@ class WeldManagement0669(unittest.TestCase):
     def test_management_entry_points(self):
         self.assertIn('WeldedPartsWindow.Open()', E)
         self.assertIn('WeldedPartsWindow.Open()', I)
-        self.assertIn('WeldedPartsWindow.cs', (R/'PartSculptor/PartSculptor.csproj').read_text())
+        self.assertIn('Welding/UI/WeldedPartsWindow.cs', (R/'PartSculptor/PartSculptor.csproj').read_text().replace(chr(92), '/'))
         self.assertIn('0x51434A', M)
     def test_only_verified_exports_are_listed(self):
         read = M.split('static Entry ReadEntry(',1)[1].split('static void CheckTree(',1)[0]
-        for token in ('Path.GetDirectoryName(folder), root','IsLink(folder)', '"part.cfg"','"model.mu"','cfg.GetValue("name") != name','module.GetValue("name") == "Welded"','MorphedPartExporter.WeldExportUrl(name, folder) + "/model"'):
+        for token in ('Path.GetDirectoryName(folder), root','IsLink(folder)', '"part.cfg"','"model.mu"','cfg.GetValue("name") != name','module.GetValue("name") == "Welded"','PartExportPaths.WeldExportUrl(name, folder) + "/model"'):
             self.assertIn(token,read)
     def test_deletion_revalidates_and_requires_confirmation(self):
         delete = M.split('void Delete(Entry entry)',1)[1].split('void OnDestroy()',1)[0]
@@ -42,7 +42,7 @@ class WeldManagement0669(unittest.TestCase):
         self.assertLess(M.index('Process.Start(start)'),M.index('Application.Quit()'))
         self.assertNotIn('.Kill()',M)
     def test_disclaimer_and_literal_url(self):
-        for token in ('This part was welded with GURU tools. Use at your own risk.', 'just right and is trained', "don't play well", 'and send us a bug report!', r'\\GameData\\PartSculptor\\ExportedPart\\VAB', 'https://github.com/linuxgurugamer/PartSculptor/issues/new', 'internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";', 'text.Contains(WeldDescriptionNotice)', 'WeldDescription(ResolveDisplayText(first.GetValue("description")))', 'configText = EnsureWeldDescription(configText);'):
+        for token in ('This part was welded with GURU tools. Use at your own risk.', 'just right and is trained', "don't play well", 'and send us a bug report!', r'\\GameData\\PartSculptor\\ExportedPart\\VAB', 'https://github.com/linuxgurugamer/PartSculptor/issues/new', 'internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";', 'text.Contains(WeldDescriptionNotice)', 'WeldDescription(ResolveDisplayText(first.GetValue("description")))', 'return AddWeldReport(EnsureWeldDescription(text), plan'):
             self.assertIn(token,E)
         self.assertEqual(E.count('internal const string WeldIssueUrl ='), 1)
         self.assertIn('WeldIssueUrl +', E)

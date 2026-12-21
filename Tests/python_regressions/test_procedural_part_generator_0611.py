@@ -93,14 +93,14 @@ class ProceduralGenerator0611(unittest.TestCase):
         self.assertNotIn('Sample(',exact)
         self.assertIn('BuildConditioned(points, true, out hull)',exact)
     def test_preview_and_config_editing(self):
-        for text in ['DrawWireframe(view)','geometryKey','savedGeometryKey!=geometryKey','ValidateEditedConfig(draft,exportPartName,generated: true)','Reset to generated','"Save"','"Cancel"','requestedConfig.HasValue']:
+        for text in ['DrawWireframe(view)','geometryKey','savedGeometryKey!=geometryKey','GeneratedPartValidator.Validate(draft, exportPartName)','Reset to generated','"Save"','"Cancel"','requestedConfig.HasValue']:
             self.assertIn(text,GEN)
     def test_export_config_and_atomic_assets(self):
         cfg=EXPORT.split('internal static string BuildGeneratedConfigText(',1)[1].split('internal static string ExportGenerated(',1)[0]
         for field in ['"name"','"title"','"mass"','"cost"','"node_stack_top"','"node_stack_bottom"','"node_attach"','"ModulePartSculptor"','"MODEL"','"Structural"']:
             self.assertIn(field,cfg)
         export=EXPORT.split('internal static string ExportGenerated(',1)[1].split('internal static string BuildConfigText',1)[0]
-        for text in ['ValidateEditedConfig(cfg,name,generated: true)','NameInUse(name,parent)','StaticMuWriter.SaveGenerated','Directory.Move(temporary,destination)','Directory.Delete(temporary,true)']:
+        for text in ['GeneratedPartValidator.Validate(cfg,name)','NameInUse(name,parent)','StaticMuWriter.SaveGenerated','Directory.Move(temporary,destination)','Directory.Delete(temporary,true)']:
             self.assertIn(text,export)
         writer=EXPORT.split('internal static void SaveGenerated(',1)[1].split('internal void SaveWelded',1)[0]
         for text in ['w.Write(76543);w.Write(5)','primitive.Visual.ToMesh(true)','primitive.Colliders','MeshColliderRecord','"KSP/Diffuse"','"generated.png"','UnityEngine.Object.Destroy']:

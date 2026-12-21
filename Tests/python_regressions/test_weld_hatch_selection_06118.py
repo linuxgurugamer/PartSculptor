@@ -18,20 +18,21 @@ class WeldHatchSelection(unittest.TestCase):
         self.assertIn('RemoveWeldIVAAndCrew || weldHatches.Count == 0', u)
         self.assertIn('weldHatches.Count == 1', u)
         self.assertIn('if (referenceWeldHatch != null)', u)
-        self.assertIn('selectedWeldHatch = hatch;', u)
-        self.assertIn('weldRevision', u)
-        self.assertIn('!hatchError && titleError == null', S)
+        self.assertIn('session.SelectedHatch = hatch;', u)
+        self.assertIn('session.Revision', u)
+        self.assertIn('RecordDiagnostic("red:hatch"', S)
+        self.assertIn('acknowledged && draft.CanExport', S)
         self.assertIn('vesselRows.IndexOf(owner) + 1', S)
         self.assertIn('ColliderPath(hatch.transform)', S)
     def test_changes_reset_choice_and_revalidate(self):
         d = section('static void RefreshWeldHatches()', 'static bool DrawWeldHatches(')
-        for token in ('!weldHatches.SequenceEqual(live)', 'selectedWeldHatch = referenceWeldHatch != null ? referenceWeldHatch :', '++weldRevision;', 'confirmWeldWarning = false;'):
+        for token in ('!weldHatches.SequenceEqual(live)', 'session.SelectedHatch = referenceWeldHatch != null ? referenceWeldHatch :', 'session.Invalidate();', 'confirmWeldWarning = false;'):
             self.assertIn(token, d)
-        self.assertIn('RefreshWeldHatches();\n                if (revision != weldRevision)', S)
+        self.assertIn('RefreshWeldHatches();\n                if (revision != session.Revision)', S)
         r = section('internal static Collider ResolveWeldHatch(', 'void PrepareDetachedEvaColliders(')
         for token in ('if (staticOnly) return null;', '!hatches.Contains(selected)', 'preferred == null && hatches.Count > 1 && selected == null', 'selected != null ? selected : hatches.FirstOrDefault()', '!CanExportWeldHatch(retained)'):
             self.assertIn(token, r)
-        self.assertEqual(S.count('StaticMuWriter.ResolveWeldHatch(anchor, parts, removeFunctionality && !keepIVAAndCrew, selectedHatch)'), 2)
+        self.assertIn('var retainedHatch = plan.SelectedHatch;', S)
     def test_writer_filters_both_hatch_paths(self):
         d = section('void PrepareDetachedEvaColliders(', 'void WriteDetachedEvaColliders(')
         e = section('void PrepareExportColliders(', 'void WriteLegacyTransforms(')

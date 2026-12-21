@@ -13,8 +13,8 @@ class LightScope(unittest.TestCase):
         for token in ('WeldColorRendererConfig(source, module)', 'filters.GetValues("includedRenderer")','filters.GetValues("excludedRenderer")','GetComponentsInChildren<Renderer>(false)','r.GetComponentInParent<Part>() == source.Part','!excluded.Contains(r.name)'):
             self.assertIn(token,body)
     def test_single_and_merged_controllers_scoped(self):
-        self.assertIn('if (group.Count < 2 && !colorChanger) continue;',PLAN)
-        self.assertIn('ScopeWeldColorChanger(definition, group, sources, used)',PLAN)
+        self.assertIn('if (group.Count < 2 && handler.FinalizeDefinition == null) continue;',PLAN)
+        self.assertIn('handler.FinalizeDefinition?.Invoke(definition, group, sources, used)',PLAN)
         self.assertIn('foreach (var entry in group)',SCOPE)
         self.assertIn('definition.AddValue("includedRenderer", name)',SCOPE)
         self.assertIn('definition.RemoveValue("excludedRenderer")',SCOPE)

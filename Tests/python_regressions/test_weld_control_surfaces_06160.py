@@ -12,6 +12,6 @@ class WeldControlSurfaceTests(unittest.TestCase):
         self.assertLess(SRC.index('PlanWeldControlSurfaces(result'), SRC.index('PlanWeldAnimations(result'))
         self.assertIn('IsWeldNonTrackingSolar(module) || IsWeldControlSurface(module)) continue;', SRC)
         self.assertIn('RemapWeldTransformReferences(copy, source.TransformNames);', SRC)
-        self.assertIn('TransformRecord(w, exportName, t.localPosition', SRC)
+        self.assertIn('TransformRecord(w, exportName, mapped.Position', SRC)
         self.assertIn('if (removeFunctionality) return;', PLAN)
 if __name__ == '__main__': unittest.main()

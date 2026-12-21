@@ -30,12 +30,8 @@ class EditorWidgetPadding457(unittest.TestCase):
         self.assertIn('new Color(0.12f, 0.78f, 0.95f) : EditorToolGrey', TOOL)
 
     def test_version(self):
-        for path in [ROOT / 'PartSculptor.version',
-                     ROOT / 'GameData/PartSculptor/PartSculptor.version']:
-            self.assertGreaterEqual(json.loads(path.read_text())['VERSION']['BUILD'], 1)
-        assembly = (ROOT / 'PartSculptor/AssemblyVersion.cs').read_text()
-        self.assertRegex(assembly, r'AssemblyVersion\("0\.0\.6\.\d+"\)')
-        self.assertRegex(assembly, r'AssemblyFileVersion\("0\.0\.6\.\d+"\)')
+        from release_check import check_release
+        check_release(self, ROOT, (0, 0, 6, 1))
 
 
 if __name__ == '__main__':

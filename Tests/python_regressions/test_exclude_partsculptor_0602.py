@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 MAIN = (ROOT/'PartSculptor/PartSculptor.cs').read_text()
-from weld_sources import EXPORT_SOURCE
+from weld_sources import FILES, EXPORT_SOURCE, PART_EXPORT_POLICY
 EXPORT = EXPORT_SOURCE
 PATCH = (ROOT/'GameData/PartSculptor/Patches/PartSculptor.cfg').read_text()
 
@@ -24,18 +24,19 @@ class ExcludePartSculptor0602(unittest.TestCase):
             config = EXPORT.split(start, 1)[1].split(end, 1)[0]
             self.assertNotIn('AddValue("name", "ExcludePartSculptor")', config)
             self.assertNotIn('AddValue("PartSculptorBakedExport"', config)
-        self.assertIn('key == "PartSculptorBakedExport"', EXPORT)
+        self.assertIn('key == "PartSculptorBakedExport"', FILES['PartExportUtilities'])
         self.assertIn('return SkipValue(key)', EXPORT)
 
     def test_preview_no_longer_requires_opt_out(self):
-        validate = EXPORT.split('internal static void ValidateEditedConfig(',1)[1].split('static ConfigNode Copy',1)[0]
+        from weld_sources import ROOT as source_dir
+        validate = ''.join((source_dir / f).read_text() for f in ('Export/PartExportValidator.cs', 'Export/Morphed/MorphedPartValidator.cs', 'Export/GeneratedPartValidator.cs'))
         self.assertNotIn('markers != 1', validate)
         self.assertNotIn('Keep the ExcludePartSculptor', validate)
-        self.assertIn('else if (markers > 1)', validate)
-        self.assertIn('else if (Baked.Contains(type))', validate)
+        self.assertIn('if (markers > 1)', validate)
+        self.assertIn('if (PartExportPolicy.IsBaked(type) && !PartExportPolicy.ShouldOmit(type))', validate)
 
     def test_existing_marker_not_copied_or_rejected(self):
-        baked = EXPORT.split('static readonly HashSet<string> Baked',1)[1].split(';',1)[0]
+        baked = PART_EXPORT_POLICY.split('static readonly HashSet<string> Baked',1)[1].split(';',1)[0]
         self.assertIn('"ExcludePartSculptor"', baked)
-        self.assertIn('if (Baked.Contains(type)) continue;', EXPORT)
-        self.assertIn('!Baked.Contains(m.moduleName)', EXPORT)
+        self.assertIn('if (PartExportPolicy.IsBaked(type)) continue;', EXPORT)
+        self.assertIn('!PartExportPolicy.IsBaked(m.moduleName)', EXPORT)

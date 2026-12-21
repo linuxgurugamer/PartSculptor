@@ -22,10 +22,10 @@ class WeldWarning0641(unittest.TestCase):
         self.assertIn('if ((features & WeldFeatures.RuntimeModules) != 0)', WARN)
     def test_cached_warning_and_live_revalidation(self):
         self.assertIn('features != weldFeatures', SRC)
-        self.assertIn('string retainWarning = MorphedPartExporter.WeldWarning(features, false, weldUnmappedModules);', SRC)
+        self.assertIn('string retainWarning = WeldedPartExporter.WeldWarning(features, false, weldUnmappedModules);', SRC)
         self.assertIn('if (liveFeatures != weldFeatures || !liveUnmappedModules.SetEquals(weldUnmappedModules))', SRC)
         self.assertIn('weldCacheDirty = true;', SRC.split('static void ValidateWeldWarning()',1)[1].split('static void OpenPreview()',1)[0])
     def test_plain_parts_no_warning(self):
         self.assertIn('if (features == WeldFeatures.None) return null;', WARN)
-        self.assertIn('bool hasFunctionality = weldUseOriginalConfig || weldFeatures != MorphedPartExporter.WeldFeatures.None || !string.IsNullOrEmpty(weldModuleWarnings) || !string.IsNullOrEmpty(weldExperimentalModuleWarnings);', SRC)
+        self.assertIn('bool hasFunctionality = WeldSettings.NeedsWarningAcknowledgment(session.UseOriginalConfig, weldFeatures,\n                weldModuleWarnings, weldExperimentalModuleWarnings);', SRC)
         self.assertIn('(!hasFunctionality || confirmWeldWarning)', SRC)

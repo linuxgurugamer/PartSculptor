@@ -2,10 +2,10 @@
 import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
-from weld_sources import method, EXPORT_SOURCE
-SRC = EXPORT_SOURCE
+from weld_sources import method, EXPORT_SOURCE, EXPORT_PATHS
+SRC = EXPORT_SOURCE + '\n' + EXPORT_PATHS
 VALUES = SRC.split('static void CopyWeldValues(',1)[1].split('static void WeldDefault(',1)[0]
-CFG = method(SRC, 'static ConfigNode BuildWeldedConfig(') + method(SRC, 'static void CollectWeldResources(') + method(SRC, 'static void WriteWeldResources(')
+CFG = method(SRC, 'internal static void ResolveWeldCrew(') + method(SRC, 'static ConfigNode BuildWeldedConfig(') + method(SRC, 'static void CollectWeldResources(') + method(SRC, 'static void WriteWeldResources(')
 class WeldConfig0610(unittest.TestCase):
     def test_feature_renamed(self):
         for token in ('guiName = "Weld parts..."', '"Export welded part"', '"_Welded" : "_Welded_"', '"I understand the weld warning"'):
@@ -27,7 +27,7 @@ class WeldConfig0610(unittest.TestCase):
         self.assertIn('SkipValue(key)', skip)
         self.assertIn('key.StartsWith("node_", StringComparison.Ordinal)', skip)
         self.assertIn('key == "attachRules"', skip)
-        for token in ('mass += source.Mass; cost += source.DryCost;', 'crewCapacity += p.CrewCapacity;', 'cfg.AddValue("scale", "1")', 'cfg.AddValue("rescaleFactor", "1")'):
+        for token in ('mass = plan.DryMass, cost = plan.DryCost + plan.SourceResourceCost;', 'crewCapacity += p.CrewCapacity;', 'cfg.AddValue("scale", "1")', 'cfg.AddValue("rescaleFactor", "1")'):
             self.assertIn(token, CFG)
     def test_tank_capacities_and_amounts_combined_by_name(self):
         for token in ('SortedDictionary<string, WeldedResource>', 'resources.TryGetValue(r.resourceName, out welded)', 'welded.Amount += r.amount; welded.Capacity += r.maxAmount;', 'resource.SetValue("maxAmount", Number(r.Capacity), true)', 'resource.SetValue("amount", Number(r.Amount), true)', 'welded.Template = Copy(resourceConfig)', 'cfg.AddNode(resource)'):
