@@ -99,7 +99,7 @@ namespace PartSculptor
         }
         // Use the literal issue URL and literal \n for paragraphs.
         internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";
-        private const string WeldDescriptionNotice = "This part was welded with GURU tools. Use at your own risk. The supervisor did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
+        private const string WeldDescriptionNotice = "This part was welded with GURU tools. Use at your own risk. MacGyver Kerman did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
             WeldIssueUrl + "\\n" +
             "and send us a bug report!\\n\\n" +
             "If you messed this part up you may find it under \\GameData\\PartSculptor\\ExportedPart\\VAB or \\GameData\\PartSculptor\\ExportedPart\\SPH (legacy: \\GameData\\PartSculptor\\Exports) and delete it";

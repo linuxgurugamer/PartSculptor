@@ -3639,7 +3639,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Apply face tilt",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_ModulePartSculptor_ApplyNumericFaceTilt",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ApplyNumericFaceTilt()
         {
