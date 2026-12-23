@@ -466,14 +466,14 @@ namespace PartSculptor
             var draft = session.Plan;
             int referenceIndex = draft.Parts.IndexOf(draft.ReferencePart);
             GUILayout.Label(referenceIndex >= 0 && referenceIndex < weldRowLabels.Count
-                ? "Reference part — " + weldRowLabels[referenceIndex] : "Reference part unavailable", wrap);
-            GUILayout.Label("Cyan marks the reference. Green marks other included parts. Checked parts excluded by Weld Settings are listed below.", wrap);
+                ? "Reference part — " + weldRowLabels[referenceIndex] : global::KSP.Localization.Localizer.Format("#PartSculptor_Reference_part_unavailabl"), wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Cyan_marks_the_reference_"), wrap);
             var eligible = weldEligible;
             var selectionStyle = Styles.selectionStyle;
             GUILayout.BeginHorizontal();
-            bool branch = GUILayout.Button("Select branch");
-            bool all = GUILayout.Button("Select all");
-            bool clear = GUILayout.Button("Clear selection");
+            bool branch = GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_branch"));
+            bool all = GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_all"));
+            bool clear = GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear_selection"));
             GUILayout.EndHorizontal();
             if (branch || all || clear)
             {
@@ -549,7 +549,7 @@ namespace PartSculptor
                     "Static solar conversion is disabled by Rules.cfg. ") + "Unsupported tracking panels remain excluded.", wrap);
             if (weldIncompatibleEngines.Count != 0)
             {
-                GUILayout.Label("Only identical engines can be selected. Deselect all selected engines to choose a different engine type (unless the reference is an engine).", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Only_identical_engines_ca"), wrap);
             }
         }
     }

@@ -233,3 +233,9 @@ $RECYCLE.BIN/
 *.pdb
 *~
 .vs
+
+
+# KSPLocalizer data
+!.ksplocalizer/
+!.ksplocalizer/**
+

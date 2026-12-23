@@ -1026,88 +1026,88 @@ namespace PartSculptor
             // remain reachable at any KSP UI scale or screen height.
             optionsScroll = GUILayout.BeginScrollView(optionsScroll, false, true,
                 GUILayout.Height(Mathf.Max(75f, windowRect.height - 143f)));
-            GUILayout.Label("Editor defaults", GUI.skin.label);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Editor_defaults"), GUI.skin.label);
             matchNodeDefault = GUILayout.Toggle(matchNodeDefault,
-                new GUIContent("Match node sizes by default",
-                    "When enabled, newly attached stack parts automatically resize to match the connected node."));
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Match_node_sizes_by_defau"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_When_enabled_newly_attach")));
             matchFacesDefault = GUILayout.Toggle(matchFacesDefault,
-                new GUIContent("Match attached faces by default",
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Match_attached_faces_by_d"),
                     "On a NEW stack attachment, fit the child's touching end to the parent's morphed face. " +
                     "Also keep already attached stack faces matched during live Morph edits, " +
                     "from either parent or child; the opposite end remains unchanged."));
             copyStepsDefault = GUILayout.Toggle(copyStepsDefault,
-                new GUIContent("Mirror incremental morph steps on the same sides of attached faces",
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Mirror_incremental_morph_"),
                     "During a live Morph edit, MIRROR the actual movement of the four " +
                     "connecting corners, compensating for any child rotation caused by " +
                     "the tilted node. Prior face differences are preserved when safe. " +
                     "This works on its own and takes precedence over Match attached faces for live edits. " +
                     "New part placement uses Match attached faces as before."));
             hidePawControls = GUILayout.Toggle(hidePawControls,
-                new GUIContent("Hide PartSculptor PAW controls (keep window and weld buttons)",
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_PartSculptor_PAW_con"),
                     "When enabled, the PAW keeps the control-window and Weld parts buttons. " +
                     "The all-controls window follows the selected editor part."));
             childrenDefault = GUILayout.Toggle(childrenDefault,
-                new GUIContent("Stretch children by default",
-                    "Sets the shared Stretch children option when editing begins."));
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Stretch_children_by_defau"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Sets_the_shared_Stretch_c")));
             lockDefault = GUILayout.Toggle(lockDefault,
-                new GUIContent("Lock proportions by default",
-                    "Used by new parts; saved craft part settings are preserved."));
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_proportions_by_defau"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Used_by_new_parts_saved_c")));
             morphLockDefault = GUILayout.Toggle(morphLockDefault,
-                new GUIContent("Lock X/Z by default",
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_X_Z_by_default"),
                     "New parts link X/Z during ordinary scaling and Morph resizing. " +
                     "Existing saved part choices are preserved."));
             GUILayout.Space(8f);
-            GUILayout.Label(new GUIContent("Face morph snap increment",
-                "Shift constrains resize adjustments; Shift+Alt translates the four corners together with this increment."));
+            GUILayout.Label(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Face_morph_snap_increment"),
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Shift_constrains_resize_a")));
             snapSelection = GUILayout.SelectionGrid(snapSelection,
                 new[] { "0.01", "0.05", "0.10", "0.25" }, 4);
             GUILayout.Space(8f);
             GUILayout.Label(new GUIContent("Morph tip opacity: " +
                 Mathf.RoundToInt(tipOpacity * 100f) + "%",
-                "Opacity of Stretch, Face Morph and Procedural Geometry help backgrounds; the text remains fully opaque."));
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Opacity_of_Stretch_Face_M")));
             tipOpacity = GUILayout.HorizontalSlider(tipOpacity, 0.1f, 1f);
             // Clamp/round slider precision before saving to make repeat saves stable.
             tipOpacity = Mathf.Round(Mathf.Clamp(tipOpacity, 0.1f, 1f) * 100f) / 100f;
             alternateSkin = GUILayout.Toggle(alternateSkin,
-                new GUIContent("Use alternate skin",
-                    "Use the host Unity IMGUI skin instead of the KSP skin in PartSculptor windows."));
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Use_alternate_skin"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Use_the_host_Unity_IMGUI_")));
             GUILayout.Space(8f);
-            GUILayout.Label("PartSculptor editor tools are always below the stock buttons.");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_PartSculptor_editor_tools"));
             GUILayout.Space(8f);
             generateCollisionFallback = GUILayout.Toggle(generateCollisionFallback,
-                new GUIContent("Generate vertex collision fallback (experimental)",
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Generate_vertex_collision"),
                     "Generate a convex collider from the visual mesh only when no compatible native collider exists. " +
                     "Applies to subsequent geometry operations without restarting. " +
                     "Generated colliders can fill holes or overlap existing geometry."));
-            GUILayout.Label("Keep this enabled for craft that rely on generated colliders.");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Keep_this_enabled_for_cra"));
             GUILayout.Space(8f);
             hideWeldingInstructions = GUILayout.Toggle(hideWeldingInstructions,
-                new GUIContent("Hide welding help button",
-                    "Hide the ? button the next time the welding window is opened."));
+                new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_welding_help_button"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_the_button_the_next_")));
             GUILayout.Space(8f);
-            GUILayout.Label("Part name prefixes");
-            GUILayout.Label("Exported part prefix (optional)");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Part_name_prefixes"));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Exported_part_prefix_opti"));
             exportPrefix = GUILayout.TextField(exportPrefix, 60);
-            GUILayout.Label("Welded part prefix (optional)");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Welded_part_prefix_option"));
             weldPrefix = GUILayout.TextField(weldPrefix, 60);
-            GUILayout.Label("Letters, numbers, underscores and dashes only. Leave blank for existing naming behavior.");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Letters_numbers_underscor"));
             GUILayout.Label("Match node sizes, Match attached faces, Copy morph steps, and Stretch children update now; " +
                 "Lock proportions and Lock X/Z apply to new parts only.");
             GUILayout.EndScrollView();
             GUILayout.Label(status, GUILayout.Height(24f));
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Save", GUILayout.Height(28f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save"), GUILayout.Height(28f)))
                 {
                     savePending = true;
                 }
 
-                if (GUILayout.Button("Apply", GUILayout.Height(28f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply"), GUILayout.Height(28f)))
                 {
                     applyPending = true;
                 }
 
-                if (GUILayout.Button("Cancel", GUILayout.Height(28f)) | WindowCloseButton.Draw(windowRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel"), GUILayout.Height(28f)) | WindowCloseButton.Draw(windowRect))
                 {
                     cancelPending = true;
                 }

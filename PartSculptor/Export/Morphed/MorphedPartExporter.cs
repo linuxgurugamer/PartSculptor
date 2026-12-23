@@ -15,7 +15,7 @@ namespace PartSculptor
 {
     public partial class ModulePartSculptor
     {
-        [KSPEvent(guiActiveEditor = true, guiName = "Export morphed part...",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Export_morphed_part",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ExportMorphedPart()
         {

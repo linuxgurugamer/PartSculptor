@@ -37,17 +37,17 @@ namespace PartSculptor
             float h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (width - 8f) / 3f);
             var action = PreviewAction.None;
-            if (GUI.Button(new Rect(Padding, y, w, h), "Reset to generated"))
+            if (GUI.Button(new Rect(Padding, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Reset_to_generated")))
             {
                 action = PreviewAction.Reset;
             }
 
-            if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), "Save"))
+            if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Save")))
             {
                 action = PreviewAction.Save;
             }
 
-            if (GUI.Button(new Rect(Padding + 2f * (w + 4f), y, w, h), "Cancel") | WindowCloseButton.Draw(previewWindow))
+            if (GUI.Button(new Rect(Padding + 2f * (w + 4f), y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(previewWindow))
             {
                 action = PreviewAction.Cancel;
             }

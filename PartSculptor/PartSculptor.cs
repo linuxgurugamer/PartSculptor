@@ -599,30 +599,30 @@ namespace PartSculptor
         public static bool CopyAttachedMorphStepsGlobal;
         private static bool globalInit;
 
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Scale X (width)", guiFormat = "F3",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Scale_X_width", guiFormat = "F3",
             groupName = GROUP, groupDisplayName = GROUP_TITLE, groupStartCollapsed = PAW_START_COLLAPSED)]
         [UI_FloatEdit(scene = UI_Scene.Editor, minValue = MIN, maxValue = MAX,
             incrementLarge = 0.25f, incrementSmall = 0.05f, incrementSlide = 0.001f,
             sigFigs = 3, affectSymCounterparts = UI_Scene.Editor)]
         public float scaleX = 1f;
 
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Scale Y (height)", guiFormat = "F3",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Scale_Y_height", guiFormat = "F3",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_FloatEdit(scene = UI_Scene.Editor, minValue = MIN, maxValue = MAX,
             incrementLarge = 0.25f, incrementSmall = 0.05f, incrementSlide = 0.001f,
             sigFigs = 3, affectSymCounterparts = UI_Scene.Editor)]
         public float scaleY = 1f;
 
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Scale Z (depth)", guiFormat = "F3",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Scale_Z_depth", guiFormat = "F3",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_FloatEdit(scene = UI_Scene.Editor, minValue = MIN, maxValue = MAX,
             incrementLarge = 0.25f, incrementSmall = 0.05f, incrementSlide = 0.001f,
             sigFigs = 3, affectSymCounterparts = UI_Scene.Editor)]
         public float scaleZ = 1f;
 
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Lock proportions",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Lock_proportions",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.Editor)]
         public bool lockAxes = false;
 
@@ -729,36 +729,36 @@ namespace PartSculptor
             }
         }
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Stretch children",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Stretch_children",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.None, suppressEditorShipModified = true)]
         public bool scaleChildren = false;
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Match node sizes",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Match_node_sizes",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.None, suppressEditorShipModified = true)]
         public bool matchNodeSizes = false;
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Match attached faces",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Match_attached_faces",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.None, suppressEditorShipModified = true)]
         public bool matchAttachedFaces = false;
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Copy attached morph steps",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Copy_attached_morph_steps",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.None, suppressEditorShipModified = true)]
         public bool copyAttachedMorphSteps = false;
 
         // Per-part X/Z lock for ordinary axis edits and face-morph drags.
         // Preserve the existing aspect ratio, not necessarily equal axes.
         // All-axis Lock proportions takes priority for ordinary scaling.
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Lock X/Z",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Lock_X_Z",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
-        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "On", disabledText = "Off",
+        [UI_Toggle(scene = UI_Scene.Editor, enabledText = "#PartSculptor_On", disabledText = "#PartSculptor_Off",
             affectSymCounterparts = UI_Scene.Editor)]
         public bool lockMorphXZ = true;
 
@@ -804,47 +804,47 @@ namespace PartSculptor
         // Read-only actual angle of each end face. Morph TiltX/TiltZ are
         // dimensionless slopes; these readouts convert them to degrees after
         // face X/Z resize and independent part X/Y/Z stretch are included.
-        [KSPField(guiActiveEditor = true, guiName = "Bottom face tilt",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Bottom_face_tilt",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayBottomFaceTilt = "0.0° (X 0.0°, Z 0.0°)";
 
-        [KSPField(guiActiveEditor = true, guiName = "Top face tilt",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Top_face_tilt",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayTopFaceTilt = "0.0° (X 0.0°, Z 0.0°)";
 
         // Numeric tilt editing is deliberately separate from the persisted face
         // parameters. Changing a PAW input does not deform geometry until Apply.
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Tilt face",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Tilt_face",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_ChooseOption(scene = UI_Scene.Editor, options = new string[] { "Bottom", "Top" })]
         public string numericTiltFace = "Top";
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Tilt X (degrees)",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Tilt_X_degrees",
             guiFormat = "F2", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_FloatEdit(scene = UI_Scene.Editor, minValue = -89f, maxValue = 89f,
             incrementLarge = 5f, incrementSmall = 0.5f, incrementSlide = 0.1f,
             sigFigs = 3, affectSymCounterparts = UI_Scene.None)]
         public float numericTiltXDegrees = 0f;
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Tilt Z (degrees)",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Tilt_Z_degrees",
             guiFormat = "F2", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_FloatEdit(scene = UI_Scene.Editor, minValue = -89f, maxValue = 89f,
             incrementLarge = 5f, incrementSmall = 0.5f, incrementSlide = 0.1f,
             sigFigs = 3, affectSymCounterparts = UI_Scene.None)]
         public float numericTiltZDegrees = 0f;
 
-        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "Numeric tilt status",
+        [KSPField(isPersistant = false, guiActiveEditor = true, guiName = "#PartSculptor_Numeric_tilt_status",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string numericTiltStatus = "Select a face, enter X/Z angles, then Apply";
 
         private bool numericTiltPending;
 
         // Read-only, calculated editor values (not saved with the craft).
-        [KSPField(guiActiveEditor = true, guiName = "Volume multiplier",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Volume_multiplier",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayVolume = "1x";
 
-        [KSPField(guiActiveEditor = true, guiActive = true, guiName = "Part volume",
+        [KSPField(guiActiveEditor = true, guiActive = true, guiName = "#PartSculptor_Part_volume",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayPartVolume = "Calculating...";
         private float nextPartVolumeRead;
@@ -876,23 +876,23 @@ namespace PartSculptor
         }
 
 
-        [KSPField(guiActiveEditor = true, guiName = "Dry mass",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Dry_mass",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayDryMass = "";
 
-        [KSPField(guiActiveEditor = true, guiName = "Dry cost",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Dry_cost",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayDryCost = "";
 
-        [KSPField(guiActiveEditor = true, guiName = "Tank capacity",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Tank_capacity",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayCapacity = "";
 
-        [KSPField(guiActiveEditor = true, guiName = "Scale safety",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Scale_safety",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayScaleSafety = "OK";
 
-        [KSPField(guiActiveEditor = true, guiName = "Career scale limits",
+        [KSPField(guiActiveEditor = true, guiName = "#PartSculptor_Career_scale_limits",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public string displayCareerLimits = "";
 
@@ -900,7 +900,7 @@ namespace PartSculptor
         // Custom entry for manual edits and relative preset applications.
         // Keep the last applied command separately so Repeat preset works for relative presets
         // selected from the full Presets window without adding them to the PAW.
-        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "Scale preset",
+        [KSPField(isPersistant = true, guiActiveEditor = true, guiName = "#PartSculptor_Scale_preset",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         [UI_ChooseOption(scene = UI_Scene.Editor,
             options = new string[] { "1x uniform" })]
@@ -3379,7 +3379,7 @@ namespace PartSculptor
 
         // Full browser (including relative presets), separate from the
         // absolute-only PAW selector.
-        [KSPEvent(guiActiveEditor = true, guiName = "Browse presets",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Browse_presets",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ShowPresets()
         {
@@ -3639,7 +3639,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Apply face tilt",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Apply_face_tilt",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ApplyNumericFaceTilt()
         {
@@ -4439,7 +4439,7 @@ namespace PartSculptor
             return closest;
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Show face morph handles",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Show_face_morph_handles",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ToggleFaceMorphGizmo()
         {
@@ -4462,7 +4462,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Reset face morph",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Reset_face_morph",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ResetFaceMorph()
         {
@@ -4476,7 +4476,7 @@ namespace PartSculptor
                 !IgnoreKerbalOrFlag && HighLogic.LoadedSceneIsEditor &&
                 !PartSculptorWhiteBlacklist.Locked(part, "lockScaling") && !PartSculptorWhiteBlacklist.Locked(part, "lockGeometryTransforms") && !PartSculptorWhiteBlacklist.Locked(part, "lockVertexDeformation");
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Revert to stock",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Revert_to_stock",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void RevertToStock()
         {
@@ -4731,7 +4731,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Show scaling gizmo",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Show_scaling_gizmo",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ToggleScalingGizmo()
         {
@@ -4741,7 +4741,7 @@ namespace PartSculptor
 
         // Editor PAW button. The report reads live property values and immutable
         // exponent baselines; DEBUG logging does not need to be enabled.
-        [KSPEvent(guiActiveEditor = true, guiName = "Show scaled values",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Show_scaled_values",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ShowScaledValues()
         {
@@ -4786,7 +4786,7 @@ namespace PartSculptor
             ScalePresetsWindow.CloseFor(this);
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Repeat preset",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Repeat_preset",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void RepeatPreset()
         {
@@ -4876,7 +4876,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Reset scale", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Reset_scale", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ResetScale()
         {
             if (IgnoreKerbalOrFlag || !CanUseScaleGizmo)
@@ -4919,7 +4919,7 @@ namespace PartSculptor
             }
         }
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Swap X / Z", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Swap_X_Z", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void SwapXZ()
         {
             if (IgnoreKerbalOrFlag || !CanUseScaleGizmo)
@@ -5525,7 +5525,7 @@ namespace PartSculptor
         // Use the same safe implementation for automatic placement and the
         // explicit PAW retry. An unmatched part should not require being
         // picked up and placed again after its parent has finished loading.
-        [KSPEvent(guiActiveEditor = true, guiName = "Match face to parent now",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Match_face_to_parent_now",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void MatchFaceToParentNow()
         {

@@ -258,7 +258,7 @@ namespace PartSculptor
             if (!string.IsNullOrEmpty(readError))
             {
                 GUILayout.Label("Unable to read scaling values: " + readError);
-                if (standalone && GUILayout.Button("Close"))
+                if (standalone && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close")))
                 {
                     Close();
                 }
@@ -279,12 +279,12 @@ namespace PartSculptor
             {
                 GUILayout.Label("Part: " + (owner.part.partInfo != null ?
                 owner.part.partInfo.title : owner.part.name), GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Copy report", GUILayout.Width(105f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_report"), GUILayout.Width(105f)))
                 {
                     CopyReport();
                 }
 
-                if (standalone && GUILayout.Button("Close", GUILayout.Width(65f)))
+                if (standalone && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(65f)))
                 {
                     Close();
                 }
@@ -292,7 +292,7 @@ namespace PartSculptor
             GUILayout.Label(modified + " changed / " + rows.Count +
                 " tracked values   |   Original = baseline before PartSculptor");
             bool requestedShowUnchanged = GUILayout.Toggle(showUnchanged,
-                "Show unchanged values");
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Show_unchanged_values"));
             if (requestedShowUnchanged != showUnchanged)
             {
                 pendingShowUnchanged = requestedShowUnchanged;
@@ -310,10 +310,10 @@ namespace PartSculptor
 
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Property", header, GUILayout.Width(nameWidth));
-                GUILayout.Label("Original", header, GUILayout.Width(originalWidth));
-                GUILayout.Label("Current", header, GUILayout.Width(currentWidth));
-                GUILayout.Label("Notes", header, GUILayout.ExpandWidth(true));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Property"), header, GUILayout.Width(nameWidth));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Original"), header, GUILayout.Width(originalWidth));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Current"), header, GUILayout.Width(currentWidth));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Notes"), header, GUILayout.ExpandWidth(true));
             }
 
             scroll = GUILayout.BeginScrollView(scroll, false, true,

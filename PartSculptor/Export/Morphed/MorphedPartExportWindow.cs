@@ -99,48 +99,48 @@ namespace PartSculptor
             GUILayout.BeginArea(body);
             bodyScroll = GUILayout.BeginScrollView(bodyScroll, GUILayout.ExpandHeight(true));
             var wrap = Styles.internalOverwriteWordWrap;
-            GUILayout.Label("New part name (letters, numbers, underscores and dashes only)", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_New_part_name_letters_num"), wrap);
             partName = GUILayout.TextField(partName, 80);
             string error = PartExportPaths.NameError(partName);
             GUILayout.Label("Output: GameData/" + PartExportPaths.ExportDirectory + "/" + (error == null ? partName : "<part-name>"), wrap);
             if (plan != null)
             {
-                bool originalConfig = GUILayout.Toggle(plan.UseOriginalConfig, "Use original part cfg as the basis");
+                bool originalConfig = GUILayout.Toggle(plan.UseOriginalConfig, global::KSP.Localization.Localizer.Format("#PartSculptor_Use_original_part_cfg_as_"));
                 if (originalConfig != plan.UseOriginalConfig)
                 {
                     requestedOriginalConfig = originalConfig;
                 }
 
                 GUILayout.Label(plan.UseOriginalConfig ? "Config basis: " + plan.OriginalConfigPath :
-                    "Config basis: loaded part config (including applied patches)", wrap);
-                GUILayout.Label("Both sources bake the current model, nodes, resource capacities, mass and cost. Changing source resets module removal choices.", wrap);
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Config_basis_loaded_part_"), wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Both_sources_bake_the_cur"), wrap);
                 if (plan.UseOriginalConfig)
                 {
-                    GUILayout.Label("Original functional module definitions are retained without changes. Modules added only by patches are omitted. Patches may still apply to the new part on restart.", wrap);
-                    GUILayout.Label("The exported model is static; retained modules may refer to missing animations or transforms. Test the exported part before use.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Original_functional_modul"), wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_exported_model_is_sta"), wrap);
                 }
                 else
                 {
                     if (plan.HasIssues)
                     {
-                        GUILayout.Label("Some modules or model/config features cannot be exported normally. Review the removal choices before exporting a modified static snapshot.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Some_modules_or_model_con"), wrap);
                     }
 
                     if (!plan.HasIssues)
                     {
-                        review = GUILayout.Toggle(review, "Review modules / modified static snapshot");
+                        review = GUILayout.Toggle(review, global::KSP.Localization.Localizer.Format("#PartSculptor_Review_modules_modified_s"));
                     }
 
                     if (review || plan.HasIssues)
                     {
-                        GUILayout.Label("Checked modules will be removed from the new part only.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Checked_modules_will_be_r"), wrap);
                         GUILayout.BeginHorizontal();
-                        if (GUILayout.Button("Remove unsupported only"))
+                        if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_unsupported_only")))
                         {
                             plan.SelectUnsupported();
                         }
 
-                        if (GUILayout.Button("Remove all modules"))
+                        if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_all_modules")))
                         {
                             plan.SelectAll();
                         }
@@ -156,25 +156,25 @@ namespace PartSculptor
                         }
                         if (plan.Modules.Count == 0)
                         {
-                            GUILayout.Label("No functional modules.");
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_functional_modules"));
                         }
 
-                        plan.RemoveIVA = GUILayout.Toggle(plan.RemoveIVA, "Remove IVA (keep crew capacity)");
+                        plan.RemoveIVA = GUILayout.Toggle(plan.RemoveIVA, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_IVA_keep_crew_capa"));
                         if (plan.Modified)
                         {
-                            GUILayout.Label("Retained modules may depend on removed features; check the exported part in KSP.", wrap);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Retained_modules_may_depe"), wrap);
                         }
                     }
                 }
                 if (plan.HasEffects)
                 {
-                    plan.FreezeEffects = GUILayout.Toggle(plan.FreezeEffects, "Freeze animated/effect model (omit animations, lights and effects)");
+                    plan.FreezeEffects = GUILayout.Toggle(plan.FreezeEffects, global::KSP.Localization.Localizer.Format("#PartSculptor_Freeze_animated_effect_mo"));
                 }
 
                 if (plan.UnsupportedSections.Count != 0)
                 {
                     GUILayout.Label("Unsupported config sections: " + string.Join(", ", plan.UnsupportedSections.ToArray()), wrap);
-                    plan.DropSections = GUILayout.Toggle(plan.DropSections, "Omit unsupported config sections");
+                    plan.DropSections = GUILayout.Toggle(plan.DropSections, global::KSP.Localization.Localizer.Format("#PartSculptor_Omit_unsupported_config_s"));
                 }
                 string blocked = plan.BlockReason;
                 if (blocked != null)
@@ -184,7 +184,7 @@ namespace PartSculptor
             }
             if (editedConfig != null)
             {
-                GUILayout.Label("Saved config edits will be used on export. If part values or choices change, reopen Preview config and reset to generated. Edits to module definitions do not recalculate mass/cost.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Saved_config_edits_will_b"), wrap);
             }
 
             if (error != null)
@@ -219,12 +219,12 @@ namespace PartSculptor
             try
             {
                 GUI.enabled = enabled && error == null && plan != null && plan.BlockReason == null;
-                if (GUI.Button(previewRect, "Preview config"))
+                if (GUI.Button(previewRect, global::KSP.Localization.Localizer.Format("#PartSculptor_Preview_config")))
                 {
                     OpenPreview();
                 }
 
-                if (GUI.Button(exportRect, plan != null && plan.Modified ? "Export modified snapshot" : "Export"))
+                if (GUI.Button(exportRect, plan != null && plan.Modified ? global::KSP.Localization.Localizer.Format("#PartSculptor_Export_modified_snapshot") : global::KSP.Localization.Localizer.Format("#PartSculptor_Export")))
                 {
                     try
                     {
@@ -237,7 +237,7 @@ namespace PartSculptor
                 }
             }
             finally { GUI.enabled = enabled; }
-            if (GUI.Button(closeRect, "Close") | WindowCloseButton.Draw(window))
+            if (GUI.Button(closeRect, global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(window))
             {
                 Close();
             }

@@ -453,7 +453,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 else
                 {
-                    ScreenMessages.PostScreenMessage("Fuel Switch Configurator: click a craft part.", 4f, ScreenMessageStyle.UPPER_CENTER);
+                    ScreenMessages.PostScreenMessage(global::KSP.Localization.Localizer.Format("#PartSculptor_Fuel_Switch_Configurator_"), 4f, ScreenMessageStyle.UPPER_CENTER);
                 }
             }
         }

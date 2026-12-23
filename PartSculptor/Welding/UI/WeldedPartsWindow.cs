@@ -280,7 +280,7 @@ namespace PartSculptor
             scroll = GUILayout.BeginScrollView(scroll);
             if (entries.Count == 0)
             {
-                GUILayout.Label("No verified welded parts found.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_verified_welded_parts_"), wrap);
             }
 
             foreach (var entry in entries)
@@ -289,7 +289,7 @@ namespace PartSculptor
                 GUILayout.Label(entry.Title + "\n" + entry.Name + " [" + entry.Location + "]", wrap, GUILayout.ExpandWidth(true));
                 bool previous = GUI.enabled;
                 GUI.enabled = previous && pendingDelete == null;
-                if (GUILayout.Button("Delete...", GUILayout.Width(90f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Delete"), GUILayout.Width(90f)))
                 {
                     pendingDelete = entry;
                 }
@@ -301,7 +301,7 @@ namespace PartSculptor
             GUILayout.EndArea();
             float footer = window.height - 155f;
             GUI.Label(new Rect(12, footer, width, 72), pendingDelete == null ?
-                "Deleting removes files from disk, not the currently loaded part. Restart KSP afterward. Existing craft or saves using deleted parts may fail to load." :
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Deleting_removes_files_fr") :
                 "Permanently delete " + pendingDelete.Name + " and all files in its export folder? Existing craft or saves using this part may fail to load.", warning);
             var result = Styles.labelWrapNoRich;
             if (failed)
@@ -311,7 +311,7 @@ namespace PartSculptor
 
             GUI.Label(new Rect(12, footer + 72, width, 42), status, result);
             float buttonWidth = (width - 12f) / 2f;
-            if (GUI.Button(new Rect(12, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Refresh" : "Confirm delete"))
+            if (GUI.Button(new Rect(12, window.height - 36, buttonWidth, 28), pendingDelete == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Refresh") : global::KSP.Localization.Localizer.Format("#PartSculptor_Confirm_delete")))
             {
                 if (pendingDelete == null)
                 {
@@ -324,7 +324,7 @@ namespace PartSculptor
                     Delete(pendingDelete);
                 }
             }
-            if (GUI.Button(new Rect(24 + buttonWidth, window.height - 36, buttonWidth, 28), pendingDelete == null ? "Close" : "Cancel") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(24 + buttonWidth, window.height - 36, buttonWidth, 28), pendingDelete == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Close") : global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(window))
             {
                 if (pendingDelete != null)
                 {

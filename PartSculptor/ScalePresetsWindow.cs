@@ -183,10 +183,10 @@ namespace PartSculptor
             using (new GUILayout.HorizontalScope())
             {
                 bool nextAbsolute = GUILayout.Toggle(showAbsolute, "");
-                GUILayout.Label("Show absolute");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Show_absolute"));
                 GUILayout.FlexibleSpace();
                 bool nextRelative = GUILayout.Toggle(showRelative, "");
-                GUILayout.Label("Show relative");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Show_relative"));
                 GUILayout.FlexibleSpace();
                 // Do not mutate the visible list during Repaint: it changes
                 // GUILayout control counts and causes Unity IMGUI exceptions.
@@ -214,13 +214,13 @@ namespace PartSculptor
             }
             if (visiblePresets.Count == 0)
             {
-                GUILayout.Label("No presets shown. Enable either filter above.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_presets_shown_Enable_e"));
             }
 
             GUILayout.EndScrollView();
             var current = visiblePresets.Count > 0 ?
                 ScalePresetRegistry.FindByKey(selectedKey) : null;
-            GUILayout.Label(current == null ? "No preset selected" :
+            GUILayout.Label(current == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_preset_selected") :
                 "Selected: " + current.Name +
                 (current.Relative ? " (multiplies current scales)" : " (sets absolute scales)"));
             GUILayout.Label(status, GUILayout.MinHeight(24f));
@@ -228,14 +228,14 @@ namespace PartSculptor
             {
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && current != null;
-                if (GUILayout.Button("Apply selected", GUILayout.Width(155f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_selected"), GUILayout.Width(155f)))
                 {
                     queuedApply = selectedKey;
                 }
 
                 GUI.enabled = enabled;
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Close", GUILayout.Width(105f)) | WindowCloseButton.Draw(window))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(105f)) | WindowCloseButton.Draw(window))
                 {
                     closeQueued = true;
                 }

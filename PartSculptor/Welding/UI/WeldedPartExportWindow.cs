@@ -14,7 +14,7 @@ namespace PartSculptor
 {
     public partial class ModulePartSculptor
     {
-        [KSPEvent(guiActiveEditor = true, guiName = "Weld parts...",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Weld_parts",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void WeldParts()
         {
@@ -273,7 +273,7 @@ namespace PartSculptor
                 GUILayout.Label((unsupported ? "Reference hatch is unsupported; see Errors: " : "Reference part hatch retained: ") + StaticMuWriter.WeldHatchLabel(referenceWeldHatch, session.Candidates), wrap);
                 return unsupported;
             }
-            GUILayout.Label(weldHatches.Count == 1 ? "Hatch available on another part:" : "Multiple hatches found. Select which hatch to retain. All other airlock triggers will be removed from the welded model.", wrap);
+            GUILayout.Label(weldHatches.Count == 1 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Hatch_available_on_anothe") : global::KSP.Localization.Localizer.Format("#PartSculptor_Multiple_hatches_found_Se"), wrap);
             var checkboxStyle = HatchCheckboxStyle();
             var labelStyle = HatchToggleStyle();
             for (int i = 0; i < weldHatches.Count; ++i)
@@ -299,7 +299,7 @@ namespace PartSculptor
             }
             if (session.SelectedHatch == null)
             {
-                GUILayout.Label("Select one hatch before previewing or exporting.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_one_hatch_before_p"), wrap);
             }
 
             return !StaticMuWriter.CanExportWeldHatch(session.SelectedHatch);
@@ -402,7 +402,7 @@ namespace PartSculptor
             {
                 GUI.Label(new Rect(Padding, window.height / 2f - 90f, bodyWidth, 66f),
                     inserted ? (completedWeld.SaveAsSubassembly ? "Welded subassembly saved." : "Welded part loaded into the editor catalog.") :
-                    (completedWeld.SaveAsSubassembly ? "Insert subassembly to finish saving." : "Restart KSP to load the new part."), restart);
+                    (completedWeld.SaveAsSubassembly ? global::KSP.Localization.Localizer.Format("#PartSculptor_Insert_subassembly_to_fin") : global::KSP.Localization.Localizer.Format("#PartSculptor_Restart_KSP_to_load_the_n")), restart);
                 GUI.Label(new Rect(Padding, window.height / 2f - 24f, bodyWidth, 86f), liveMessage, wrap);
             }
             bool enabled = GUI.enabled;
@@ -410,7 +410,7 @@ namespace PartSculptor
                 !WeldedRuntimeLoader.Busy && !string.IsNullOrEmpty(completedWeld.Destination);
             float insertWidth = Mathf.Min(300f, bodyWidth);
             if (GUI.Button(new Rect((window.width - insertWidth) * .5f, window.height / 2f + 66f, insertWidth, 32f),
-                completedWeld.SaveAsSubassembly ? "Insert subassembly (experimental)" : "Insert part (experimental)"))
+                completedWeld.SaveAsSubassembly ? global::KSP.Localization.Localizer.Format("#PartSculptor_Insert_subassembly_experi") : global::KSP.Localization.Localizer.Format("#PartSculptor_Insert_part_experimental")))
             {
                 weldLiveStartError = null;
                 weldLiveErrorScroll = Vector2.zero;
@@ -429,7 +429,7 @@ namespace PartSculptor
             if (confirmRestart)
             {
                 GUI.Label(new Rect(Padding, window.height - FooterHeight - 88f, bodyWidth, 80f),
-                    "Restart KSP now? Save your craft first. Unsaved editor changes may be lost.", wrap);
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Restart_KSP_now_Save_your"), wrap);
             }
             else if (!string.IsNullOrEmpty(restartError))
             {
@@ -438,7 +438,7 @@ namespace PartSculptor
 
             float y = window.height - FooterHeight + 5f, h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (window.width - 3f * Padding) / 2f);
-            if (GUI.Button(new Rect(Padding, y, w, h), confirmRestart ? "Confirm restart" : "Restart game..."))
+            if (GUI.Button(new Rect(Padding, y, w, h), confirmRestart ? global::KSP.Localization.Localizer.Format("#PartSculptor_Confirm_restart") : global::KSP.Localization.Localizer.Format("#PartSculptor_Restart_game")))
             {
                 if (!confirmRestart)
                 {
@@ -455,7 +455,7 @@ namespace PartSculptor
                     catch (Exception ex) { restartError = "Could not restart KSP: " + ex.Message; }
                 }
             }
-            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? "Cancel" : "Close") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), confirmRestart ? global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel") : global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(window))
             {
                 if (confirmRestart)
                 {
@@ -483,15 +483,15 @@ namespace PartSculptor
                 weldCollapsedModuleParts.Clear();
                 weldCollapsedModuleParts.UnionWith(requestedCollapsedModuleParts);
             }
-            weldShowPartModulesInput = GUILayout.Toggle(weldShowPartModulesInput, "Advanced mode (show modules for each selected part)");
-            GUILayout.Label(weldShowPartModules ? "Modules grouped by individual selected part." :
-                "All modules on selected source parts and in the pending welded PART. Counts are grouped by module name.", wrap);
-            GUILayout.Label(session.UseOriginalConfig ? "Using Original config files." : "Using After ModuleManager patches.", wrap);
+            weldShowPartModulesInput = GUILayout.Toggle(weldShowPartModulesInput, global::KSP.Localization.Localizer.Format("#PartSculptor_Advanced_mode_show_module"));
+            GUILayout.Label(weldShowPartModules ? global::KSP.Localization.Localizer.Format("#PartSculptor_Modules_grouped_by_indivi") :
+                global::KSP.Localization.Localizer.Format("#PartSculptor_All_modules_on_selected_s"), wrap);
+            GUILayout.Label(session.UseOriginalConfig ? global::KSP.Localization.Localizer.Format("#PartSculptor_Using_Original_config_fil") : global::KSP.Localization.Localizer.Format("#PartSculptor_Using_After_ModuleManager"), wrap);
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Filter:", GUILayout.ExpandWidth(false));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Filter"), GUILayout.ExpandWidth(false));
                 weldModuleFilterInput = GUILayout.TextField(weldModuleFilterInput, GUILayout.Width(300));
-                if (GUILayout.Button("Clear", GUILayout.ExpandWidth(false)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear"), GUILayout.ExpandWidth(false)))
                 {
                     weldModuleFilterInput = "";
                 }
@@ -499,7 +499,7 @@ namespace PartSculptor
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Refresh modules", GUILayout.Width(250)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Refresh_modules"), GUILayout.Width(250)))
                 {
                     RequestWeldRefresh();
                 }
@@ -507,9 +507,9 @@ namespace PartSculptor
                 GUILayout.FlexibleSpace();
             }
             GUILayout.Label(weldShowPartModules ?
-                "Red modules have errors. Ignore during weld excludes only that source module instance. A type ignored in the grouped view stays ignored for all parts. Individual selections reset if the config source changes." :
-                "Red modules have errors. Ignore during weld removes every definition of that module type from the exported part, without changing the source vessel. Individual exclusions also apply.", wrap);
-            if (weldHasIgnoredModules && GUILayout.Button("Clear ignored modules"))
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Red_modules_have_errors_I") :
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Red_modules_have_errors_I_DUP1"), wrap);
+            if (weldHasIgnoredModules && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear_ignored_modules")))
             {
                 session.IgnoredModules.Clear();
                 session.IgnoredInstances.Clear();
@@ -518,7 +518,7 @@ namespace PartSculptor
 
             if (session.EditedConfig != null && session.SavedRevision != session.Revision)
             {
-                GUILayout.Label("Module settings changed. Reset the saved config preview to generated and review your edits.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Module_settings_changed_R"), wrap);
             }
 
             if (weldModules == null)
@@ -526,10 +526,10 @@ namespace PartSculptor
                 return;
             }
 
-            GUILayout.Label("Source = chosen config definitions; additional = loaded or live modules not represented by that count; excluded = modules on selected parts removed by Weld Settings. Final = exported config definitions, not a guarantee of runtime functionality.", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Source_chosen_config_defi"), wrap);
             if (session.EditedConfig != null && weldModules.HasFinal)
             {
-                GUILayout.Label("Final counts use the saved config preview edits.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Final_counts_use_the_save"), wrap);
             }
 
             if (!string.IsNullOrEmpty(weldModulesError))
@@ -569,7 +569,7 @@ namespace PartSculptor
             }
             else
             {
-                GUILayout.Label("Source modules (final status unknown)", GUI.skin.box);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Source_modules_final_stat"), GUI.skin.box);
                 foreach (var row in visibleRows)
                 {
                     DrawWeldModuleRow(row, false, wrap);
@@ -577,11 +577,11 @@ namespace PartSculptor
             }
             if (weldModules.Rows.Count == 0)
             {
-                GUILayout.Label("No module definitions found.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_module_definitions_fou"), wrap);
             }
             else if (visibleRows.Count == 0)
             {
-                GUILayout.Label("No modules match the filter.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_modules_match_the_filt"), wrap);
             }
         }
         private static void DrawWeldPartModules(GUIStyle wrap)
@@ -589,12 +589,12 @@ namespace PartSculptor
             GUILayout.Space(16f);
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Show modules for all parts"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Show_modules_for_all_part")))
                 {
                     requestedCollapsedModuleParts.Clear();
                 }
 
-                if (GUILayout.Button("Hide modules for all parts"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_modules_for_all_part")))
                 {
                     requestedCollapsedModuleParts.Clear();
                     requestedCollapsedModuleParts.UnionWith(weldModules.Parts.Select(p => p.Part));
@@ -624,7 +624,7 @@ namespace PartSculptor
                 bool expanded = !weldCollapsedModuleParts.Contains(partRow.Part);
                 using (new GUILayout.HorizontalScope())
                 {
-                    bool requestedExpanded = GUILayout.Toggle(expanded, new GUIContent("", "Show modules for this part (display only)"),
+                    bool requestedExpanded = GUILayout.Toggle(expanded, new GUIContent("", global::KSP.Localization.Localizer.Format("#PartSculptor_Show_modules_for_this_par")),
                         HatchCheckboxStyle(), GUILayout.Width(24f), GUILayout.Height(24f));
                     if (requestedExpanded != expanded)
                     {
@@ -650,7 +650,7 @@ namespace PartSculptor
                 GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
                 if (visible.Length == 0)
                 {
-                    GUILayout.Label("No modules on this part.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_modules_on_this_part"), wrap);
                 }
 
                 foreach (var instance in visible)
@@ -704,7 +704,7 @@ namespace PartSculptor
                 GUILayout.EndHorizontal();
             }
             GUILayout.Label("Showing " + shown + " of " + session.Plan.Modules.Count(m => m.Owner.Selected) + " source module instances.", wrap);
-            GUILayout.Label("Status reflects the generated source plan. Generated-only modules and final totals (including fuel setup and manual preview edits) are shown in the grouped view. Merged source modules may contribute to a single exported definition.", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Status_reflects_the_gener"), wrap);
         }
         private static void DrawWeldModuleRow(WeldModuleAuditRow row, bool hasFinal, GUIStyle wrap)
         {
@@ -799,11 +799,11 @@ namespace PartSculptor
             {
                 GUILayout.FlexibleSpace();
                 string label = required ? "Required metadata" : ignoredType ? "Ignored for all parts" : "Ignore during weld";
-                GUILayout.Label(new GUIContent(label, hasError ? "Exclude this module to resolve its error." : ""), GUILayout.ExpandWidth(false));
+                GUILayout.Label(new GUIContent(label, hasError ? global::KSP.Localization.Localizer.Format("#PartSculptor_Exclude_this_module_to_re") : ""), GUILayout.ExpandWidth(false));
                 try
                 {
                     GUI.enabled = editable;
-                    bool chosen = GUILayout.Toggle(selected, selected ? "Yes" : "No", GUI.skin.button,
+                    bool chosen = GUILayout.Toggle(selected, selected ? global::KSP.Localization.Localizer.Format("#PartSculptor_Yes") : global::KSP.Localization.Localizer.Format("#PartSculptor_No"), GUI.skin.button,
                         GUILayout.Width(64f), GUILayout.Height(28f));
                     return editable ? chosen : ignored;
                 }
@@ -851,7 +851,7 @@ namespace PartSculptor
         private static void DrawWeldInstructions(GUIStyle wrap)
         {
             bool hidden = ScaleUserSettings.HideWeldingInstructions;
-            bool chosen = GUILayout.Toggle(hidden, "Hide welding help button");
+            bool chosen = GUILayout.Toggle(hidden, global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_welding_help_button"));
             if (chosen != hidden)
             {
                 ScaleSettingsWindow.SetHideWeldingInstructionsFromWelder(chosen, out weldInstructionsPreferenceError);
@@ -892,23 +892,23 @@ namespace PartSculptor
         }
         private static void DrawWeldModWarnings(GUIStyle wrap, GUIStyle warning)
         {
-            GUILayout.Label("It is recommended to remove the mods listed below before welding.", warning);
-            GUILayout.Label("Restart KSP after removing either mod so that its patches and loaded assets are no longer active.", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_It_is_recommended_to_remo"), warning);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Restart_KSP_after_removin"), wrap);
             if (weldReStockInstalled && WeldSettings.WarnReStock)
             {
                 GUILayout.Space(8f);
-                GUILayout.Label("ReStock is installed", warning);
-                GUILayout.Label("ReStock replaces part models and textures, which can cause problems when welding.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_ReStock_is_installed"), warning);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_ReStock_replaces_part_mod"), wrap);
                 if (WeldSettings.RequirePatchedConfigForReStock)
                 {
-                    GUILayout.Label("If ReStock is installed, the configs used will be those generated AFTER ModuleManager has modified them.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_If_ReStock_is_installed_t"), wrap);
                 }
             }
             if (weldFreeIVAInstalled && WeldSettings.WarnFreeIVA)
             {
                 GUILayout.Space(8f);
-                GUILayout.Label("FreeIVA is installed", warning);
-                GUILayout.Label("FreeIVA includes configs for B9PartSwitch which cannot be moved into the welded part. While ModuleFreeIVA definitions will be part of a functional weld when present in the chosen configs and not ignored, their support is considered experimental and is not guaranteed to work.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_FreeIVA_is_installed"), warning);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_FreeIVA_includes_configs_"), wrap);
             }
         }
 
@@ -1007,13 +1007,13 @@ namespace PartSculptor
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Expand all", GUILayout.Width(120)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Expand_all"), GUILayout.Width(120)))
                 {
                     nextExpanded.UnionWith(Enum.GetValues(typeof(Section)).Cast<Section>());
                 }
 
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Collapse all", GUILayout.Width(120)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Collapse_all"), GUILayout.Width(120)))
                 {
                     nextExpanded.Clear();
                 }
@@ -1033,7 +1033,7 @@ namespace PartSculptor
                     using (new GUILayout.VerticalScope(Styles.insetStyle, GUILayout.Width(boxWidth)))
                     {
                         GUILayout.Label(session.SelectedParts.Count + " selected. " + outputStats, wrap);
-                        GUILayout.Label("New part name (letters, numbers, underscores and dashes only)", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_New_part_name_letters_num"), wrap);
                         error = WeldNameError();
                         string inputName =
                             GUILayout.TextField(session.PartName, 80, error == null ? GUI.skin.textField : Styles.invalidNameTextStyle /* InvalidNameStyle(GUI.skin.textField) */, GUILayout.Width(500));
@@ -1044,7 +1044,7 @@ namespace PartSculptor
                             DeferWeldTextBuild();
                         }
                         error = WeldNameError();
-                        GUILayout.Label("Part title (display name in the VAB/SPH)", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Part_title_display_name_i"), wrap);
                         titleError = WeldedPartExporter.WeldTitleError(session.PartTitle);
                         var titleStyle = titleError == null ? Styles.validTitleStyle : Styles.invalidNameTextStyle;
 
@@ -1058,10 +1058,10 @@ namespace PartSculptor
                         }
                         titleError = WeldedPartExporter.WeldTitleError(session.PartTitle);
 
-                        GUILayout.Label("Config source for all selected parts:", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Config_source_for_all_sel"), wrap);
                         if (weldRequiresPatchedConfig)
                         {
-                            GUILayout.Label(weldReStockInstalled ? "After ModuleManager patches (required: ReStock installed)" : "After ModuleManager patches (required: ReStock model in the weld)", wrap);
+                            GUILayout.Label(weldReStockInstalled ? global::KSP.Localization.Localizer.Format("#PartSculptor_After_ModuleManager_patch") : global::KSP.Localization.Localizer.Format("#PartSculptor_After_ModuleManager_patch_DUP1"), wrap);
                         }
                         else
                         {
@@ -1104,10 +1104,10 @@ namespace PartSculptor
                         }
                         if (session.SaveAsSubassembly)
                         {
-                            GUILayout.Label("After exporting, click Insert subassembly (experimental) to save it in the current game's Subassemblies. The underlying PART and model must remain in GameData. Save your craft first. Do not restart before insertion succeeds.", wrap);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_After_exporting_click_Ins"), wrap);
                         }
 
-                        GUILayout.Label("Advanced settings control which comments are kept. Live geometry, resources, mass, cost and crew are combined from the vessel.", wrap, GUILayout.Width(boxWidth - 20));
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Advanced_settings_control"), wrap, GUILayout.Width(boxWidth - 20));
 
                         if (error != null)
                         {
@@ -1135,17 +1135,17 @@ namespace PartSculptor
                         int mode = !session.RemoveFunctionality ? 0 : session.KeepIVAAndCrew ? 1 : 2;
                         // Only a positive transition can change mode. Clicking the active toggle leaves it checked.
                         int chosen = mode;
-                        if (GUILayout.Toggle(mode == 0, "Retain functional modules") && mode != 0)
+                        if (GUILayout.Toggle(mode == 0, global::KSP.Localization.Localizer.Format("#PartSculptor_Retain_functional_modules")) && mode != 0)
                         {
                             chosen = 0;
                         }
 
-                        if (GUILayout.Toggle(mode == 1, "Remove functional modules, leave IVA and crew") && mode != 1)
+                        if (GUILayout.Toggle(mode == 1, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_functional_modules")) && mode != 1)
                         {
                             chosen = 1;
                         }
 
-                        if (GUILayout.Toggle(mode == 2, "Remove functional modules, IVA and crew (static snapshot)") && mode != 2)
+                        if (GUILayout.Toggle(mode == 2, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_functional_modules_DUP1")) && mode != 2)
                         {
                             chosen = 2;
                         }
@@ -1178,11 +1178,11 @@ namespace PartSculptor
                 GUILayout.Label("Source crew capacity " + crewTotal + "   •   Final capacity " + draft.CrewCapacity, wrap);
                 if (RemoveWeldIVAAndCrew)
                 {
-                    GUILayout.Label("The static snapshot removes crew, IVA and hatches.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_static_snapshot_remov"), wrap);
                 }
                 else
                 {
-                    bool omit = GUILayout.Toggle(session.OmitInterior, "Remove IVA (keep crew capacity)");
+                    bool omit = GUILayout.Toggle(session.OmitInterior, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_IVA_keep_crew_capa"));
                     if (omit != session.OmitInterior)
                     {
                         session.OmitInterior = omit;
@@ -1190,24 +1190,24 @@ namespace PartSculptor
                     }
                     if (crewTotal > 0 && draft.Hatches.Count == 0)
                     {
-                        GUILayout.Label("Crew will have no accessible hatch.", warning);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Crew_will_have_no_accessi"), warning);
                     }
 
                     if (crewTotal > 0 && (session.OmitInterior || interiors.Count == 0))
                     {
-                        GUILayout.Label("Crew capacity retained without an IVA.", warning);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Crew_capacity_retained_wi"), warning);
                     }
 
                     if (weldFreeIVAInstalled && WeldSettings.WarnFreeIVA)
                     {
-                        GUILayout.Label("FreeIVA support is experimental. Review Mod Warnings.", warning);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_FreeIVA_support_is_experi"), warning);
                     }
 
                     if (!session.OmitInterior && interiors.Count > 0)
                     {
                         if (interiors.Count > 1)
                         {
-                            GUILayout.Label("Only one IVA can be retained. Check seat compatibility.", warning);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Only_one_IVA_can_be_retai"), warning);
                         }
 
                         int current = interiors.FindIndex(pair => pair.Key == session.InteriorSource);
@@ -1232,7 +1232,7 @@ namespace PartSculptor
                 {
                     if (session.RemoveFunctionality)
                     {
-                        GUILayout.Label("Static snapshots omit inventory functionality.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Static_snapshots_omit_inv"), wrap);
                     }
                     else
                     {
@@ -1253,7 +1253,7 @@ namespace PartSculptor
                             session.SumInventories = choice == 1;
                             WeldModuleIgnoreChanged();
                         }
-                        GUILayout.Label("The exported inventory starts empty. Stored items are not copied.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_exported_inventory_st"), wrap);
                     }
                 }
             }
@@ -1265,11 +1265,11 @@ namespace PartSculptor
                 {
                     bool freezeEnabled = GUI.enabled;
                     GUI.enabled = freezeEnabled && WeldRules.AllowSolarFreeze;
-                    bool freeze = GUILayout.Toggle(WeldRules.AllowSolarFreeze && session.FreezeSolarPanels, "Treat animated solar panels as static (no tracking or deployment)");
+                    bool freeze = GUILayout.Toggle(WeldRules.AllowSolarFreeze && session.FreezeSolarPanels, global::KSP.Localization.Localizer.Format("#PartSculptor_Treat_animated_solar_pane"));
                     GUI.enabled = freezeEnabled;
                     GUILayout.Label(WeldRules.AllowSolarFreeze ?
-                        "Fully extend the panels in the editor before welding. The current extended geometry and power generation are retained." :
-                        "Static solar conversion is disabled by Rules.cfg (option.allowFreeze).", wrap);
+                        global::KSP.Localization.Localizer.Format("#PartSculptor_Fully_extend_the_panels_i") :
+                        global::KSP.Localization.Localizer.Format("#PartSculptor_Static_solar_conversion_i"), wrap);
                     if (freeze != session.FreezeSolarPanels)
                     {
                         session.FreezeSolarPanels = freeze;
@@ -1291,10 +1291,10 @@ namespace PartSculptor
             {
                 if (hasCompounds)
                 {
-                    GUILayout.Label("Compound parts (struts and fuel lines, including External Fuel Duct)", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Compound_parts_struts_and"), wrap);
                     bool? choice = session.IncludeCompoundParts;
-                    bool showChosen = GUILayout.Toggle(session.IncludeCompoundParts == true, "Include them for show");
-                    bool removeChosen = GUILayout.Toggle(session.IncludeCompoundParts == false, "Remove them from the weld");
+                    bool showChosen = GUILayout.Toggle(session.IncludeCompoundParts == true, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_them_for_show"));
+                    bool removeChosen = GUILayout.Toggle(session.IncludeCompoundParts == false, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_them_from_the_weld"));
                     if (session.IncludeCompoundParts != true && showChosen)
                     {
                         choice = true;
@@ -1312,15 +1312,15 @@ namespace PartSculptor
                         confirmWeldWarning = false;
                         UpdateWeldSelection(new HashSet<Part>(session.SelectedParts));
                     }
-                    GUILayout.Label("Visual-only inclusion freezes the live mesh; no strut joint or fuel transfer is retained. Removal also omits mass and cost.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Visual_only_inclusion_fre"), wrap);
                 }
                 // Shared static inclusion choice: separators and wheel-module removal.
                 {
                     bool? separatorChoice = session.IncludeSeparators;
                     if (hasSeparators)
                     {
-                        bool keep = GUILayout.Toggle(session.IncludeSeparators == true, "Include engine plates, decouplers, separators, wheels and landing gear without functionality");
-                        bool remove = GUILayout.Toggle(session.IncludeSeparators == false, "Remove engine plates, decouplers, separators and disconnected branches");
+                        bool keep = GUILayout.Toggle(session.IncludeSeparators == true, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_engine_plates_dec"));
+                        bool remove = GUILayout.Toggle(session.IncludeSeparators == false, global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_engine_plates_deco"));
                         if (keep && session.IncludeSeparators != true)
                         {
                             separatorChoice = true;
@@ -1333,7 +1333,7 @@ namespace PartSculptor
                     }
                     else if (draft.HasWheels)
                     {
-                        bool staticGear = GUILayout.Toggle(session.KeepSeparators, "Include wheels and landing gear without functionality");
+                        bool staticGear = GUILayout.Toggle(session.KeepSeparators, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_wheels_and_landin"));
                         if (staticGear != session.KeepSeparators)
                         {
                             separatorChoice = staticGear;
@@ -1349,12 +1349,12 @@ namespace PartSculptor
                     }
                     if (hasSeparators)
                     {
-                        GUILayout.Label("Removal excludes branches disconnected from the reference part. Including retains geometry, solid colliders and attachment nodes, but no separation, jettison or dynamic node switching.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Removal_excludes_branches"), wrap);
                     }
 
                     if (draft.HasWheels)
                     {
-                        GUILayout.Label("Wheels and landing gear are static when included; extend landing legs before welding. No wheel or landing gear functionality is retained. When unchecked, functional wheel welding is blocked unless all functional modules are removed.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Wheels_and_landing_gear_a"), wrap);
                     }
                 }
 
@@ -1372,15 +1372,15 @@ namespace PartSculptor
                     {
                         if (session.RemoveFunctionality)
                         {
-                            GUILayout.Label("Fuel switching requires a functional weld.", warning);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Fuel_switching_requires_a"), warning);
                         }
                         else if (session.EditedConfig != null)
                         {
-                            GUILayout.Label("Reset manual preview edits before opening the configurator.", warning);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Reset_manual_preview_edit"), warning);
                         }
                         else if (!canFuel)
                         {
-                            GUILayout.Label("Resolve selection and validation errors before editing fuel.", warning);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Resolve_selection_and_val"), warning);
                         }
 
                         using (new GUILayout.HorizontalScope())
@@ -1412,13 +1412,13 @@ namespace PartSculptor
                             GUILayout.Label(weldModulesError, warning);
                         }
 
-                        GUILayout.Label(weldModulesError == null ? "Current fuel configuration" : "Configuration unavailable or out of date", wrap);
+                        GUILayout.Label(weldModulesError == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Current_fuel_configuratio") : global::KSP.Localization.Localizer.Format("#PartSculptor_Configuration_unavailable"), wrap);
                         using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.ExpandWidth(true)))
                         {
                             GUILayout.Label(fuelContents ?? "No configuration available.", wrap);
                         }
 
-                        if (session.FuelSwitchConfig != null && GUILayout.Button("Remove saved welded fuel config"))
+                        if (session.FuelSwitchConfig != null && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_saved_welded_fuel_")))
                         {
                             session.FuelSwitchConfig = weldFuelSnapshot = session.FuelBasis = weldFuelDisplay = null;
                             WeldModuleIgnoreChanged();
@@ -1435,9 +1435,9 @@ namespace PartSculptor
                     using (new GUILayout.VerticalScope(Styles.insetStyle, GUILayout.Width(boxWidth)))
                     {
                         GUILayout.Label("Export report • " + WeldConfigBasis(), wrap);
-                        bool comments = GUILayout.Toggle(session.ReportComments, "Preserve original configuration comments");
-                        bool warnings = GUILayout.Toggle(session.ReportWarnings, "Include welding warnings as comments");
-                        bool sources = GUILayout.Toggle(session.ReportSources, "Include source part information");
+                        bool comments = GUILayout.Toggle(session.ReportComments, global::KSP.Localization.Localizer.Format("#PartSculptor_Preserve_original_configu"));
+                        bool warnings = GUILayout.Toggle(session.ReportWarnings, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_welding_warnings_"));
+                        bool sources = GUILayout.Toggle(session.ReportSources, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_source_part_infor"));
                         bool rcs = GUILayout.Toggle(session.LogRcs, "Enable RCS diagnostic logging on export and in flight");
                         if (comments != session.ReportComments || warnings != session.ReportWarnings || sources != session.ReportSources || rcs != session.LogRcs)
                         {
@@ -1453,7 +1453,7 @@ namespace PartSculptor
                         session.LogColliders = GUILayout.Toggle(session.LogColliders, "Collider diagnostic logging");
                         if (weldRequiresPatchedConfig)
                         {
-                            GUILayout.Label("ReStock requires the loaded configuration.", wrap);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_ReStock_requires_the_load"), wrap);
                         }
 
                         if (!string.IsNullOrEmpty(weldExperimentalModuleWarnings))
@@ -1468,12 +1468,12 @@ namespace PartSculptor
 
                         if (!session.ReportWarnings)
                         {
-                            GUILayout.Label("Enable the warning report to inspect binding details.", wrap);
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Enable_the_warning_report"), wrap);
                         }
 
-                        GUILayout.Label("Transform, animation and effect bindings", wrap);
-                        GUILayout.Label(string.IsNullOrEmpty(geometryNotes) ? "No binding changes available." : geometryNotes, wrap);
-                        GUILayout.Label("Collider checks run during model export. Static wheels and legs lose suspension. Extend legs before welding.", wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Transform_animation_and_e"), wrap);
+                        GUILayout.Label(string.IsNullOrEmpty(geometryNotes) ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_binding_changes_availa") : geometryNotes, wrap);
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Collider_checks_run_durin"), wrap);
                         using (new GUILayout.HorizontalScope())
                         {
                             const string advancedLabel = "Reset advanced settings", allLabel = "Reset all weld settings";
@@ -1495,13 +1495,13 @@ namespace PartSculptor
                         }
                         if (resetConfirm)
                         {
-                            GUILayout.Label("Discard module choices, fuel setup and preview edits? Name, title and eligible selections are retained.", warning);
-                            if (GUILayout.Button("Confirm reset"))
+                            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Discard_module_choices_fu"), warning);
+                            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Confirm_reset")))
                             {
                                 resetPending = true;
                             }
 
-                            if (GUILayout.Button("Cancel reset"))
+                            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel_reset")))
                             {
                                 resetConfirm = false;
                             }
@@ -1699,7 +1699,7 @@ namespace PartSculptor
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Manage welded parts...", GUILayout.Width(300)))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Manage_welded_parts"), GUILayout.Width(300)))
                     {
                         WeldedPartsWindow.Open();
                     }
@@ -1877,7 +1877,7 @@ namespace PartSculptor
                 bool yellow = weldTab == WeldTab.Warnings;
                 if (yellow)
                 {
-                    bool advanced = GUILayout.Toggle(showAdvancedWeldWarnings, "Advanced");
+                    bool advanced = GUILayout.Toggle(showAdvancedWeldWarnings, global::KSP.Localization.Localizer.Format("#PartSculptor_Advanced"));
                     if (advanced != showAdvancedWeldWarnings)
                     {
                         requestedAdvancedWeldWarnings = advanced;
@@ -1885,8 +1885,8 @@ namespace PartSculptor
                 }
                 else
                 {
-                    GUILayout.Label("Parts listed here cannot be welded due to the specified errors.", wrap);
-                    if (failed && GUILayout.Button("Dismiss last operation error and recheck"))
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Parts_listed_here_cannot_"), wrap);
+                    if (failed && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Dismiss_last_operation_er")))
                     {
                         failed = false;
                         status = "";
@@ -1924,7 +1924,7 @@ namespace PartSculptor
                 }
                 else if (!yellow)
                 {
-                    GUILayout.Label("No red warnings or errors.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_red_warnings_or_errors"), wrap);
                 }
                 else if (deferredToggles.Count != 0)
                 {
@@ -1932,11 +1932,11 @@ namespace PartSculptor
                 }
                 else if (!showAdvancedWeldWarnings)
                 {
-                    GUILayout.Label("No selectable yellow warnings. Enable Advanced to show informational warnings.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_selectable_yellow_warn"), wrap);
                 }
                 else if (warnings == 0)
                 {
-                    GUILayout.Label("No yellow warnings.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_yellow_warnings"), wrap);
                 }
             }
             if (weldTab == WeldTab.Weld)
@@ -1948,7 +1948,7 @@ namespace PartSculptor
                 using (new GUILayout.HorizontalScope())
                 {
                     GUILayout.FlexibleSpace();
-                    if (GUILayout.Button("Preview Weld Report", GUILayout.Width(300)))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Preview_Weld_Report"), GUILayout.Width(300)))
                     {
                         reportPreview = new WeldReportPreview(draft);
                         requestedPreview = true;
@@ -1969,25 +1969,25 @@ namespace PartSculptor
                 }
 
                 GUILayout.Label("Parts to weld: " + effectiveSelection.Count + " (minimum " + WeldSettings.MinimumParts + ").", wrap);
-                GUILayout.Label("Geometry, mass, cost and resources are combined. Numeric config properties use the lowest value; the title comes from the title field and the description from the reference part. The original vessel is unchanged.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Geometry_mass_cost_and_re"), wrap);
                 if (hasFunctionality)
                 {
-                    GUILayout.Label("Review the Warnings and Errors tabs before acknowledging the weld warning. Retained functionality is experimental and may not work.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Review_the_Warnings_and_E"), wrap);
                 }
 
                 if (!draft.CanExport)
                 {
-                    GUILayout.Label(draft.CanPreview ? "Export is unavailable. Review the errors or reset the preview." :
-                        "Config preview and export are unavailable. Review Part Selection, Weld Settings and Errors.", wrap);
+                    GUILayout.Label(draft.CanPreview ? global::KSP.Localization.Localizer.Format("#PartSculptor_Export_is_unavailable_Rev") :
+                        global::KSP.Localization.Localizer.Format("#PartSculptor_Config_preview_and_export"), wrap);
                 }
 
                 bool warningEnabled = GUI.enabled;
                 GUI.enabled = warningEnabled && hasFunctionality;
-                confirmWeldWarning = GUILayout.Toggle(hasFunctionality && confirmWeldWarning, "I understand the weld warning");
+                confirmWeldWarning = GUILayout.Toggle(hasFunctionality && confirmWeldWarning, global::KSP.Localization.Localizer.Format("#PartSculptor_I_understand_the_weld_war"));
                 GUI.enabled = warningEnabled;
                 if (session.EditedConfig != null)
                 {
-                    GUILayout.Label("Saved config edits will be used. If selection or values change, review the preview again.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Saved_config_edits_will_b_DUP1"), wrap);
                 }
             }
             // The Mod Warnings tab already explains the installed ReStock config requirement.
@@ -1999,7 +1999,7 @@ namespace PartSculptor
 
             if (failed && weldTab != WeldTab.Errors)
             {
-                GUILayout.Label("See Errors for the last operation error.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_See_Errors_for_the_last_o"), wrap);
             }
 
             GUILayout.EndScrollView();
@@ -2014,13 +2014,13 @@ namespace PartSculptor
                 {
                     bool acknowledged = (!hasFunctionality || confirmWeldWarning);
                     GUI.enabled = enabled && acknowledged && draft.CanPreview;
-                    if (GUI.Button(new Rect(Padding, y, w, h), "Preview config"))
+                    if (GUI.Button(new Rect(Padding, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Preview_config")))
                     {
                         OpenPreview();
                     }
 
                     GUI.enabled = enabled && acknowledged && draft.CanExport && draft.SessionRevision == session.Revision;
-                    if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Export welded part"))
+                    if (GUI.Button(new Rect(2f * Padding + w, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Export_welded_part")))
                     {
                         try
                         {
@@ -2053,7 +2053,7 @@ namespace PartSculptor
                 finally { GUI.enabled = enabled; }
             }
             float closeWidth = weldTab == WeldTab.Weld ? w : Mathf.Min(160f, window.width - 2f * Padding - WeldResizeGrip);
-            if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), "Close") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(window.width - Padding - WeldResizeGrip - closeWidth, y, closeWidth, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(window))
             {
                 owner = null;
                 ClearPreview();
@@ -2070,11 +2070,11 @@ namespace PartSculptor
             GUILayout.BeginArea(new Rect(Padding, TitleHeight, window.width - 2f * Padding,
                 Mathf.Max(1f, window.height - TitleHeight - FooterHeight)));
             GUILayout.Label("Parts to weld: " + session.Plan.IncludedParts.Count + "    Excluded parts: " + weldOmissions.Count, wrap);
-            GUILayout.Label("The following parts will not be included in the exported part. The original vessel is unchanged.", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_following_parts_will_"), wrap);
             weldConfirmationScroll = GUILayout.BeginScrollView(weldConfirmationScroll, GUILayout.ExpandHeight(true));
             if (weldOmissions.Count == 0)
             {
-                GUILayout.Label("No excluded parts.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_excluded_parts"), wrap);
             }
 
             foreach (string line in weldOmissions.Values)
@@ -2083,11 +2083,11 @@ namespace PartSculptor
             }
 
             GUILayout.EndScrollView();
-            GUILayout.Label("Continue with welding?", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Continue_with_welding"), wrap);
             GUILayout.EndArea();
             float y = window.height - FooterHeight + 5f, h = FooterHeight - 12f;
             float w = Mathf.Max(1f, (window.width - 3f * Padding) / 2f);
-            if (GUI.Button(new Rect(Padding, y, w, h), "Continue welding"))
+            if (GUI.Button(new Rect(Padding, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Continue_welding")))
             {
                 try
                 {
@@ -2114,7 +2114,7 @@ namespace PartSculptor
                     requestedWeldTab = WeldTab.Errors;
                 }
             }
-            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), "Cancel") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(2f * Padding + w, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(window))
             {
                 requestedWeldConfirmation = false;
             }
@@ -2173,7 +2173,7 @@ namespace PartSculptor
 
                     break;
             }
-            GUI.Box(grip, new GUIContent("///", "Drag to resize welding window"), GUI.skin.box);
+            GUI.Box(grip, new GUIContent("///", global::KSP.Localization.Localizer.Format("#PartSculptor_Drag_to_resize_welding_wi")), GUI.skin.box);
         }
         private static void ApplyWeldResize()
         {
@@ -2353,7 +2353,7 @@ namespace PartSculptor
                 report = WeldPlanReport.Format(draft);
                 lines = report.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'); 
                 style = Styles.weldPlanReportPreviewStyle;
-                lineHeight = Mathf.Max(1f, Mathf.Ceil(style.CalcSize(new GUIContent("Ag")).y) + 2f);
+                lineHeight = Mathf.Max(1f, Mathf.Ceil(style.CalcSize(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Ag"))).y) + 2f);
                 GUIContent content = new GUIContent();
                 float widest = 0f;
                 foreach (string line in lines)
@@ -2384,7 +2384,7 @@ namespace PartSculptor
 
                 float y = previewWindow.height - FooterHeight + 5f;
                 float w = Mathf.Max(1f, (width - 4f) / 2f), h = FooterHeight - 12f;
-                if (GUI.Button(new Rect(Padding, y, w, h), "Save"))
+                if (GUI.Button(new Rect(Padding, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Save")))
                 {
                     try
                     {
@@ -2392,7 +2392,7 @@ namespace PartSculptor
                     }
                     catch (Exception ex) { message = "Could not save weld report. " + ex.GetBaseException().Message; }
                 }
-                if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), "Close") | WindowCloseButton.Draw(previewWindow))
+                if (GUI.Button(new Rect(Padding + w + 4f, y, w, h), global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(previewWindow))
                 {
                     requestedPreview = false;
                 }

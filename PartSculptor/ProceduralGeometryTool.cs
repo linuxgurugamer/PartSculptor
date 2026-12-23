@@ -1062,7 +1062,7 @@ namespace PartSculptor
                                 DrawLine(tip - d * 18f + side * 8f, tip);
                                 DrawLine(tip - d * 18f - side * 8f, tip);
                                 GUI.Label(new Rect(tip.x + side.x * 8f - 5f, tip.y + side.y * 8f - 9f, 20f, 20f),
-                                    i == 0 ? "X" : i == 1 ? "Y" : "Z");
+                                    i == 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_X") : i == 1 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Y") : global::KSP.Localization.Localizer.Format("#PartSculptor_Z"));
                             }
                         }
                     }
@@ -1135,7 +1135,7 @@ namespace PartSculptor
             GUILayout.Label("Individual vertices: " + count + " / " + ProceduralMeshBuilder.MaxIndividualVertices);
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && !addingVertex;
-            GUILayout.Label("Mirror plane (part-local)");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Mirror_plane_part_local"));
             mirrorAxis = GUILayout.Toolbar(mirrorAxis + 1, new[] {
                 HelpContent("Off", "Disable within-part mirroring. Existing mirrored edits are retained."),
                 HelpContent("X", "Mirror vertex insertion, movement, radius and deletion across the local Y/Z plane."),
@@ -1143,7 +1143,7 @@ namespace PartSculptor
                 HelpContent("Z", "Mirror vertex insertion, movement, radius and deletion across the local X/Y plane.")
             }) - 1;
             GUI.enabled = enabled && !addingVertex && mirrorAxis >= 0 && selectedVertices.Count > 0;
-            if (GUILayout.Button("Create missing mirrors"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Create_missing_mirrors")))
             {
                 CreateMissingMirrors(module);
             }
@@ -1152,14 +1152,14 @@ namespace PartSculptor
             GUI.enabled = enabled;
             if (mirrorAxis >= 0)
             {
-                GUILayout.Label("Reflect insert, move, radius and delete across the selected plane. Last-selected member drives a pair.",
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Reflect_insert_move_radiu"),
                  Styles.labelWrap);
             }
 
             GUI.enabled = enabled && (addingVertex || count < ProceduralMeshBuilder.MaxIndividualVertices);
             if (addingVertex)
             {
-                if (GUILayout.Button("Cancel insertion"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel_insertion")))
                 {
                     addingVertex = false;
                     status = "Insertion cancelled";
@@ -1168,13 +1168,13 @@ namespace PartSculptor
             else
             {
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Add vertex"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_vertex")))
                 {
                     addingVertex = true;
                     addingEdgeVertex = false;
                     status = "Click a visible surface triangle";
                 }
-                if (GUILayout.Button("Add edge/ring vertex"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_edge_ring_vertex")))
                 {
                     addingVertex = true;
                     addingEdgeVertex = true;
@@ -1185,13 +1185,13 @@ namespace PartSculptor
             GUI.enabled = enabled && count > 0 && !addingVertex;
             GUILayout.BeginHorizontal();
             GUI.enabled = enabled && selectedVertex >= 0 && selectedVertex < count && !addingVertex;
-            if (GUILayout.Button("Delete selected"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Delete_selected")))
             {
                 DeleteSelectedVertex(module);
             }
 
             GUI.enabled = enabled && count > 0 && !addingVertex;
-            if (GUILayout.Button("Clear vertices") && CommitVertices(new List<ProceduralVertex>()))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear_vertices")) && CommitVertices(new List<ProceduralVertex>()))
             {
                 ChooseVertex(module.ProceduralVertices, -1, false);
                 status = "Original ring-only topology restored";
@@ -1199,7 +1199,7 @@ namespace PartSculptor
             GUILayout.EndHorizontal();
             GUI.enabled = enabled && !addingVertex && count > 0;
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Select all visible"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_all_visible")))
             {
                 selectedVertices.Clear();
                 for (int i = 0; i < count; ++i)
@@ -1214,7 +1214,7 @@ namespace PartSculptor
                 selectionIdentity = new List<ProceduralVertex>(module.ProceduralVertices);
                 SelectVertex(module.ProceduralVertices, selectedVertices.Count == 0 ? -1 : selectedVertices[selectedVertices.Count - 1]);
             }
-            if (GUILayout.Button("Deselect all"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Deselect_all")))
             {
                 ChooseVertex(module.ProceduralVertices, -1, false);
             }
@@ -1272,7 +1272,7 @@ namespace PartSculptor
                 }
                 // Allow synchronizing a counterpart even if the driver's value is unchanged.
                 GUI.enabled = GUI.enabled && validRadius && (different || mirrorAxis >= 0);
-                if (GUILayout.Button("Apply influence radius"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_influence_radius")))
                 {
                     List<ProceduralVertex> updated = new List<ProceduralVertex>(module.ProceduralVertices);
                     List<int> targets;
@@ -1294,10 +1294,10 @@ namespace PartSculptor
                     }
                 }
                 GUI.enabled = enabled;
-                GUILayout.Label(mixed ? "Applied radius: mixed" : "Applied radius: " + current.InfluenceRadius.ToString("0.###", CultureInfo.InvariantCulture) + " m");
+                GUILayout.Label(mixed ? global::KSP.Localization.Localizer.Format("#PartSculptor_Applied_radius_mixed") : "Applied radius: " + current.InfluenceRadius.ToString("0.###", CultureInfo.InvariantCulture) + " m");
                 if (!validRadius)
                 {
-                    GUILayout.Label("Enter a nonnegative finite radius.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Enter_a_nonnegative_finit"));
                 }
             }
             GUI.enabled = enabled && !addingVertex;
@@ -1315,8 +1315,8 @@ namespace PartSculptor
             }
             GUI.enabled = enabled;
             GUILayout.Label("Edge/ring insertion snaps to a nearby visible mesh edge. Delete rebuilds topology and retains other edits.", Styles.labelWrap);
-            GUILayout.Label("Ctrl-click toggles selection. Drag shared X/Y/Z arrows or a selected yellow handle (X/Z; Alt for Y). Esc/right-click cancels drag. Esc deselects.", Styles.labelWrap);
-            GUILayout.Label("Release to update mesh, collider, affected attachment nodes and calculated volume. Convex collision is approximate.", Styles.labelWrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Ctrl_click_toggles_select"), Styles.labelWrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Release_to_update_mesh_co"), Styles.labelWrap);
         }
 
         private bool UpdateHandlesInternal(ModulePartSculptor module)
@@ -1660,10 +1660,10 @@ namespace PartSculptor
 
             FaceMorphGizmo.DrawHelpBackground(panel, FaceMorphGizmo.HelpLabelStyle());
             GUILayout.BeginArea(panel, Styles.WithoutHelpBackgroundBox); //  FaceMorphGizmo.WithoutHelpBackground(GUI.skin.box));
-            GUILayout.Label("Procedural Geometry — cross-section rings");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Procedural_Geometry_cross"));
             if (module == null)
             {
-                GUILayout.Label("Select a part in the editor to insert vertices.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_part_in_the_edit"));
                 GUILayout.EndArea();
                 return;
             }
@@ -1685,7 +1685,7 @@ namespace PartSculptor
             GUI.enabled = GUI.enabled && (vertexMode ? module.CanEditVertices : module.CanEditGeometry);
             if (!(vertexMode ? module.CanEditVertices : module.CanEditGeometry))
             {
-                GUILayout.Label("Operation locked by PartSculptor configuration");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Operation_locked_by_PartS"));
             }
 
             string tooltip = HoveredHelpTooltip();
@@ -1710,20 +1710,20 @@ namespace PartSculptor
             GUILayout.Label("Rings: " + count + " / " + ProceduralMeshBuilder.MaxRings +
                 "     Added visual vertices: " + module.ProceduralAddedVertices);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Add ring"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_ring")))
             {
                 AddRing();
             }
 
             bool oldEnabled = GUI.enabled;
             GUI.enabled = oldEnabled && count > 0;
-            if (GUILayout.Button("Remove ring"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_ring")))
             {
                 List<ProceduralRing> rings = new List<ProceduralRing>(module.ProceduralRings);
                 rings.RemoveAt(selectedRing);
                 Commit(rings);
             }
-            if (GUILayout.Button("Clear all"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear_all")))
             {
                 Commit(new List<ProceduralRing>());
             }
@@ -1753,12 +1753,12 @@ namespace PartSculptor
                 FieldRow("Height (%)", ref heightText);
                 FieldRow("X multiplier", ref widthText);
                 FieldRow("Z multiplier", ref depthText);
-                if (GUILayout.Button("Apply ring changes"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_ring_changes")))
                 {
                     ApplyRing();
                 }
             }
-            GUILayout.Label("All rings shown; drag any handle to select its ring.\nRed <color=#FF0000>X</color>, blue <color=#4099FF>Z</color>, green <color=#00FF00>Y</color>, yellow <color=#FFFF00>X/Z</color> corners.\nShift-drag side/corner handles to resize proportionally.\nAlt-drag to tilt the ring.\nGreen moves the whole ring in <color=#00FF00>Y</color>.\nEsc/right-click cancels.",
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_All_rings_shown_drag_any_"),
                 FaceMorphGizmo.HelpLabelStyle());
             GUI.enabled = panelEnabled;
             if (dragging >= 0)
@@ -1769,7 +1769,7 @@ namespace PartSculptor
                 previewRing.TiltX, previewRing.TiltZ));
             }
 
-            GUILayout.Label("Height 0% / 100% reshapes the actual end face; interior rings leave the ends unchanged.", Styles.internalOverwriteWordWrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Height_0_100_reshapes_the"), Styles.internalOverwriteWordWrap);
             if (!string.IsNullOrEmpty(status))
             {
                 bool ringError = status == "Maximum of six cross-sections" ||

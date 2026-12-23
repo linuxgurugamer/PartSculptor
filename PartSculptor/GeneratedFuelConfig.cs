@@ -335,14 +335,14 @@ namespace PartSculptor
         private void DrawRatioPicker(Rect window, GUIStyle wrap)
         {
             GUILayout.BeginArea(new Rect(12, 27, window.width - 24, window.height - 82));
-            GUILayout.Label("Select a mixture. Apply replaces the current setup's resources (100% fill).", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_mixture_Apply_re_DUP1"), wrap);
             if (!RatioScanner.IsReady)
             {
-                GUILayout.Label("Engine ratio scan unavailable or not yet complete.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Engine_ratio_scan_unavail"), wrap);
             }
             else if (RatioScanner.Ratios.Count == 0)
             {
-                GUILayout.Label("No tank ratios found.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_tank_ratios_found"), wrap);
             }
 
             string next = GUILayout.TextField(ratioSearch);
@@ -382,13 +382,13 @@ namespace PartSculptor
             float width = (window.width - 30) / 2;
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && selectedRatio != null;
-            if (GUI.Button(new Rect(10, window.height - 42, width, 32), "Apply"))
+            if (GUI.Button(new Rect(10, window.height - 42, width, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Apply")))
             {
                 Queue(ApplyTankRatio);
             }
 
             GUI.enabled = enabled;
-            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(window))
             {
                 Queue(CancelPicker);
             }
@@ -401,9 +401,9 @@ namespace PartSculptor
                 return;
             }
             GUILayout.BeginArea(new Rect(12, 27, window.width - 24, window.height - 82));
-            GUILayout.Label("Select desired resources, then click OK", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_desired_resources_"), wrap);
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Search", GUILayout.Width(80));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Search"), GUILayout.Width(80));
             string next = GUILayout.TextField(filter);
             GUILayout.EndHorizontal();
             if (next != filter)
@@ -438,12 +438,12 @@ namespace PartSculptor
             GUILayout.EndScrollView();
             GUILayout.EndArea();
             float width = (window.width - 30) / 2;
-            if (GUI.Button(new Rect(10, window.height - 42, width, 32), "OK"))
+            if (GUI.Button(new Rect(10, window.height - 42, width, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_WeldIntro_OK")))
             {
                 Queue(CommitPicker);
             }
 
-            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), "Cancel") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(20 + width, window.height - 42, width, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(window))
             {
                 Queue(CancelPicker);
             }
@@ -501,10 +501,10 @@ namespace PartSculptor
         }
         internal void Draw(GeneratedPrimitive geometry, GUIStyle wrap, GUIStyle error)
         {
-            GUILayout.Label("Resource / fuel switch configuration", GUI.skin.box);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Resource_fuel_switch_conf"), GUI.skin.box);
             if (!Enabled)
             {
-                if (GUILayout.Button("Add Resources"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_Resources")))
                 {
                     Queue(() => stock = b9 = fs = ifs = true);
                 }
@@ -513,16 +513,16 @@ namespace PartSculptor
             }
             GUILayout.BeginHorizontal();
             bool nextStock = GUILayout.Toggle(stock, "");
-            GUILayout.Label("Normal resources");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Normal_resources"));
             GUILayout.FlexibleSpace();
             bool nextB9 = GUILayout.Toggle(b9, "");
-            GUILayout.Label("B9 Part Switch");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_B9_Part_Switch"));
             GUILayout.FlexibleSpace();
             bool nextFs = GUILayout.Toggle(fs, "");
-            GUILayout.Label("Firespitter");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Firespitter"));
             GUILayout.FlexibleSpace();
             bool nextIfs = GUILayout.Toggle(ifs, "");
-            GUILayout.Label("Interstellar");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Interstellar"));
             GUILayout.FlexibleSpace();
             GUILayout.EndHorizontal();
             if (nextStock != stock || nextB9 != b9 || nextFs != fs || nextIfs != ifs)
@@ -557,7 +557,7 @@ namespace PartSculptor
             }
             if (geometry == null || !Positive(geometry.StorageVolume))
             {
-                GUILayout.Label("No closed storage volume. Close both ends of a full tube or choose a solid shape.", error);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_closed_storage_volume_"), error);
             }
             else
             {
@@ -565,7 +565,7 @@ namespace PartSculptor
             }
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Usable volume (%)", GUILayout.Width(208));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Usable_volume"), GUILayout.Width(208));
             Utilization = GUILayout.TextField(Utilization);
             GUILayout.EndHorizontal();
             if (Setups.Count == 0)
@@ -579,13 +579,13 @@ namespace PartSculptor
                 GUILayout.BeginHorizontal();
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && Setups.Count < 64;
-                if (GUILayout.Button("Add setup"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_setup")))
                 {
                     Queue(AddSetup);
                 }
 
                 GUI.enabled = enabled && Setups.Count > 1;
-                if (GUILayout.Button("Remove setup"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_setup")))
                 {
                     Queue(() => { Setups.RemoveAt(active); active = Math.Max(0, active - 1); capacityStatus = ""; });
                 }
@@ -600,7 +600,7 @@ namespace PartSculptor
                 GUILayout.Label(string.Format(CultureInfo.InvariantCulture, "Tank limit: {0:N1} L | Used: {1:N1} L | Free: {2:N1} L", budget, used, Math.Max(0, SafeBudget(geometry) - used)), wrap);
                 if (used > SafeBudget(geometry))
                 {
-                    GUILayout.Label("Setup exceeds capacity; reduce resource volumes before generating.", error);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setup_exceeds_capacity_re"), error);
                 }
             }
             catch (InvalidOperationException ex) { GUILayout.Label(ex.Message, error); }
@@ -608,7 +608,7 @@ namespace PartSculptor
             if (HasSwitcher)
             {
                 GUILayout.BeginVertical(GUILayout.Width(125));
-                GUILayout.Label("Setups");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setups"));
                 setupScroll = GUILayout.BeginScrollView(setupScroll, GUILayout.Height(180));
                 for (int i = 0; i < Setups.Count; i++)
                 {
@@ -623,15 +623,15 @@ namespace PartSculptor
             }
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
             GUILayout.BeginHorizontal();
-            GUILayout.Label("Setup name", GUILayout.Width(90));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setup_name"), GUILayout.Width(90));
             setup.Name = GUILayout.TextField(setup.Name);
             GUILayout.EndHorizontal();
             if (setup.Resources.Count > 0)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Resource", GUILayout.ExpandWidth(true));
-                GUILayout.Label("Volume (units)", GUILayout.Width(110));
-                GUILayout.Label("Fill %", GUILayout.Width(65));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Resource"), GUILayout.ExpandWidth(true));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Volume_units"), GUILayout.Width(110));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Fill"), GUILayout.Width(65));
                 GUILayout.EndHorizontal();
             }
             foreach (var row in setup.Resources)
@@ -649,19 +649,19 @@ namespace PartSculptor
                     GUILayout.EndHorizontal();
                 }
             }
-            if (GUILayout.Button(setup.Resources.Count == 0 ? "Add resources" : "Change resources"))
+            if (GUILayout.Button(setup.Resources.Count == 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Add_resources") : global::KSP.Localization.Localizer.Format("#PartSculptor_Change_resources")))
             {
                 Queue(() => OpenPicker(setup, geometry));
             }
 
-            if (GUILayout.Button("Apply tank ratio..."))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_tank_ratio")))
             {
                 Queue(() => OpenRatioPicker(setup, geometry));
             }
 
             if (!RatioScanner.IsReady)
             {
-                GUILayout.Label("Engine ratio scan unavailable or not yet complete.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Engine_ratio_scan_unavail"), wrap);
             }
 
             GUILayout.EndVertical();
@@ -674,7 +674,7 @@ namespace PartSculptor
             try
             {
                 Validate(geometry);
-                GUILayout.Label("All enabled setups fit.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_All_enabled_setups_fit"), wrap);
             }
             catch (InvalidOperationException ex) { GUILayout.Label(ex.Message, error); }
         }

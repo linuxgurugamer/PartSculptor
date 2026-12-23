@@ -1553,7 +1553,7 @@ namespace PartSculptor
             }
             if (configOpen)
             {
-                GUI.Label(new Rect(12, 25, window.width - 24, 28), "Edit generated part.cfg before instantiation.", Styles.internalOverwriteWordWrap);
+                GUI.Label(new Rect(12, 25, window.width - 24, 28), global::KSP.Localization.Localizer.Format("#PartSculptor_Edit_generated_part_cfg_b"), Styles.internalOverwriteWordWrap);
                 GUILayout.BeginArea(new Rect(12, 55, window.width - 24, window.height - 110));
                 configScroll = GUILayout.BeginScrollView(configScroll);
                 draft = GUILayout.TextArea(draft, GUILayout.ExpandHeight(true));
@@ -1561,12 +1561,12 @@ namespace PartSculptor
                 GUILayout.Label(status ?? "", failed ? error : Styles.internalOverwriteWordWrap);
                 GUILayout.EndArea();
                 float w = (window.width - 40) / 3, y = window.height - 42;
-                if (GUI.Button(new Rect(10, y, w, 32), "Reset to generated"))
+                if (GUI.Button(new Rect(10, y, w, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Reset_to_generated")))
                 {
                     draft = generatedConfig;
                     status = "";
                 }
-                if (GUI.Button(new Rect(20 + w, y, w, 32), "Save"))
+                if (GUI.Button(new Rect(20 + w, y, w, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Save")))
                 {
                     try
                     {
@@ -1582,7 +1582,7 @@ namespace PartSculptor
                     }
                     catch (Exception ex) { status = ex.Message; failed = true; }
                 }
-                if (GUI.Button(new Rect(30 + 2 * w, y, w, 32), "Cancel") | WindowCloseButton.Draw(window))
+                if (GUI.Button(new Rect(30 + 2 * w, y, w, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(window))
                 {
                     requestedConfig = false;
                     status = "";
@@ -1595,20 +1595,20 @@ namespace PartSculptor
             GUI.enabled = formEnabled && !instantiating && pendingPrimitive == null;
             GUILayout.BeginArea(new Rect(12, 27, window.width - 24, window.height - 75));
             scroll = GUILayout.BeginScrollView(scroll);
-            GUILayout.Label("Generate a new structural part. Dimensions are in metres; angles are in degrees. Disabled controls do not apply to the selected shape.", wrap);
-            GUILayout.Label("New part name (letters, digits, underscores, dashes)");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Generate_a_new_structural"), wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_New_part_name_letters_dig"));
             exportPartName = GUILayout.TextField(exportPartName, 80);
 
             using (new GUILayout.HorizontalScope())
             {
                 Log.Info("shapeHeight = " + shapeHeight);
                 bool doors = p.Door;
-                if (GUILayout.Toggle(!doors, "Shapes", GUI.skin.button, GUILayout.Width((window.width - shapeHeight) / 2 - 32)) && doors)
+                if (GUILayout.Toggle(!doors, global::KSP.Localization.Localizer.Format("#PartSculptor_Shapes"), GUI.skin.button, GUILayout.Width((window.width - shapeHeight) / 2 - 32)) && doors)
                 {
                     requestedDoors = false;
                 }
 
-                if (GUILayout.Toggle(doors, "Doors", GUI.skin.button, GUILayout.Width((window.width - shapeHeight) / 2 - 32)) && !doors)
+                if (GUILayout.Toggle(doors, global::KSP.Localization.Localizer.Format("#PartSculptor_Doors"), GUI.skin.button, GUILayout.Width((window.width - shapeHeight) / 2 - 32)) && !doors)
                 {
                     requestedDoors = true;
                 }
@@ -1620,7 +1620,7 @@ namespace PartSculptor
                 using (new GUILayout.VerticalScope(GUILayout.ExpandWidth(true)))
                 {
                     // Size both the grid and the illustration from the same button rows.
-                    rowHeight = Mathf.Max(22, GUI.skin.button.CalcHeight(new GUIContent("Polygonal frustum / pyramid"), window.width / 3));
+                    rowHeight = Mathf.Max(22, GUI.skin.button.CalcHeight(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Polygonal_frustum_pyramid")), window.width / 3));
                     int shapeRows = (Shapes.Length + 1) / 2;
                     if (p.Door)
                     {
@@ -1641,9 +1641,9 @@ namespace PartSculptor
             }
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Wireframe preview");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Wireframe_preview"));
                 GUILayout.FlexibleSpace();
-                autoRotate = GUILayout.Toggle(autoRotate, "Auto-rotate");
+                autoRotate = GUILayout.Toggle(autoRotate, global::KSP.Localization.Localizer.Format("#PartSculptor_Auto_rotate"));
             }
             bool rotationEnabled = GUI.enabled;
             GUI.enabled = rotationEnabled && !autoRotate;
@@ -1655,33 +1655,33 @@ namespace PartSculptor
                 DrawWireframe(view);
             }
 
-            GUILayout.Label("Instantiate in editor creates a grey part directly for normal placement (experimental). Its backing files are stored in GeneratedParts so saved craft can reload.", wrap);
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Instantiate_in_editor_cre"), wrap);
             if (p.Door)
             {
-                GUILayout.Label("Door parameters", GUI.skin.box);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Door_parameters"), GUI.skin.box);
                 p.DoorRadius = Float("Door circumradius / outer radius", p.DoorRadius);
                 p.DoorThickness = Float("Door thickness", p.DoorThickness);
                 p.DoorHeight = Float("Door height", p.DoorHeight, p.CurvedDoor);
                 p.Petals = Int("Petals (2 or 3)", p.Petals, p.Kind == PrimitiveKind.DoorTriangle || p.Kind == PrimitiveKind.DoorDome);
                 p.PetalNumber = Int("Petal number to generate", p.PetalNumber, p.Kind == PrimitiveKind.DoorTriangle || p.Kind == PrimitiveKind.DoorDome);
-                GUILayout.Label("Only one petal is generated per part. Choose its number to make complementary pieces.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Only_one_petal_is_generat"), wrap);
                 p.DoorAngular = Int("Door angular resolution", p.DoorAngular, p.Kind == PrimitiveKind.DoorCircle || p.Kind == PrimitiveKind.DoorDome || p.CurvedDoor);
                 p.DoorLatitude = Int("Door latitude subdivisions", p.DoorLatitude, p.Kind == PrimitiveKind.DoorDome);
                 p.DoorAngle = Float("Opening angle", p.DoorAngle);
                 p.DoorSpeed = Float("Opening speed (degrees/sec)", p.DoorSpeed);
                 p.Smooth = Toggle(p.Smooth, "Smooth curved surfaces", p.Kind == PrimitiveKind.DoorDome || p.CurvedDoor);
-                GUILayout.Label("Doors use moving model colliders and a PartSculptor Open / Close module. Do not attach parts to moving petals; attachment nodes remain fixed.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Doors_use_moving_model_co"), wrap);
             }
             else if (p.Arc)
             {
-                GUILayout.Label("Arc parameters", GUI.skin.box);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Arc_parameters"), GUI.skin.box);
                 p.ArcLength = Float("Arc centerline length (m)", p.ArcLength);
                 p.ArcWidth = Float("Arc width (m)", p.ArcWidth);
                 p.ArcThickness = Float("Arc thickness (m)", p.ArcThickness);
                 p.ArcHorizontal = Float("Horizontal bend (degrees)", p.ArcHorizontal);
                 p.ArcVertical = Float("Vertical bend (degrees)", p.ArcVertical);
                 p.ArcSegments = Int("Arc segments", p.ArcSegments);
-                GUILayout.Label("Horizontal bend only = flat arc; vertical bend only = upright arc. Use both for a compound curve. Negative angles reverse the bend. End nodes follow the curve tangent.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Horizontal_bend_only_flat"), wrap);
             }
             else
             {
@@ -1707,14 +1707,14 @@ namespace PartSculptor
                     p.Geodesic = Toggle(p.Geodesic, "Geodesic dome (triangular facets)");
                     bool canSelect = GUI.enabled;
                     GUI.enabled = canSelect && p.Geodesic;
-                    GUILayout.Label("Geodesic triangles per curved surface (caps excluded)");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Geodesic_triangles_per_cu"));
                     p.GeoFrequency = 1 + GUILayout.SelectionGrid(p.GeoFrequency - 1, new[] { "4", "16", "36", "64", "100", "144", "196", "256" }, 4);
                     GUI.enabled = canSelect;
                     GUILayout.Label("Curved surface triangles: " + (4L * p.GeoFrequency * p.GeoFrequency) + " (per shell surface; caps excluded)", wrap);
                 }
                 if (dome)
                 {
-                    GUILayout.Label("Hemisphere height equals outer radius. Hollow hemispheres have an open flat base and a closed curved shell.", wrap);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Hemisphere_height_equals_"), wrap);
                 }
 
                 p.Start = Float("Start angle", p.Start, p.Circular);
@@ -1733,11 +1733,11 @@ namespace PartSculptor
                 Refresh();
             }
 
-            GUILayout.Label(preview == null ? "No valid geometry" : string.Format(CultureInfo.InvariantCulture, "Solid material volume: {0:F4} m³   |   Triangles: {1}   |   Convex colliders: {2}", preview.MaterialVolume, preview.Visual.Indices.Count / 3, preview.Colliders.Count), wrap);
+            GUILayout.Label(preview == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_valid_geometry") : string.Format(CultureInfo.InvariantCulture, "Solid material volume: {0:F4} m³   |   Triangles: {1}   |   Convex colliders: {2}", preview.MaterialVolume, preview.Visual.Indices.Count / 3, preview.Colliders.Count), wrap);
             fuelConfig.Draw(preview, wrap, error);
             string nameError = PartExportPaths.NameError(exportPartName);
             GUILayout.Label(nameError ?? "", error);
-            GUILayout.Label(savedConfig != null ? "Saved config edits exist. If parameters or name change, reset and review before instantiation." : "", wrap);
+            GUILayout.Label(savedConfig != null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Saved_config_edits_exist_") : "", wrap);
             GUILayout.Label(status ?? "", failed ? error : wrap);
             GUILayout.EndScrollView();
             GUILayout.EndArea();
@@ -1745,7 +1745,7 @@ namespace PartSculptor
             float buttonWidth = (window.width - 40) / 3, bottom = window.height - 42;
             bool old = GUI.enabled;
             GUI.enabled = old && !instantiating && pendingPrimitive == null && preview != null && nameError == null;
-            if (GUI.Button(new Rect(10, bottom, buttonWidth, 32), "Preview / edit config"))
+            if (GUI.Button(new Rect(10, bottom, buttonWidth, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Preview_edit_config")))
             {
                 try
                 {
@@ -1759,7 +1759,7 @@ namespace PartSculptor
                 }
                 catch (Exception ex) { status = ex.Message; failed = true; }
             }
-            if (GUI.Button(new Rect(20 + buttonWidth, bottom, buttonWidth, 32), "Instantiate in editor"))
+            if (GUI.Button(new Rect(20 + buttonWidth, bottom, buttonWidth, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Instantiate_in_editor")))
             {
                 try
                 {
@@ -1786,7 +1786,7 @@ namespace PartSculptor
                 scroll.y = float.MaxValue;
             }
             GUI.enabled = old && !instantiating && pendingPrimitive == null;
-            if (GUI.Button(new Rect(30 + 2 * buttonWidth, bottom, buttonWidth, 32), "Close") | WindowCloseButton.Draw(window))
+            if (GUI.Button(new Rect(30 + 2 * buttonWidth, bottom, buttonWidth, 32), global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(window))
             {
                 requestedClose = true;
             }
@@ -2352,7 +2352,7 @@ namespace PartSculptor
             doorPosition = float.IsNaN(doorPosition) ? 0f : Mathf.Clamp01(doorPosition);
             ApplyPose();
         }
-        [KSPEvent(guiActive = true, guiActiveEditor = true, guiName = "Open / Close door")]
+        [KSPEvent(guiActive = true, guiActiveEditor = true, guiName = "#PartSculptor_Open_Close_door")]
         public void ToggleDoor()
         {
             if (ready)
@@ -2405,7 +2405,7 @@ namespace PartSculptor
 
     public partial class ModulePartSculptor
     {
-        [KSPEvent(guiActiveEditor = true, guiName = "Generate procedural part...", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Generate_procedural_part", groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void GenerateProceduralPart()
         {
             if (HighLogic.LoadedSceneIsEditor && !IgnoreKerbalOrFlag)

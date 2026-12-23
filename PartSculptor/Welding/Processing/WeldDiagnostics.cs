@@ -64,12 +64,12 @@ namespace PartSculptor
             GUI.enabled = enabled;
             if (affected.Count == 0)
             {
-                GUILayout.Label("No checked warnings identify specific selected parts to deselect.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_checked_warnings_ident"), wrap);
             }
 
             if (affected.Contains(session.ReferencePart))
             {
-                GUILayout.Label("The reference part has this warning and cannot be deselected. Reopen welding with a different reference to remove it.", wrap);
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_reference_part_has_th"), wrap);
             }
         }
         private static void ApplyWarningDeselection()

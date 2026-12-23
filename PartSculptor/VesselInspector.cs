@@ -780,7 +780,7 @@ namespace PartSculptor
 
             // No GUILayout controls are introduced or removed on hover.
             // The slashes remain visible even when the right pane is scrolled.
-            GUI.Box(grip, new GUIContent("///", "Drag to resize"), GUI.skin.box);
+            GUI.Box(grip, new GUIContent("///", global::KSP.Localization.Localizer.Format("#PartSculptor_Drag_to_resize")), GUI.skin.box);
         }
 
         protected void OnGUI()
@@ -841,12 +841,12 @@ namespace PartSculptor
 
             if (HighLogic.LoadedSceneIsEditor)
             {
-                if (GUILayout.Button("Generate procedural part...", GUILayout.Width(250f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Generate_procedural_part"), GUILayout.Width(250f)))
                 {
                     ProceduralPartWindow.Open();
                 }
 
-                if (GUILayout.Button("Manage welded parts...", GUILayout.Width(250f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Manage_welded_parts"), GUILayout.Width(250f)))
                 {
                     WeldedPartsWindow.Open();
                 }
@@ -854,8 +854,8 @@ namespace PartSculptor
                 var controlsTarget = selectedPart?.FindModuleImplementing<ModulePartSculptor>();
                 bool controlsEnabled = GUI.enabled;
                 GUI.enabled = controlsEnabled && controlsTarget != null;
-                if (GUILayout.Button(new GUIContent("Open controls window...",
-                    "Open PartSculptor controls for the selected part"), GUILayout.Width(250f)))
+                if (GUILayout.Button(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Open_controls_window"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Open_PartSculptor_control")), GUILayout.Width(250f)))
                 {
                     queuedControlsOwner = controlsTarget;
                 }
@@ -890,8 +890,8 @@ namespace PartSculptor
                     var target = selectedPart?.FindModuleImplementing<ModulePartSculptor>();
                     bool previousEnabled = GUI.enabled;
                     GUI.enabled = previousEnabled && target != null;
-                    if (GUILayout.Button(new GUIContent("Edit presets",
-                            "Open the preset editor for the selected PartSculptor part"),
+                    if (GUILayout.Button(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Edit_presets"),
+                            global::KSP.Localization.Localizer.Format("#PartSculptor_Open_the_preset_editor_fo")),
                             GUILayout.Width(112f)))
                     {
                         queuedPresetEditorOwner = target;
@@ -899,13 +899,13 @@ namespace PartSculptor
                     }
                     GUI.enabled = previousEnabled;
                 }
-                if (GUILayout.Button(new GUIContent("Settings",
-                    "Configure PartSculptor defaults"), GUILayout.Width(85f)))
+                if (GUILayout.Button(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Settings"),
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Configure_PartSculptor_de")), GUILayout.Width(85f)))
                 {
                     settingsToggleQueued = true;
                 }
 
-                if (GUILayout.Button("Close", GUILayout.Width(70f)) | WindowCloseButton.Draw(windowRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(70f)) | WindowCloseButton.Draw(windowRect))
                 {
                     CloseFromWindow();
                 }
@@ -920,8 +920,8 @@ namespace PartSculptor
                 using (new GUILayout.VerticalScope(GUI.skin.box, GUILayout.Width(leftWidth),
                     GUILayout.ExpandHeight(true)))
                 {
-                    GUILayout.Label("Vessel parts", GUI.skin.label);
-                    GUILayout.Label("Filter by name:");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Vessel_parts"), GUI.skin.label);
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Filter_by_name"));
                     using (new GUILayout.HorizontalScope())
                     {
                         string requestedName = GUILayout.TextField(nameFilter, 128,
@@ -933,7 +933,7 @@ namespace PartSculptor
                         }
                         bool wasEnabled = GUI.enabled;
                         GUI.enabled = wasEnabled && !string.IsNullOrEmpty(nameFilter);
-                        if (GUILayout.Button("Clear", GUILayout.Width(48f)))
+                        if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear"), GUILayout.Width(48f)))
                         {
                             pendingNameFilter = "";
                             nameFilterChangeQueued = true;
@@ -942,7 +942,7 @@ namespace PartSculptor
                         GUI.enabled = wasEnabled;
                     }
                     bool requestedFilter = GUILayout.Toggle(scaledPartsOnly,
-                        "Scaled parts only");
+                        global::KSP.Localization.Localizer.Format("#PartSculptor_Scaled_parts_only"));
                     if (requestedFilter != scaledPartsOnly)
                     {
                         pendingScaledPartsOnly = requestedFilter;
@@ -953,7 +953,7 @@ namespace PartSculptor
                     if (HighLogic.LoadedSceneIsEditor)
                     {
                         bool inspectOnlyRequested = GUILayout.Toggle(inspectOnlyMode,
-                            new GUIContent("Selection mode (inspect only)",
+                            new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Selection_mode_inspect_on"),
                                 "Click a part to inspect it without picking it up in the editor. " +
                                 "Turn off to restore normal part interactions."));
                         if (inspectOnlyRequested != inspectOnlyMode)
@@ -968,12 +968,12 @@ namespace PartSculptor
                     if (parts.Count == 0)
                     {
                         GUILayout.Label(totalPartCount == 0
-                            ? "No craft or vessel loaded."
+                            ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_craft_or_vessel_loaded")
                             : !string.IsNullOrWhiteSpace(nameFilter)
-                                ? "No parts match the name filter."
+                                ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_parts_match_the_name_f")
                                 : scaledPartsOnly
-                                    ? "No parts have been scaled."
-                                    : "No matching parts.");
+                                    ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_parts_have_been_scaled")
+                                    : global::KSP.Localization.Localizer.Format("#PartSculptor_No_matching_parts"));
                     }
 
                     foreach (var part in parts)
@@ -1018,7 +1018,7 @@ namespace PartSculptor
                 {
                     if (selectedPart == null)
                     {
-                        GUILayout.Label("Select a part on the left.");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_part_on_the_left"));
                     }
                     else
                     {

@@ -241,7 +241,7 @@ namespace PartSculptor
             GUILayout.Space(24f);
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical(GUILayout.Width(LeftWidth));
-            GUILayout.Label("Available presets");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Available_presets"));
             listScroll = GUILayout.BeginScrollView(listScroll, GUILayout.ExpandHeight(true));
             foreach (var p in snapshot)
             {
@@ -254,17 +254,17 @@ namespace PartSculptor
                 }
             }
             GUILayout.EndScrollView();
-            if (GUILayout.Button("New from current scale"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_New_from_current_scale")))
             {
                 pendingAction = "New";
             }
 
-            if (GUILayout.Button("Duplicate selected"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Duplicate_selected")))
             {
                 pendingAction = "Duplicate";
             }
 
-            if (GUILayout.Button("Reload files"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Reload_files")))
             {
                 pendingAction = "Reload";
             }
@@ -274,40 +274,40 @@ namespace PartSculptor
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
             var selected = ScalePresetRegistry.FindByKey(selectedKey);
             bool builtIn = selected != null && selected.BuiltIn && !creating;
-            GUILayout.Label(builtIn ? "Built-in preset (read only)" : "Custom preset");
+            GUILayout.Label(builtIn ? global::KSP.Localization.Localizer.Format("#PartSculptor_Built_in_preset_read_only") : global::KSP.Localization.Localizer.Format("#PartSculptor_Custom_preset"));
             if (builtIn)
             {
-                GUILayout.Label("Use Duplicate selected to make an editable copy.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Use_Duplicate_selected_to"));
             }
 
             bool oldEnabled = GUI.enabled;
             GUI.enabled = !builtIn;
-            GUILayout.Label("Name");
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Name"));
             nameText = GUILayout.TextField(nameText, 64);
-            relative = GUILayout.Toggle(relative, "Multiply current axes (relative preset)");
-            GUILayout.Label(relative ? "Multipliers X / Y / Z" : "Absolute scales X / Y / Z");
+            relative = GUILayout.Toggle(relative, global::KSP.Localization.Localizer.Format("#PartSculptor_Multiply_current_axes_rel"));
+            GUILayout.Label(relative ? global::KSP.Localization.Localizer.Format("#PartSculptor_Multipliers_X_Y_Z") : global::KSP.Localization.Localizer.Format("#PartSculptor_Absolute_scales_X_Y_Z"));
             GUILayout.BeginHorizontal();
-            GUILayout.Label("X", GUILayout.Width(18));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_X"), GUILayout.Width(18));
             xText = GUILayout.TextField(xText, GUILayout.MinWidth(60));
-            GUILayout.Label("Y", GUILayout.Width(18));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Y"), GUILayout.Width(18));
             yText = GUILayout.TextField(yText, GUILayout.MinWidth(60));
-            GUILayout.Label("Z", GUILayout.Width(18));
+            GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Z"), GUILayout.Width(18));
             zText = GUILayout.TextField(zText, GUILayout.MinWidth(60));
             GUILayout.EndHorizontal();
             GUILayout.Space(12f);
-            if (GUILayout.Button("Save custom preset"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_custom_preset")))
             {
                 pendingAction = "Save";
             }
 
             GUI.enabled = oldEnabled && selected != null && !builtIn && !creating;
-            if (GUILayout.Button("Delete custom preset"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Delete_custom_preset")))
             {
                 pendingAction = "Delete";
             }
 
             GUI.enabled = oldEnabled && selected != null;
-            if (GUILayout.Button("Apply selected to part"))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_selected_to_part")))
             {
                 pendingAction = "Apply";
             }
@@ -315,7 +315,7 @@ namespace PartSculptor
             GUI.enabled = oldEnabled;
             GUILayout.FlexibleSpace();
             GUILayout.Label(status, GUILayout.MinHeight(36));
-            if (GUILayout.Button("Close") | WindowCloseButton.Draw(window))
+            if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(window))
             {
                 CloseFor(owner);
             }

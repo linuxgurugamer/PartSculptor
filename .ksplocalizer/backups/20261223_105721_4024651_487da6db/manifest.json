@@ -1,0 +1,133 @@
+{
+  "Id": "20261223_105721_4024651_487da6db",
+  "Root": "D:\\github\\KSP-1-Mods\\Partsculptor",
+  "State": "reverted",
+  "Entries": [
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Export\\ExportConfigPreview.cs",
+      "Backup": "000001.bin",
+      "BeforeHash": "45BCC49872288C86BBAE9808E37B56DE6C0E4FD24FBC90A4A21024C4DD9B2F7A",
+      "AfterHash": "05468D25CFC26625BED38293F23A2AE2717385F1E4B5E17EA7AF387F8AB5CC64"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Export\\Morphed\\MorphedPartExportWindow.cs",
+      "Backup": "000002.bin",
+      "BeforeHash": "A0E584ACDD8AB6B5EC9739FA28797FF1795F553DA408891C302DDFE2217EC386",
+      "AfterHash": "526F1C2939B063C9AF6EA8700A3A74C0B6423CF9D499D898F6B0F957C92EE451"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Export\\Morphed\\MorphedPartExporter.cs",
+      "Backup": "000003.bin",
+      "BeforeHash": "8CC9C30C5D85DD06C315D789CE32C646BF60901FB6EC6B48865124CAE2D83537",
+      "AfterHash": "9956CB22CB30669CB5907778E0BD326149DA415B4E37D834302ECB2A30D9FE5D"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\FuelSwitchConfigurator\\EditorUi.cs",
+      "Backup": "000004.bin",
+      "BeforeHash": "5BFAD4CB7D4DEE66B38C8E4A095FC8AC5C99A14E8EF7E80FD2FDBB93F6419776",
+      "AfterHash": "84624E70C9BFF9520F84314D3612BFB7D47538B6930AA279EDF7DDC128D9C04C"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\FuelSwitchConfigurator\\FuelSwitchConfigurator.cs",
+      "Backup": "000005.bin",
+      "BeforeHash": "67623B1C12E38F3738165FB294FFCFB643D6E0C1DE0A2C21540BC2DE7710C792",
+      "AfterHash": "3C19F5CB581488C72EE469C91754F60AC15C7B363CD966DB834E654278C4527C"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\GeneratedFuelConfig.cs",
+      "Backup": "000006.bin",
+      "BeforeHash": "D80CCEC98B73C5049F77FE73BB642B5C434476CFDFBB478B224DF6C86AC93994",
+      "AfterHash": "3810AA25BE88DC2331188E73C78CA4D14FC15A3C1E99D3CCDE9CD843B40B5C7B"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\PartSculptor.cs",
+      "Backup": "000007.bin",
+      "BeforeHash": "9B215ECE98334D1A1F25BC3F7254FD6346004578E79060DEF4CB4F8ADC6AEDEA",
+      "AfterHash": "35D96D8A95F06D28249B7F3D45F60A6D842ADEAB83CF6811961740E33C8F0912"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\PartSculptorControlsWindow.cs",
+      "Backup": "000008.bin",
+      "BeforeHash": "0475F34A033E22476942F7CEF8BDEF5DE7DA008A42DF6395BF5CF974CB299742",
+      "AfterHash": "FA35C46812051C0463940C98985275B23C78A29D1219C715178FA5750BB25368"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ProceduralGeometryTool.cs",
+      "Backup": "000009.bin",
+      "BeforeHash": "0C62B7D8BE6B8981069DAD1F804CB325607E903DC2FD8B72D6E4DD1507AF2A7F",
+      "AfterHash": "8651F64CD1A849B8BDE7B46B8A9B60FA2BBF11A639A7FA03D4BB49B069002E41"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ProceduralPartGenerator.cs",
+      "Backup": "000010.bin",
+      "BeforeHash": "B52BC13D82DF9B5ADE70CBBAE62D05511AFCBB82F9C9023E26A0B333398EFA60",
+      "AfterHash": "708E7470B6AF16878C55CDC0E154C203811CCCCEBB66756E69AE615A0275D502"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ScalePresetEditor.cs",
+      "Backup": "000011.bin",
+      "BeforeHash": "203F758BBF963F543A16FB57E4DDB68557AE2BAF93BCA9499785BA6CB693C385",
+      "AfterHash": "5A1F5A48E9E4D417268776ACF39D660275A97B371283A88731835C2CDF13AAA3"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ScalePresetsWindow.cs",
+      "Backup": "000012.bin",
+      "BeforeHash": "30B089F3F1A44FD552AB302F8FC0A369A4D9421FBC9F0FEFC41472B6FC6886B9",
+      "AfterHash": "3C7C47DBC0AEF002B8E8659BAB76F3DBC870B3BB0BE4F873BD7EB97C95A3B745"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ScaleSettingsWindow.cs",
+      "Backup": "000013.bin",
+      "BeforeHash": "74CEF095579366F35DE8FC7E8D2BDBC7572D7E04251C438909E74615AACA7DB3",
+      "AfterHash": "BD05603B7625297D4DB224948B11952CD62178BAFD36212F004794FAEC8E45D5"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\ScaledValuesWindow.cs",
+      "Backup": "000014.bin",
+      "BeforeHash": "5CF1264FC81F06E5652024B101A88DB6DF97C9713CB0A27EE2D328094BF78E3E",
+      "AfterHash": "4438A5429D048D760AFC7381752D813F11E88674F59F98424C4F9EC204F3B18B"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\VesselInspector.cs",
+      "Backup": "000015.bin",
+      "BeforeHash": "44D3523389101FA207A5D44D813FC312DCA47531CBA1DB457A490A38488174D6",
+      "AfterHash": "4D5A3151FF99D7547E1BD9C2F4C6FDEEFEA13CDB0583A6861A5FB507F8DF594B"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Welding\\Processing\\WeldDiagnostics.cs",
+      "Backup": "000016.bin",
+      "BeforeHash": "E6A130CA36AC4D6466B65242D5F9C262EBC3CC333DB15032EB771165899DB5D2",
+      "AfterHash": "E258BD35CFF758F7BFF9C7ECF2240341876C8A24B90EC2FFAC5FE442D9D223DB"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Welding\\UI\\WeldPartSelector.cs",
+      "Backup": "000017.bin",
+      "BeforeHash": "BC109D588EEEE67C8B43183AB04C61191649B905D0726495F3039B2F31D2FF3B",
+      "AfterHash": "CF94E6351A3604103B525FC14040B1DA19FA90F4AEB4CB1F550A6AB0E8BC3E68"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Welding\\UI\\WeldedPartExportWindow.cs",
+      "Backup": "000018.bin",
+      "BeforeHash": "DAB74E2A32032B166D576538384656030527698F51550CD21BD6CC960D31D966",
+      "AfterHash": "57C8899F8CBABC02D188B8DCB614CBAEBB09B84E282331BC10CA9BF47C894214"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\Partsculptor\\PartSculptor\\Welding\\UI\\WeldedPartsWindow.cs",
+      "Backup": "000019.bin",
+      "BeforeHash": "9FDADAF0A5AC65721D5F7629BB5514182997551037AABC74413417156AABD996",
+      "AfterHash": "E7D9498BF1E63151A4CD121612FE6EE15CE9231F87FF567CC188449FD42335F4"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\PartSculptor\\GameData\\PartSculptor\\Localization\\en-us.cfg",
+      "Backup": "000020.bin",
+      "BeforeHash": "32231F3DDC5F0FA2FADFC87CCFDED5D98DAF361C58F8D2E92DA72F4226D879EF",
+      "AfterHash": "C2E16191224F8934364F435646ED349C5BF05F2864B3D3274BB9F924E133250D"
+    },
+    {
+      "Path": "D:\\github\\KSP-1-Mods\\PartSculptor\\GameData\\PartSculptor\\Localization\\en-us.csv",
+      "Backup": null,
+      "BeforeHash": null,
+      "AfterHash": "FD3F153CE99296E0B2A34756A5D40E204C024AC22EBF2477AAF893EDE122A5DD"
+    }
+  ]
+}

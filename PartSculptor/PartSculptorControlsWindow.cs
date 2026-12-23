@@ -30,7 +30,7 @@ namespace PartSculptor
 
         internal static bool ControlsWindowVisible => controlsWindowVisible;
 
-        [KSPEvent(guiActiveEditor = true, guiName = "Show PartSculptor controls window",
+        [KSPEvent(guiActiveEditor = true, guiName = "#PartSculptor_Show_PartSculptor_control",
             groupName = GROUP, groupDisplayName = GROUP_TITLE)]
         public void ToggleControlsWindow()
         {
@@ -433,28 +433,28 @@ namespace PartSculptor
 
         private void DrawControlsSharedToggles()
         {
-            bool choice = GUILayout.Toggle(scaleChildren, "Stretch children");
+            bool choice = GUILayout.Toggle(scaleChildren, global::KSP.Localization.Localizer.Format("#PartSculptor_Stretch_children"));
             if (choice != scaleChildren)
             {
                 scaleChildren = choice;
                 OnScaleChildrenModified(null);
                 MarkNumericTiltPAWDirty();
             }
-            choice = GUILayout.Toggle(matchNodeSizes, "Match node sizes");
+            choice = GUILayout.Toggle(matchNodeSizes, global::KSP.Localization.Localizer.Format("#PartSculptor_Match_node_sizes"));
             if (choice != matchNodeSizes)
             {
                 matchNodeSizes = choice;
                 OnMatchNodeSizesModified(null);
                 MarkNumericTiltPAWDirty();
             }
-            choice = GUILayout.Toggle(matchAttachedFaces, "Match attached faces");
+            choice = GUILayout.Toggle(matchAttachedFaces, global::KSP.Localization.Localizer.Format("#PartSculptor_Match_attached_faces"));
             if (choice != matchAttachedFaces)
             {
                 matchAttachedFaces = choice;
                 OnMatchAttachedFacesModified(null);
                 MarkNumericTiltPAWDirty();
             }
-            choice = GUILayout.Toggle(copyAttachedMorphSteps, "Copy attached morph steps");
+            choice = GUILayout.Toggle(copyAttachedMorphSteps, global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_attached_morph_steps"));
             if (choice != copyAttachedMorphSteps)
             {
                 copyAttachedMorphSteps = choice;
@@ -581,7 +581,7 @@ namespace PartSculptor
         {
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Scale:", GUILayout.ExpandWidth(false));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Scale"), GUILayout.ExpandWidth(false));
                 DrawControlsAxis(0, "X (width):");
                 DrawControlsAxis(1, "Y (height):");
                 DrawControlsAxis(2, "Z (depth):");
@@ -591,7 +591,7 @@ namespace PartSculptor
                 bool lockEnabled = GUI.enabled;
                 GUI.enabled = lockEnabled && !WheelProportionsRequired;
                 bool choice = GUILayout.Toggle(ProportionsLocked, WheelProportionsRequired
-                    ? "Lock proportions (required for wheels)" : "Lock proportions");
+                    ? global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_proportions_required") : global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_proportions"));
                 GUI.enabled = lockEnabled;
                 if (!WheelProportionsRequired && choice != lockAxes)
                 {
@@ -601,7 +601,7 @@ namespace PartSculptor
                 GUILayout.FlexibleSpace();
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && HasControlsScaleChange();
-                if (GUILayout.Button("Apply", GUILayout.Width(66f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply"), GUILayout.Width(66f)))
                 {
                     ApplyControlsScale();
                 }
@@ -616,7 +616,7 @@ namespace PartSculptor
             string[] choices = ScalePresetRegistry.AbsoluteOptionNames();
             if (choices.Length == 0)
             {
-                GUILayout.Label("No scale presets available.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_scale_presets_availabl"));
                 return;
             }
             int index = Array.IndexOf(choices, controlsSelectedPreset);
@@ -627,7 +627,7 @@ namespace PartSculptor
 
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Scale preset", GUILayout.Width(160f));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Scale_preset"), GUILayout.Width(160f));
                 if (GUILayout.Button("<", GUILayout.Width(28f)))
                 {
                     index = (index + choices.Length - 1) % choices.Length;
@@ -642,7 +642,7 @@ namespace PartSculptor
                     controlsPresetDirty = true;
                 }
                 controlsSelectedPreset = choices[index];
-                if (GUILayout.Button("Apply", GUILayout.Width(62f)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply"), GUILayout.Width(62f)))
                 {
                     if (ScalePresetRegistry.Find(controlsSelectedPreset) != null &&
                         controlsSelectedPreset != "Custom")
@@ -657,19 +657,19 @@ namespace PartSculptor
             }
             using (new GUILayout.HorizontalScope())
             {
-                if (GUILayout.Button("Browse presets"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Browse_presets")))
                 {
                     ShowPresets();
                 }
 
-                if (GUILayout.Button("Repeat preset"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Repeat_preset")))
                 {
                     EditorUndoSupport.RecordBeforeChange();
                     controlsPresetDirty = false;
                     RepeatPreset();
                     RefreshControlsWindowEdits(true);
                 }
-                if (GUILayout.Button("Reset scale"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Reset_scale")))
                 {
                     EditorUndoSupport.RecordBeforeChange();
                     controlsPresetDirty = false;
@@ -678,7 +678,7 @@ namespace PartSculptor
                 }
                 bool swapEnabled = GUI.enabled;
                 GUI.enabled = swapEnabled && !WheelProportionsRequired;
-                if (GUILayout.Button("Swap X / Z"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Swap_X_Z")))
                 {
                     EditorUndoSupport.RecordBeforeChange();
                     controlsPresetDirty = false;
@@ -716,7 +716,7 @@ namespace PartSculptor
                 GUILayout.Label(new GUIContent("Face Tilt:" + "  " + bottom + "  " + top,
                     "Bottom: " + displayBottomFaceTilt + "\nTop: " + displayTopFaceTilt),
                     tiltReadoutStyle, GUILayout.Width(halfWidth));
-                bool choice = GUILayout.Toggle(lockMorphXZ, "Lock X/Z", GUILayout.Width(halfWidth));
+                bool choice = GUILayout.Toggle(lockMorphXZ, global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_X_Z"), GUILayout.Width(halfWidth));
                 if (choice != lockMorphXZ)
                 {
                     SetControlsPerPartLock(true, choice);
@@ -735,7 +735,7 @@ namespace PartSculptor
                 {
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tilt face", GUILayout.Width(labelWidth));
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Tilt_face"), GUILayout.Width(labelWidth));
                         int selected = numericTiltFace == "Bottom" ? 0 : 1;
                         int next = GUILayout.SelectionGrid(selected, new[] { "Bottom", "Top" }, 2,
                             GUILayout.Width(selectorWidth));
@@ -750,7 +750,7 @@ namespace PartSculptor
                     }
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tilt X (degrees)", GUILayout.Width(labelWidth));
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Tilt_X_degrees"), GUILayout.Width(labelWidth));
                         string changed = GUILayout.TextField(controlsTiltXText ?? "", 24, GUILayout.Width(60));
                         if (changed != controlsTiltXText)
                         {
@@ -760,7 +760,7 @@ namespace PartSculptor
                     }
                     using (new GUILayout.HorizontalScope())
                     {
-                        GUILayout.Label("Tilt Z (degrees)", GUILayout.Width(labelWidth));
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Tilt_Z_degrees"), GUILayout.Width(labelWidth));
                         string changed = GUILayout.TextField(controlsTiltZText ?? "", 24, GUILayout.Width(60));
                         if (changed != controlsTiltZText)
                         {
@@ -769,7 +769,7 @@ namespace PartSculptor
                         }
                     }
                 }
-                if (GUILayout.Button("Apply face tilt", GUILayout.Width(applyWidth),
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_face_tilt"), GUILayout.Width(applyWidth),
                     GUILayout.ExpandHeight(true)))
                 {
                     float degreesX, degreesZ;
@@ -895,7 +895,7 @@ namespace PartSculptor
             GUILayout.Space(25f);
             using (new GUILayout.HorizontalScope())
             {
-                GUILayout.Label("Part:", GUILayout.ExpandWidth(false));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Part"), GUILayout.ExpandWidth(false));
                 // Use the active skin so the highlighted part name remains
                 // legible with either of the PartSculptor window skins.
                 var partNameStyle = Styles.boldLabel;
@@ -904,13 +904,13 @@ namespace PartSculptor
                 //};
                 GUILayout.Label(part.partInfo != null ? part.partInfo.title : part.name,
                     partNameStyle, GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
                 {
                     CloseControlsWindowFor(this);
                 }
             }
             bool hidePAW = GUILayout.Toggle(Settings.HidePartSculptorPAWControls,
-                "Hide other PartSculptor PAW controls (keep window and weld buttons)");
+                global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_other_PartSculptor_P"));
             if (hidePAW != Settings.HidePartSculptorPAWControls)
             {
                 string preferenceError;
@@ -991,9 +991,9 @@ namespace PartSculptor
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.Label(controlsWindowSelectedPart == null
-                    ? "Select a craft part to display its controls."
-                    : "This part has no PartSculptor controls.", GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("Close", GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
+                    ? global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_craft_part_to_di")
+                    : global::KSP.Localization.Localizer.Format("#PartSculptor_This_part_has_no_PartScul"), GUILayout.ExpandWidth(true));
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(66f)) | WindowCloseButton.Draw(controlsWindowRect))
                 {
                     CloseControlsWindow();
                 }

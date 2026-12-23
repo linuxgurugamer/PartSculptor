@@ -103,9 +103,9 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.BeginHorizontal();
                 if (GUI.enabled && !editor.Volume.UsesWeldedFuelVolume)
                 {
-                    GUILayout.Label("Volume utilization (%)");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Volume_utilization"));
                     editor.utilizationText = GUILayout.TextField(editor.utilizationText, GUILayout.Width(65));
-                    if (GUILayout.Button("Apply", GUILayout.Width(65)))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply"), GUILayout.Width(65)))
                     {
                         try
                         {
@@ -125,9 +125,9 @@ namespace PartSculptor.FuelSwitchConfigurator
                     }
                 }
                 GUILayout.FlexibleSpace();
-                GUILayout.Label(new GUIContent("Manual limit (L)", "Override the tank capacity in liters for all setups. Apply sets the limit; Auto restores the calculated capacity."));
+                GUILayout.Label(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Manual_limit_L"), global::KSP.Localization.Localizer.Format("#PartSculptor_Override_the_tank_capacit")));
                 editor.manualVolumeText = TooltipField(editor.manualVolumeText, "Override the tank capacity in liters for all setups. Apply sets the limit; Auto restores the calculated capacity.", 95);
-                if (GUILayout.Button("Apply", GUILayout.Width(65)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply"), GUILayout.Width(65)))
                 {
                     try
                     {
@@ -145,7 +145,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         editor.SetStatus(e.Message, true);
                     }
                 }
-                if (GUILayout.Button("Auto", GUILayout.Width(55)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Auto"), GUILayout.Width(55)))
                 {
                     editor.manualVolume = 0;
                     editor.manualVolumeText = "";
@@ -153,13 +153,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.EndHorizontal();
                 if (editor.manualVolume > 0 || !editor.Volume.UsesWeldedFuelVolume)
                 {
-                    GUILayout.Label(editor.manualVolume > 0 ? "Manual tank limit active (all setups)." :
-                    editor.imported != null || editor.partVolumeLiters <= 0 ? "Original/imported capacity retained; utilization applies only to estimated volumes." :
-                    "Automatic limit uses mesh utilization and original capacity cap, if available.");
+                    GUILayout.Label(editor.manualVolume > 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Manual_tank_limit_active_") :
+                    editor.imported != null || editor.partVolumeLiters <= 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Original_imported_capacit") :
+                    global::KSP.Localization.Localizer.Format("#PartSculptor_Automatic_limit_uses_mesh"));
                 }
 
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Fill Available volume", GUILayout.Width(200)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Fill_Available_volume"), GUILayout.Width(200)))
                 {
                     double used = editor.Volume.UsedVolume(setup);
                     if (used > 0)
@@ -171,9 +171,9 @@ namespace PartSculptor.FuelSwitchConfigurator
                         editor.SetStatus("Add positive resource capacities before scaling.", true);
                     }
                 }
-                GUILayout.Label(new GUIContent("Multiplier", "Scale all resource capacities in the active setup by this factor. Values above 1 increase capacity; values below 1 decrease it."));
+                GUILayout.Label(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Multiplier"), global::KSP.Localization.Localizer.Format("#PartSculptor_Scale_all_resource_capaci")));
                 editor.multiplierText = TooltipField(editor.multiplierText, "Scale all resource capacities in the active setup by this factor. Values above 1 increase capacity; values below 1 decrease it.", 65);
-                if (GUILayout.Button("Multiply"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Multiply")))
                 {
                     try
                     {
@@ -249,16 +249,16 @@ namespace PartSculptor.FuelSwitchConfigurator
 
             private void DrawOverwrite(int id)
             {
-                GUILayout.Label("This configuration already exists:");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_This_configuration_alread"));
                 GUILayout.Label(editor.overwritePath, Styles.internalOverwriteWordWrap);
-                GUILayout.Label("Overwrite the existing file?");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Overwrite_the_existing_fi"));
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Overwrite"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Overwrite")))
                 {
                     editor.overwriteDecision = 1;
                 }
 
-                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.overwriteRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(editor.overwriteRect))
                 {
                     editor.overwriteDecision = -1;
                 }
@@ -272,12 +272,12 @@ namespace PartSculptor.FuelSwitchConfigurator
                 bool enabled = GUI.enabled;
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && !editor.GeneratedDirty;
-                if (GUILayout.Toggle(!editor.browseExports, "Generated patches", GUI.skin.button) && editor.browseExports)
+                if (GUILayout.Toggle(!editor.browseExports, global::KSP.Localization.Localizer.Format("#PartSculptor_Generated_patches"), GUI.skin.button) && editor.browseExports)
                 {
                     editor.requestedBrowseExports = false;
                 }
 
-                if (GUILayout.Toggle(editor.browseExports, "Drop-in exports", GUI.skin.button) && !editor.browseExports)
+                if (GUILayout.Toggle(editor.browseExports, global::KSP.Localization.Localizer.Format("#PartSculptor_Drop_in_exports"), GUI.skin.button) && !editor.browseExports)
                 {
                     editor.requestedBrowseExports = true;
                 }
@@ -287,13 +287,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.Label(editor.browseExports ? "FuelSwitchConfiguratorExports (KSP root)" : "GameData/PartSculptor/Exported_Patches");
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && !editor.GeneratedDirty;
-                if (GUILayout.Button("Refresh"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Refresh")))
                 {
                     editor.refreshGeneratedRequested = true;
                 }
 
                 GUI.enabled = enabled;
-                if (GUILayout.Button("Close") | WindowCloseButton.Draw(editor.generatedRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close")) | WindowCloseButton.Draw(editor.generatedRect))
                 {
                     if (editor.GeneratedDirty)
                     {
@@ -307,11 +307,11 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
                 GUILayout.BeginVertical(GUILayout.Width(260));
-                GUILayout.Label("Saved configurations");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Saved_configurations"));
                 editor.generatedListScroll = GUILayout.BeginScrollView(editor.generatedListScroll, GUILayout.Height(415));
                 if (editor.generatedFiles.Length == 0)
                 {
-                    GUILayout.Label("No CFG files found.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_No_CFG_files_found"));
                 }
 
                 foreach (string file in editor.generatedFiles)
@@ -326,12 +326,12 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUI.enabled = enabled;
                 GUILayout.EndScrollView();
                 GUI.enabled = enabled && editor.generatedSelected != null && !editor.GeneratedDirty;
-                if (GUILayout.Button("Load for editing"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Load_for_editing")))
                 {
                     editor.LoadGeneratedText();
                     editor.generatedEditing = editor.generatedLoaded != null && editor.generatedLoaded == editor.generatedSelected;
                 }
-                if (GUILayout.Button("Delete config"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Delete_config")))
                 {
                     editor.pendingDelete = editor.generatedSelected;
                 }
@@ -339,7 +339,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUI.enabled = enabled;
                 GUILayout.EndVertical();
                 GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-                GUILayout.Label(editor.generatedLoaded == null ? "Select a configuration to preview." : (editor.generatedEditing ? "Editing: " : "Preview: ") + Path.GetFileName(editor.generatedLoaded), GUILayout.Height(24));
+                GUILayout.Label(editor.generatedLoaded == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_configuration_to") : (editor.generatedEditing ? "Editing: " : "Preview: ") + Path.GetFileName(editor.generatedLoaded), GUILayout.Height(24));
                 GUI.enabled = enabled;
                 editor.generatedTextScroll = GUILayout.BeginScrollView(editor.generatedTextScroll, GUILayout.Height(375));
                 GUI.enabled = enabled && editor.generatedEditing && editor.generatedLoaded != null;
@@ -353,43 +353,43 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.EndScrollView();
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && editor.GeneratedDirty;
-                if (GUILayout.Button("Save CFG"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_CFG")))
                 {
                     editor.SaveGeneratedText();
                 }
 
-                if (GUILayout.Button("Discard edits"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Discard_edits")))
                 {
                     editor.generatedText = editor.generatedInitialText;
                     editor.BrowserStatus("Unsaved CFG edits discarded.");
                 }
                 GUI.enabled = enabled && editor.generatedLoaded != null;
-                if (GUILayout.Button("Copy CFG"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_CFG")))
                 {
                     GUIUtility.systemCopyBuffer = editor.generatedText;
                 }
 
                 GUILayout.EndHorizontal();
                 GUI.enabled = enabled && editor.generatedLoaded != null && !editor.GeneratedDirty && editor.generatedHasSnapshot;
-                if (GUILayout.Button("Open in setup editor"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Open_in_setup_editor")))
                 {
                     editor.pendingVisualLoad = editor.generatedLoaded;
                 }
 
                 GUI.enabled = enabled;
-                GUILayout.Label(editor.browseExports ? "Drop-in files require manual integration into the part configuration." : "Review raw text edits before saving. Opening the setup editor replaces the current editing session.");
+                GUILayout.Label(editor.browseExports ? global::KSP.Localization.Localizer.Format("#PartSculptor_Drop_in_files_require_man") : global::KSP.Localization.Localizer.Format("#PartSculptor_Review_raw_text_edits_bef"));
                 GUILayout.EndVertical();
                 GUILayout.EndHorizontal();
                 // Keep this control row present on all IMGUI events.
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(editor.pendingDelete == null ? "Deletion requires confirmation." : "Permanently delete " + Path.GetFileName(editor.pendingDelete) + "?");
+                GUILayout.Label(editor.pendingDelete == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Deletion_requires_confirm") : "Permanently delete " + Path.GetFileName(editor.pendingDelete) + "?");
                 GUI.enabled = enabled && editor.pendingDelete != null && !editor.GeneratedDirty;
-                if (GUILayout.Button("Confirm delete"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Confirm_delete")))
                 {
                     editor.deleteGeneratedRequested = true;
                 }
 
-                if (GUILayout.Button("Cancel delete"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel_delete")))
                 {
                     editor.pendingDelete = null;
                     editor.deleteGeneratedRequested = false;
@@ -522,16 +522,16 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
             private void DrawDiscardPart(int id)
             {
-                GUILayout.Label("The current fuel configuration has unsaved changes.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_The_current_fuel_configur"));
                 GUILayout.Label("Discard the changes and configure " +
                     (editor.pendingPartSelection != null ? editor.pendingPartSelection.partInfo.title : "the new part") + "?");
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Discard and switch"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Discard_and_switch")))
                 {
                     editor.partSelectionDecision = 1;
                 }
 
-                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.discardRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(editor.discardRect))
                 {
                     editor.partSelectionDecision = 2;
                 }
@@ -715,7 +715,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     {
                         GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
                         // The config browser is a top-bar tab available without a selected part.
-                        if (GUILayout.Toggle(editor.generatedBrowser || editor.openGeneratedBrowser, "Load...", GUI.skin.button) && !editor.generatedBrowser && !editor.openGeneratedBrowser)
+                        if (GUILayout.Toggle(editor.generatedBrowser || editor.openGeneratedBrowser, global::KSP.Localization.Localizer.Format("#PartSculptor_Load"), GUI.skin.button) && !editor.generatedBrowser && !editor.openGeneratedBrowser)
                         {
 
                             editor.openGeneratedBrowser = true;
@@ -724,7 +724,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     }
                 }
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
-                bool closeRequested = GUILayout.Button("Close", GUILayout.Width(70)) | WindowCloseButton.Draw(editor.rect);
+                bool closeRequested = GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Close"), GUILayout.Width(70)) | WindowCloseButton.Draw(editor.rect);
                 GUILayout.EndHorizontal();
                 if (editor.activePane == EditorPane.Part || editor.activePane == EditorPane.Switchers || editor.activePane == EditorPane.Presets)
                 {
@@ -772,13 +772,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                 if (confirmClose)
                 {
                     GUILayout.BeginHorizontal(GUI.skin.box);
-                    GUILayout.Label("Discard unsaved welded configuration?");
-                    if (GUILayout.Button("Keep editing"))
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Discard_unsaved_welded_co"));
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Keep_editing")))
                     {
                         confirmClose = false;
                     }
 
-                    if (GUILayout.Button("Discard and close"))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Discard_and_close")))
                     {
                         confirmClose = false;
                         editor.HideWindow();
@@ -788,7 +788,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 GUILayout.BeginHorizontal(GUI.skin.box);
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
-                if (!editor.sculptedMode && GUILayout.Button("Clear configuration", GUILayout.ExpandWidth(false)))
+                if (!editor.sculptedMode && GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Clear_configuration"), GUILayout.ExpandWidth(false)))
                 {
                     editor.clearRequested = true; // Apply on next Layout.
                 }
@@ -805,7 +805,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 {
                     DrawStatus(editor.sculptedMode ? 180f : 360f);
                     GUILayout.FlexibleSpace();
-                    GUILayout.Label(editor.DirtyConfiguration ? "* Unsaved changes" : "No unsaved changes", GUILayout.ExpandWidth(false));
+                    GUILayout.Label(editor.DirtyConfiguration ? global::KSP.Localization.Localizer.Format("#PartSculptor_Unsaved_changes") : global::KSP.Localization.Localizer.Format("#PartSculptor_No_unsaved_changes"), GUILayout.ExpandWidth(false));
                 }
                 if (editor.sculptedMode)
                 {
@@ -818,7 +818,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         bool saveEnabled = GUI.enabled;
                         GUI.enabled = saveEnabled && overflowSetup == null;
                         string saveTip = overflowSetup == null ? "Save the welded fuel configuration." : "Cannot save: setup " + overflowSetup + " exceeds its tank limit.";
-                        if (GUILayout.Button(new GUIContent(overflowSetup != null ? "Save blocked: Overflow" : editor.DirtyConfiguration ? "Save for Welded part *" : "Save for Welded part", saveTip), GUILayout.ExpandWidth(false)))
+                        if (GUILayout.Button(new GUIContent(overflowSetup != null ? global::KSP.Localization.Localizer.Format("#PartSculptor_Save_blocked_Overflow") : editor.DirtyConfiguration ? global::KSP.Localization.Localizer.Format("#PartSculptor_Save_for_Welded_part") : global::KSP.Localization.Localizer.Format("#PartSculptor_Save_for_Welded_part_DUP1"), saveTip), GUILayout.ExpandWidth(false)))
                         {
                             editor.SaveForWeldedPart();
                         }
@@ -833,18 +833,18 @@ namespace PartSculptor.FuelSwitchConfigurator
                         GUILayout.EndHorizontal();
                         GUILayout.BeginHorizontal(GUILayout.Width(Mathf.Max(0f, (editor.rect.width - 250f) * 0.5f)));
                         GUILayout.FlexibleSpace();
-                        GUILayout.Label(editor.DirtyConfiguration ? "* Unsaved changes" : "No unsaved changes", GUILayout.ExpandWidth(false));
+                        GUILayout.Label(editor.DirtyConfiguration ? global::KSP.Localization.Localizer.Format("#PartSculptor_Unsaved_changes") : global::KSP.Localization.Localizer.Format("#PartSculptor_No_unsaved_changes"), GUILayout.ExpandWidth(false));
                         GUILayout.EndHorizontal();
                     }
                     else
                     {
-                        if (GUILayout.Button("Save for Sculpted part"))
+                        if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_for_Sculpted_part")))
                         {
                             editor.SaveForSculptedPart();
                         }
 
                         GUI.enabled = GUI.enabled && editor.HasSavedSculptedFuel;
-                        if (GUILayout.Button("Remove saved sculpted fuel config"))
+                        if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove_saved_sculpted_fue")))
                         {
                             editor.ClearSavedSculptedFuel();
                         }
@@ -871,7 +871,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 // Import and history are available even when no craft part is selected.
                 GUILayout.BeginHorizontal();
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && editor.undo.Count > 0;
-                if (GUILayout.Button(new GUIContent("Undo", editor.undo.Count > 0 ? "Undo: " + editor.undo.Peek().HistoryAction : "Undo configuration edits")))
+                if (GUILayout.Button(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Undo"), editor.undo.Count > 0 ? "Undo: " + editor.undo.Peek().HistoryAction : global::KSP.Localization.Localizer.Format("#PartSculptor_Undo_configuration_edits"))))
                 {
                     var state = editor.CaptureEdit();
                     state.HistoryAction = editor.undo.Peek().HistoryAction;
@@ -879,7 +879,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.RestoreEdit(editor.undo.Pop());
                 }
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && editor.redo.Count > 0;
-                if (GUILayout.Button(new GUIContent("Redo", editor.redo.Count > 0 ? "Redo: " + editor.redo.Peek().HistoryAction : "Redo configuration edits")))
+                if (GUILayout.Button(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Redo"), editor.redo.Count > 0 ? "Redo: " + editor.redo.Peek().HistoryAction : global::KSP.Localization.Localizer.Format("#PartSculptor_Redo_configuration_edits"))))
                 {
                     var state = editor.CaptureEdit();
                     state.HistoryAction = editor.redo.Peek().HistoryAction;
@@ -887,16 +887,16 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.RestoreEdit(editor.redo.Pop());
                 }
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
-                GUILayout.Label("History: all configuration edits");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_History_all_configuration"));
                 GUILayout.EndHorizontal();
             }
 
             private void DrawPartPane(bool oldEnabled)
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(editor.weldedMode ? "Pending welded part (" + editor.configPartName + ")" : editor.loadedGeneratedPath != null ? "Saved config (" + editor.configPartName + ")" : editor.externalImport ? "External config (" + editor.configPartName + ")" : editor.part == null ? "No part selected" : editor.part.partInfo.title + " (" + editor.part.partInfo.name + ")");
+                GUILayout.Label(editor.weldedMode ? "Pending welded part (" + editor.configPartName + ")" : editor.loadedGeneratedPath != null ? "Saved config (" + editor.configPartName + ")" : editor.externalImport ? "External config (" + editor.configPartName + ")" : editor.part == null ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_part_selected") : editor.part.partInfo.title + " (" + editor.part.partInfo.name + ")");
                 GUILayout.EndHorizontal();
-                bool selectedSkin = GUILayout.Toggle(editor.useStockSkin, "Use stock KSP skin (off = alternate)");
+                bool selectedSkin = GUILayout.Toggle(editor.useStockSkin, global::KSP.Localization.Localizer.Format("#PartSculptor_Use_stock_KSP_skin_off_al"));
                 if (selectedSkin != editor.useStockSkin)
                 {
                     editor.useStockSkin = selectedSkin;
@@ -905,15 +905,15 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 if (editor.weldedMode)
                 {
-                    GUILayout.Label("Editing the pending welded part. Save for Welded part to apply the combined fuel configuration to the weld export.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Editing_the_pending_welde"));
                 }
                 else if (editor.sculptedMode)
                 {
-                    GUILayout.Label("Editing this sculpted part only. Save the fuel setup with the craft part for its individual morphed-part export.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Editing_this_sculpted_par"));
                 }
                 else
                 {
-                    GUILayout.Label("Click any craft part to configure it without moving it.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Click_any_craft_part_to_c"));
                     DrawExternalImport();
                 }
                 if (editor.part != null || editor.externalImport || editor.loadedGeneratedPath != null)
@@ -925,10 +925,10 @@ namespace PartSculptor.FuelSwitchConfigurator
 
                         GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.externalImport && editor.loadedGeneratedPath == null;
                         editor.dropInConfig = !GUILayout.Toggle(!editor.dropInConfig, "");
-                        GUILayout.Label("Patch");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Patch"));
                         GUILayout.Space(40);
                         editor.dropInConfig = GUILayout.Toggle(editor.dropInConfig, "");
-                        GUILayout.Label("Drop-in config");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Drop_in_config"));
                         GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
                         if (editor.externalImport)
                         {
@@ -952,7 +952,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         editor.dropInConfig = true;
                     }
 
-                    bool ignore = GUILayout.Toggle(editor.ignoreUnsupported, "Ignore unsupported settings");
+                    bool ignore = GUILayout.Toggle(editor.ignoreUnsupported, global::KSP.Localization.Localizer.Format("#PartSculptor_Ignore_unsupported_settin"));
                     if (ignore != editor.ignoreUnsupported)
                     {
                         editor.ignoreUnsupported = ignore;
@@ -966,13 +966,13 @@ namespace PartSculptor.FuelSwitchConfigurator
 
                     if (editor.dropInConfig && !editor.sculptedMode)
                     {
-                        GUILayout.Label("Drop-in blocks must replace the original fuel config; B9 tank definitions belong outside PART.");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Drop_in_blocks_must_repla"));
                     }
 
                     if (!editor.sculptedMode)
                     {
                         GUILayout.BeginHorizontal();
-                        GUILayout.Label(editor.dropInConfig ? "Config name:" : "Patch name:", GUILayout.ExpandWidth(false));
+                        GUILayout.Label(editor.dropInConfig ? global::KSP.Localization.Localizer.Format("#PartSculptor_Config_name") : global::KSP.Localization.Localizer.Format("#PartSculptor_Patch_name"), GUILayout.ExpandWidth(false));
                         GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && (editor.loadedGeneratedPath == null || editor.dropInConfig);
                         editor.patchName = GUILayout.TextField(editor.patchName);
                         GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
@@ -980,29 +980,29 @@ namespace PartSculptor.FuelSwitchConfigurator
                     }
                     GUILayout.BeginHorizontal();
                     editor.stock = GUILayout.Toggle(editor.stock, "");
-                    GUILayout.Label("Normal resources (no switcher)");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Normal_resources_no_switc"));
                     GUILayout.FlexibleSpace();
                     editor.b9 = GUILayout.Toggle(editor.b9, "");
 
-                    GUILayout.Label("B9 Part Switch");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_B9_Part_Switch"));
                     GUILayout.FlexibleSpace();
                     editor.fs = GUILayout.Toggle(editor.fs, "");
-                    GUILayout.Label("Firespitter");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Firespitter"));
                     GUILayout.FlexibleSpace();
                     editor.ifs = GUILayout.Toggle(editor.ifs, "");
-                    GUILayout.Label("Interstellar");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Interstellar"));
                     GUILayout.FlexibleSpace();
 
                     GUILayout.EndHorizontal();
-                    GUILayout.Label("All selected switchers can be generated, even if not installed.");
-                    GUILayout.Label("Priority: B9 > Firespitter > Interstellar > stock fallback (if enabled).");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_All_selected_switchers_ca"));
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Priority_B9_Firespitter_I"));
                     string[] issues = editor.importProblem.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries)
                         .Concat(editor.replacementProblems.Select(issue => "Export blocked: " + issue))
                         .Concat(editor.restrictedProblems.Select(issue => editor.ignoreUnsupported ? "Ignored: " + issue : issue)).Concat(editor.conversionProblems.Select(issue => editor.ignoreUnsupported ? "Ignored: " + issue : issue))
                         .Where(issue => editor.b9 || !IsB9Warning(issue)).Distinct().ToArray();
                     if (issues.Length > 0)
                     {
-                        GUILayout.Label("Import issues:");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Import_issues"));
                         editor.issueScroll = GUILayout.BeginScrollView(editor.issueScroll, GUILayout.Height(Math.Min(150, 28 * issues.Length + 8)));
                         foreach (string issue in issues)
                         {
@@ -1018,12 +1018,12 @@ namespace PartSculptor.FuelSwitchConfigurator
 
                     if (editor.HasListMassCost && !editor.ignoreUnsupported)
                     {
-                        GUILayout.Label("Imported tank mass/cost: editable adjustments use the original mass/cost baseline.");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Imported_tank_mass_cost_e"));
                     }
 
                     if (editor.RestrictedEdit)
                     {
-                        GUILayout.Label("Restricted editing: existing names, capacities, fill and mass/cost values only. Setup and resource lists are locked.");
+                        GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Restricted_editing_existi"));
                     }
 
                     DrawReplacementConfirmation();
@@ -1034,7 +1034,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 if (!editor.dropInConfig && editor.imported != null && editor.replacementProblems.Count == 0 && editor.importProblem.Length == 0)
                 {
-                    editor.replaceExisting = GUILayout.Toggle(editor.replaceExisting, editor.RestrictedOutput || editor.EditB9 ? "Edit imported fuel switcher in place (required to save changes)" : "Replace imported fuel switcher (required to save changes)");
+                    editor.replaceExisting = GUILayout.Toggle(editor.replaceExisting, editor.RestrictedOutput || editor.EditB9 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Edit_imported_fuel_switch") : global::KSP.Localization.Localizer.Format("#PartSculptor_Replace_imported_fuel_swi"));
                 }
             }
 
@@ -1042,13 +1042,13 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 GUILayout.BeginHorizontal();
                 bool sliders = editor.fillSliders;
-                if (GUILayout.Button(sliders ? "Hide fill sliders" : "Show fill sliders", GUILayout.Width(Mathf.Max(GUI.skin.button.CalcSize(new GUIContent("Show fill sliders")).x, GUI.skin.button.CalcSize(new GUIContent("Hide fill sliders")).x) + 40f)))
+                if (GUILayout.Button(sliders ? global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_fill_sliders") : global::KSP.Localization.Localizer.Format("#PartSculptor_Show_fill_sliders"), GUILayout.Width(Mathf.Max(GUI.skin.button.CalcSize(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Show_fill_sliders"))).x, GUI.skin.button.CalcSize(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_fill_sliders"))).x) + 40f)))
                 {
                     sliders = !sliders;
                 }
 
                 GUILayout.FlexibleSpace();
-                GUILayout.Label("Capacity:");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Capacity"));
                 bool liters = GUILayout.SelectionGrid(
                     editor.displayLiters ? 1 : 0,
                     new[] { "Units", "Liters" },
@@ -1122,7 +1122,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     fuel.Fill = Fmt(Math.Round((double)next, 1));
                 }
 
-                GUILayout.Label(valid || next != before ? (next != before ? Parse(fuel.Fill) : value).ToString("F1", CultureInfo.InvariantCulture) : "Invalid", GUILayout.Width(45));
+                GUILayout.Label(valid || next != before ? (next != before ? Parse(fuel.Fill) : value).ToString("F1", CultureInfo.InvariantCulture) : global::KSP.Localization.Localizer.Format("#PartSculptor_Invalid"), GUILayout.Width(45));
             }
 
             private void DrawCopyResources(Setup target)
@@ -1130,7 +1130,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 var sources = editor.setups.Where(x => x != target).ToArray();
                 bool enabled = GUI.enabled;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Copy from:");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_from"));
                 GUI.enabled = enabled && sources.Length > 0;
                 if (sources.Length > 0)
                 {
@@ -1142,13 +1142,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.copySourceIndex = (editor.copySourceIndex + sources.Length - 1) % sources.Length;
                 }
 
-                GUILayout.Label(sources.Length == 0 ? "No other setup" : sources[editor.copySourceIndex].Name, GUILayout.ExpandWidth(true));
+                GUILayout.Label(sources.Length == 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_No_other_setup") : sources[editor.copySourceIndex].Name, GUILayout.ExpandWidth(true));
                 if (GUILayout.Button(">", GUILayout.Width(24)) && sources.Length > 0)
                 {
                     editor.copySourceIndex = (editor.copySourceIndex + 1) % sources.Length;
                 }
 
-                if (GUILayout.Button("Copy resources") && sources.Length > 0)
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_resources")) && sources.Length > 0)
                 {
                     editor.pendingCopySource = sources[editor.copySourceIndex];
                     editor.pendingCopyTarget = target;
@@ -1162,9 +1162,9 @@ namespace PartSculptor.FuelSwitchConfigurator
                 var library = editor.Presets;
                 bool enabled = GUI.enabled;
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Name", GUILayout.Width(50));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Name"), GUILayout.Width(50));
                 library.presetName = GUILayout.TextField(library.presetName, 200);
-                GUILayout.Label("Category", GUILayout.Width(65));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Category"), GUILayout.Width(65));
                 library.presetCategory = GUILayout.TextField(library.presetCategory, 100);
                 GUILayout.EndHorizontal();
                 string nameProblem = library.SaveNameProblem;
@@ -1176,31 +1176,31 @@ namespace PartSculptor.FuelSwitchConfigurator
                 bool canSaveName = nameProblem == null;
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && library.presetsLoaded && editor.HasConfiguration && editor.setups.Count > 0 && canSaveName;
-                if (GUILayout.Button("Save current setup as preset"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_current_setup_as_pre")))
                 {
                     library.QueuePreset(() => library.SaveSetupPreset(false));
                 }
 
-                if (GUILayout.Button("Save all setups as group"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_all_setups_as_group")))
                 {
                     library.QueuePreset(() => library.SaveSetupPreset(true));
                 }
 
                 GUI.enabled = enabled;
-                if (GUILayout.Button(library.showPresetRatios ? "Hide engine ratios" : "Engine ratios..."))
+                if (GUILayout.Button(library.showPresetRatios ? global::KSP.Localization.Localizer.Format("#PartSculptor_Hide_engine_ratios") : global::KSP.Localization.Localizer.Format("#PartSculptor_Engine_ratios")))
                 {
                     library.QueuePreset(() => library.showPresetRatios = !library.showPresetRatios);
                 }
 
                 GUILayout.EndHorizontal();
                 GUI.enabled = enabled && library.presetsLoaded && library.CanCopyCurrentTank && canSaveName;
-                if (GUILayout.Button("Save current tank as preset"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_current_tank_as_pres")))
                 {
                     library.QueuePreset(library.SaveCurrentTankPreset);
                 }
 
                 GUI.enabled = enabled;
-                GUILayout.Label("Current tank copies the live part's resources and fill percentages, not unsaved setup edits.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Current_tank_copies_the_l"));
                 if (library.showPresetRatios)
                 {
                     if (!RatioScanner.IsReady)
@@ -1220,7 +1220,7 @@ namespace PartSculptor.FuelSwitchConfigurator
 
                     GUILayout.EndScrollView();
                     GUI.enabled = enabled && library.presetsLoaded && RatioScanner.IsReady && library.presetRatio != null && canSaveName;
-                    if (GUILayout.Button("Save engine ratio as preset"))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_engine_ratio_as_pres")))
                     {
                         library.QueuePreset(library.SaveRatioPreset);
                     }
@@ -1228,9 +1228,9 @@ namespace PartSculptor.FuelSwitchConfigurator
                     GUI.enabled = enabled;
                 }
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Filter name/category:");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Filter_name_category"));
                 library.presetFilter = GUILayout.TextField(library.presetFilter);
-                if (GUILayout.Button("Reload library", GUILayout.Width(120)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Reload_library"), GUILayout.Width(120)))
                 {
                     library.QueuePreset(() =>
                     {
@@ -1258,7 +1258,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 library.presetDetailScroll = GUILayout.BeginScrollView(library.presetDetailScroll, GUILayout.Height(190));
                 if (library.selectedPreset == null)
                 {
-                    GUILayout.Label("Select a preset.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_preset"));
                 }
                 else
                 {
@@ -1296,13 +1296,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && editor.HasConfiguration && editor.setups.Count > 0 && library.selectedPreset != null && !library.selectedPreset.group;
-                if (GUILayout.Button("Apply preset"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_preset")))
                 {
                     library.QueuePreset(() => library.ApplySelectedPreset(false));
                 }
 
                 GUI.enabled = enabled && editor.HasConfiguration && editor.setups.Count > 0 && library.selectedPreset != null && !editor.RestrictedEdit;
-                if (GUILayout.Button("Add preset/group as setups"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add_preset_group_as_setup")))
                 {
                     library.QueuePreset(() => library.ApplySelectedPreset(true));
                 }
@@ -1312,7 +1312,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 // Deletion is explicit and confirmed for the selected entry only.
                 var deleteTarget = library.selectedPreset;
                 GUI.enabled = enabled && library.presetsLoaded && deleteTarget != null;
-                if (GUILayout.Button(deleteTarget != null && deleteTarget.group ? "Delete group" : "Delete preset"))
+                if (GUILayout.Button(deleteTarget != null && deleteTarget.group ? global::KSP.Localization.Localizer.Format("#PartSculptor_Delete_group") : global::KSP.Localization.Localizer.Format("#PartSculptor_Delete_preset")))
                 {
                     library.QueuePreset(() => library.RequestDeletePreset(deleteTarget));
                 }
@@ -1323,12 +1323,12 @@ namespace PartSculptor.FuelSwitchConfigurator
                     GUILayout.BeginVertical(GUI.skin.box);
                     GUILayout.Label("Delete " + (deleteTarget.group ? "group " : "preset ") + deleteTarget.category + " / " + deleteTarget.name + "? This cannot be undone.");
                     GUILayout.BeginHorizontal();
-                    if (GUILayout.Button("Confirm delete"))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Confirm_delete")))
                     {
                         library.QueuePreset(() => library.DeletePreset(deleteTarget));
                     }
 
-                    if (GUILayout.Button("Cancel"))
+                    if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")))
                     {
                         library.QueuePreset(() => library.pendingDeletePreset = null);
                     }
@@ -1336,37 +1336,37 @@ namespace PartSculptor.FuelSwitchConfigurator
                     GUILayout.EndHorizontal();
                     GUILayout.EndVertical();
                 }
-                GUILayout.Label("Presets scale to available volume; part-specific mass/cost and switcher metadata are not copied.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Presets_scale_to_availabl"));
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Share file:");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Share_file"));
                 library.presetFile = GUILayout.TextField(library.presetFile, 128);
                 GUILayout.EndHorizontal();
-                GUILayout.Label("Files: KSP/FuelSwitchConfiguratorPresets/");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Files_KSP_FuelSwitchConfi"));
                 GUILayout.BeginHorizontal();
                 GUI.enabled = enabled && library.presetsLoaded;
-                if (GUILayout.Button("Import file"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Import_file")))
                 {
                     library.QueuePreset(() => library.AddPresets(PresetManager.DecodePresets(PresetManager.ReadPresetFile(library.PresetSharePath()))));
                 }
 
-                if (GUILayout.Button("Import clipboard"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Import_clipboard")))
                 {
                     library.QueuePreset(() => library.AddPresets(PresetManager.DecodePresets(GUIUtility.systemCopyBuffer)));
                 }
 
                 GUI.enabled = enabled && library.presetsLoaded && library.presets.Count > 0;
-                if (GUILayout.Button("Export all"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Export_all")))
                 {
                     library.QueuePreset(() => library.ExportPresets(true));
                 }
 
                 GUI.enabled = enabled && library.presetsLoaded && library.selectedPreset != null;
-                if (GUILayout.Button("Export selected"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Export_selected")))
                 {
                     library.QueuePreset(() => library.ExportPresets(false));
                 }
 
-                if (GUILayout.Button("Copy preset"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_preset")))
                 {
                     library.QueuePreset(() => { GUIUtility.systemCopyBuffer = PresetManager.EncodePresets(new[] { library.selectedPreset }); editor.SetStatus("Preset copied.", false); });
                 }
@@ -1379,7 +1379,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 GUILayout.BeginHorizontal();
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit;
-                if (GUILayout.Button("Add"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Add")))
                 {
                     int number = 1;
                     while (editor.setups.Any(x => string.Equals(x.Name, "Tank" + number, StringComparison.OrdinalIgnoreCase)))
@@ -1390,13 +1390,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                     editor.setups.Add(new Setup { Name = "Tank" + number });
                     editor.tab = editor.setups.Count - 1;
                 }
-                if (GUILayout.Button("Duplicate"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Duplicate")))
                 {
                     editor.DuplicateSetup();
                 }
 
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && editor.setups.Count > 1 && !editor.RestrictedEdit;
-                if (GUILayout.Button("Remove"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Remove")))
                 {
                     if (editor.tab == 0)
                     {
@@ -1472,7 +1472,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             {
                 switchersViewport = GUILayout.BeginScrollView(switchersViewport, false, true, GUILayout.ExpandHeight(true));
                 GUILayout.BeginVertical(GUI.skin.box);
-                GUILayout.Label("Part/Capacity", GUI.skin.box, GUILayout.Height(30));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Part_Capacity"), GUI.skin.box, GUILayout.Height(30));
                 var current = editor.setups[editor.tab];
                 double used = editor.Volume.UsedVolume(current);
                 double limit = editor.Volume.SetupLimit(current);
@@ -1489,7 +1489,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.Label(string.Format(CultureInfo.InvariantCulture,
                     "{0} | Tank limit: {1:N1} L | Used: {2:N1} L | {3}",
                     weldedCapacity ? "Existing welded fuel capacity: " + editor.originalVolumeCap.ToString("N1", CultureInfo.InvariantCulture) + " L (no model measurement)" : "Model volume: " + editor.partVolumeLiters.ToString("N1", CultureInfo.InvariantCulture) + " L", limit, used, overflow ? "Over by: +" + (used - limit).ToString("N1", CultureInfo.InvariantCulture) + " L" : "Free: " + Math.Max(0, limit - used).ToString("N1", CultureInfo.InvariantCulture) + " L"), capacityLabel);
-                GUILayout.Label(overflow ? "Overflow: exceeds tank limit by " + (used - limit).ToString("N1", CultureInfo.InvariantCulture) + " L" : aboveTarget ? string.Format(CultureInfo.InvariantCulture, "Above target utilization ({0:P1} vs {1:P1})", used / editor.partVolumeLiters, editor.utilization) : "Within tank limit", capacityLabel);
+                GUILayout.Label(overflow ? "Overflow: exceeds tank limit by " + (used - limit).ToString("N1", CultureInfo.InvariantCulture) + " L" : aboveTarget ? string.Format(CultureInfo.InvariantCulture, "Above target utilization ({0:P1} vs {1:P1})", used / editor.partVolumeLiters, editor.utilization) : global::KSP.Localization.Localizer.Format("#PartSculptor_Within_tank_limit"), capacityLabel);
                 GUI.contentColor = oldContent;
                 DrawCapacityMeter(used, limit);
                 if (editor.volumeProblem.StartsWith("Shared model volume:", StringComparison.Ordinal))
@@ -1504,33 +1504,33 @@ namespace PartSculptor.FuelSwitchConfigurator
                 DrawVolumeOptions(current);
                 GUILayout.EndVertical();
                 GUILayout.BeginVertical(GUI.skin.box);
-                GUILayout.Label("Setups", GUI.skin.box, GUILayout.Height(30));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setups"), GUI.skin.box, GUILayout.Height(30));
                 GUILayout.BeginHorizontal();
                 GUILayout.BeginVertical(GUILayout.Width(190));
-                GUILayout.Label("Setup list (first = stock/list default)");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setup_list_first_stock_li"));
                 GUILayout.BeginHorizontal();
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit && editor.tab > 0;
-                if (GUILayout.Button("Up"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Up")))
                 {
                     editor.MoveSetup(editor.tab - 1);
                 }
 
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit && editor.tab < editor.setups.Count - 1;
-                if (GUILayout.Button("Down"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Down")))
                 {
                     editor.MoveSetup(editor.tab + 1);
                 }
 
                 GUILayout.EndHorizontal();
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit;
-                if (GUILayout.Button("Set as default"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Set_as_default")))
                 {
                     editor.MoveSetup(0);
                 }
 
                 if (editor.EditB9 && !editor.defaultChanged)
                 {
-                    GUILayout.Label("B9: imported default priority retained.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_B9_imported_default_prior"));
                 }
 
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
@@ -1552,30 +1552,30 @@ namespace PartSculptor.FuelSwitchConfigurator
                 current = editor.setups[editor.tab];
                 GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
                 GUILayout.Label("Editing: " + current.Name, GUI.skin.box, GUILayout.Height(24));
-                editor.lockRatios = GUILayout.Toggle(editor.lockRatios, new GUIContent("Lock resource ratios", "Keep the proportions of all resource capacities in this setup when editing a capacity."));
+                editor.lockRatios = GUILayout.Toggle(editor.lockRatios, new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Lock_resource_ratios"), global::KSP.Localization.Localizer.Format("#PartSculptor_Keep_the_proportions_of_a")));
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Setup name", GUILayout.Width(90));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Setup_name"), GUILayout.Width(90));
                 current.Name = GUILayout.TextField(current.Name);
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
-                GUILayout.Label(new GUIContent("Mass delta (t)", "Additional dry mass for this setup in tonnes. Positive increases mass, negative decreases it; blank means no adjustment."));
+                GUILayout.Label(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Mass_delta_t"), global::KSP.Localization.Localizer.Format("#PartSculptor_Additional_dry_mass_for_t")));
                 current.MassAdjustment = TooltipField(current.MassAdjustment, "Additional dry mass for this setup in tonnes. Positive increases mass, negative decreases it; blank means no adjustment.", 85);
-                GUILayout.Label(new GUIContent("Cost delta", "Additional base cost for this setup in funds. Positive increases cost, negative decreases it; blank means no adjustment."));
+                GUILayout.Label(new GUIContent(global::KSP.Localization.Localizer.Format("#PartSculptor_Cost_delta"), global::KSP.Localization.Localizer.Format("#PartSculptor_Additional_base_cost_for_")));
                 current.CostAdjustment = TooltipField(current.CostAdjustment, "Additional base cost for this setup in funds. Positive increases cost, negative decreases it; blank means no adjustment.", 85);
                 GUILayout.EndHorizontal();
                 DrawMassSummary(current);
                 if (current.OriginalTank != null)
                 {
-                    GUILayout.Label("B9 tank-type mass/cost coefficients are retained separately.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_B9_tank_type_mass_cost_co"));
                 }
 
                 if (editor.stock && (!string.IsNullOrWhiteSpace(current.MassAdjustment) || !string.IsNullOrWhiteSpace(current.CostAdjustment)))
                 {
-                    GUILayout.Label("Stock fallback uses resources only; switcher adjustments are not included.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Stock_fallback_uses_resou"));
                 }
 
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("Fill all"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Fill_all")))
                 {
                     historyAction = "Fill all";
                     foreach (var f in current.Fuels)
@@ -1583,7 +1583,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         f.Fill = "100";
                     }
                 }
-                if (GUILayout.Button("Empty all"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Empty_all")))
                 {
                     historyAction = "Empty all";
                     foreach (var f in current.Fuels)
@@ -1595,10 +1595,10 @@ namespace PartSculptor.FuelSwitchConfigurator
                 DrawResourceDisplayOptions();
                 DrawCopyResources(current);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Resource", GUILayout.ExpandWidth(true));
-                GUILayout.Label("Volume", GUILayout.Width(110));
-                GUILayout.Label("Fill %", GUILayout.Width(editor.fillSliders ? 114 : 65));
-                GUILayout.Label("Fill Amt", GUILayout.Width(85));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Resource"), GUILayout.ExpandWidth(true));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Volume"), GUILayout.Width(110));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Fill"), GUILayout.Width(editor.fillSliders ? 114 : 65));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Fill_Amt"), GUILayout.Width(85));
                 GUILayout.Space(16);
                 GUILayout.EndHorizontal();
                 GUILayout.Space(8);
@@ -1617,7 +1617,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         GUI.contentColor = OverflowColor;
                     }
 
-                    GUILayout.Label(new GUIContent((offending ? "! " : "") + f.Name, offending ? "This resource crosses or adds to the tank limit in list order." : ""), GUILayout.ExpandWidth(true));
+                    GUILayout.Label(new GUIContent((offending ? "! " : "") + f.Name, offending ? global::KSP.Localization.Localizer.Format("#PartSculptor_This_resource_crosses_or_") : ""), GUILayout.ExpandWidth(true));
                     GUI.contentColor = rowColor;
                     EditCapacity(current, f);
                     EditFill(f);
@@ -1628,14 +1628,14 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.BeginHorizontal();
                 GUILayout.FlexibleSpace();
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit;
-                if (GUILayout.Button(current.Fuels.Count == 0 ? "Add Resources" : "Change Resources", GUILayout.Width(132)))
+                if (GUILayout.Button(current.Fuels.Count == 0 ? global::KSP.Localization.Localizer.Format("#PartSculptor_Add_Resources") : global::KSP.Localization.Localizer.Format("#PartSculptor_Change_Resources"), GUILayout.Width(132)))
                 {
                     editor.OpenResourcePicker(current);
                 }
 
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio && !editor.RestrictedEdit;
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Apply tank ratio...", GUILayout.Width(140)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply_tank_ratio"), GUILayout.Width(140)))
                 {
 
                     editor.SetStatus("", false);
@@ -1648,7 +1648,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 GUI.enabled = oldEnabled && !editor.pickingResources && !editor.pickingRatio;
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("Save as preset...", GUILayout.Width(132)))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_as_preset"), GUILayout.Width(132)))
                 {
                     editor.requestedPane = EditorPane.Presets;
                 }
@@ -1669,24 +1669,24 @@ namespace PartSculptor.FuelSwitchConfigurator
 
             private void DrawGeneratePane()
             {
-                GUILayout.Label(editor.dropInConfig ? "Drop-in files are saved outside GameData for manual integration." : "Saved patches apply after restarting KSP; current craft is not modified.");
-                GUILayout.Label("Save and copy include all selected output formats, regardless of preview filter.");
+                GUILayout.Label(editor.dropInConfig ? global::KSP.Localization.Localizer.Format("#PartSculptor_Drop_in_files_are_saved_o") : global::KSP.Localization.Localizer.Format("#PartSculptor_Saved_patches_apply_after"));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Save_and_copy_include_all"));
                 DrawReplacementConfirmation();
-                if (GUILayout.Button(editor.dropInConfig ? "Save drop-in config" : "Save ModuleManager patch"))
+                if (GUILayout.Button(editor.dropInConfig ? global::KSP.Localization.Localizer.Format("#PartSculptor_Save_drop_in_config") : global::KSP.Localization.Localizer.Format("#PartSculptor_Save_ModuleManager_patch")))
                 {
                     editor.Run(true);
                 }
 
                 bool enabled = GUI.enabled;
                 GUI.enabled = enabled && editor.part != null && !editor.externalImport && editor.loadedGeneratedPath == null;
-                if (GUILayout.Button("Export"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Export")))
                 {
                     editor.ExportCompletePart();
                 }
 
                 GUI.enabled = enabled;
-                GUILayout.Label("Export creates a complete new PART config in PartSculptor/ExportedParts, using the original model assets.");
-                if (GUILayout.Button("Copy config to clipboard"))
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Export_creates_a_complete"));
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Copy_config_to_clipboard")))
                 {
                     editor.Run(false);
                     if (!string.IsNullOrWhiteSpace(editor.preview))
@@ -1700,14 +1700,14 @@ namespace PartSculptor.FuelSwitchConfigurator
             private void DrawExternalImport()
             {
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("CFG file path", GUILayout.Width(90));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_CFG_file_path"), GUILayout.Width(90));
                 editor.importPath = GUILayout.TextField(editor.importPath);
-                if (GUILayout.Button("Import file"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Import_file")))
                 {
                     editor.ImportExternal(false);
                 }
 
-                if (GUILayout.Button("Import clipboard"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Import_clipboard")))
                 {
                     editor.ImportExternal(true);
                 }
@@ -1715,18 +1715,18 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.EndHorizontal();
                 if (editor.externalImport)
                 {
-                    GUILayout.Label("External configuration: drop-in output only. Select an installed part for patch output.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_External_configuration_dr"));
                 }
 
                 if (editor.loadedGeneratedPath != null)
                 {
-                    GUILayout.Label("Editing saved patch. Check that its original part and module layout are still valid before saving.");
+                    GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Editing_saved_patch_Check"));
                 }
             }
             private void DrawPreview(bool comparison)
             {
                 editor.previewFormat = GUILayout.SelectionGrid(editor.previewFormat, new[] { "All", "Stock", "B9", "Firespitter", "IFS" }, 5);
-                if (GUILayout.Button("Refresh preview"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Refresh_preview")))
                 {
                     editor.Run(false);
                 }
@@ -1748,7 +1748,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 DrawDiffPane("Original", editor.originalConfig, shown, false, ref editor.originalScroll);
                 DrawDiffPane("Generated", shown, editor.originalConfig, true, ref editor.previewScroll);
                 GUILayout.EndHorizontal();
-                GUILayout.Label("Colored lines differ textually; this is not a simulated ModuleManager result.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Colored_lines_differ_text"));
             }
             private void DrawDiffPane(string title, string text, string other, bool added, ref Vector2 position)
             {
@@ -1774,8 +1774,8 @@ namespace PartSculptor.FuelSwitchConfigurator
             }
             private void DrawRatioPicker(int id)
             {
-                GUILayout.Label("Select a mixture. Apply replaces the current setup's resources.");
-                GUILayout.Label("All resources will be filled to 100% of their allocated capacity.");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_a_mixture_Apply_re"));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_All_resources_will_be_fil"));
                 if (!RatioScanner.IsReady)
                 {
                     DrawWarning("Engine ratio scan is not yet available.");
@@ -1817,13 +1817,13 @@ namespace PartSculptor.FuelSwitchConfigurator
                 GUILayout.BeginHorizontal();
                 bool old = GUI.enabled;
                 GUI.enabled = old && editor.selectedRatio != null && editor.Volume.SetupLimit(editor.ratioSetup) > 0;
-                if (GUILayout.Button("Apply"))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Apply")))
                 {
                     editor.ApplyTankRatio();
                 }
 
                 GUI.enabled = old;
-                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.ratioRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(editor.ratioRect))
                 {
                     editor.pickingRatio = false;
                 }
@@ -1835,9 +1835,9 @@ namespace PartSculptor.FuelSwitchConfigurator
 
             private void DrawResourcePicker(int id)
             {
-                GUILayout.Label("Select desired resources, then click OK");
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Select_desired_resources_"));
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("Search", GUILayout.Width(60));
+                GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_Search"), GUILayout.Width(60));
                 editor.resourceSearch = GUILayout.TextField(editor.resourceSearch);
                 GUILayout.EndHorizontal();
                 editor.pickerScroll = GUILayout.BeginScrollView(editor.pickerScroll, GUILayout.Height(395));
@@ -1860,7 +1860,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 GUILayout.EndScrollView();
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("OK") && !editor.RestrictedEdit)
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_WeldIntro_OK")) && !editor.RestrictedEdit)
                 {
                     List<Fuel> resources;
                     if (!editor.Volume.TryAllocateResources(editor.pickerSetup, editor.selectedResources, editor.availableResources, out resources))
@@ -1874,7 +1874,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                         editor.SetStatus("", false);
                     }
                 }
-                if (GUILayout.Button("Cancel") | WindowCloseButton.Draw(editor.pickerRect))
+                if (GUILayout.Button(global::KSP.Localization.Localizer.Format("#PartSculptor_Cancel")) | WindowCloseButton.Draw(editor.pickerRect))
                 {
                     editor.pickingResources = false;
                 }
