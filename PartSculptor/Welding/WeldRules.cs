@@ -218,7 +218,7 @@ namespace PartSculptor
             }
             if (selector == "modulePattern" || selector == "partNamePattern")
             {
-                rule.Pattern = new Regex("\\A" + Regex.Escape(value).Replace("\\*", ".*").Replace("\\?", ".") + "\\z",
+                rule.Pattern = new Regex("\\A" + Regex.Escape(value).Replace("\\*", ".*").Replace("\\?", ".") + "\\z", 
                     RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             }
 

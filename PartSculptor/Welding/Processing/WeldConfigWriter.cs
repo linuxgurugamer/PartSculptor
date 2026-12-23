@@ -94,14 +94,21 @@ namespace PartSculptor
         }
         // Use the literal issue URL and literal \n for paragraphs.
         internal const string WeldIssueUrl = "https://github.com/linuxgurugamer/PartSculptor/issues/new";
-        private const string WeldDescriptionNotice = "This part was welded with GURU tools. Use at your own risk. MacGyver Kerman did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
-            WeldIssueUrl + "\\n" +
-            "and send us a bug report!\\n\\n" +
-            "If you messed this part up you may find it under \\GameData\\PartSculptor\\ExportedPart\\VAB or \\GameData\\PartSculptor\\ExportedPart\\SPH (legacy: \\GameData\\PartSculptor\\Exports) and delete it";
+
+        private static string WeldDescriptionNotice()
+        {
+            return "This part was welded with GURU tools. Use at your own risk. MacGyver Kerman did his best to combine all the parts just right and is trained to stop engineers from welding any parts that don't play well. This is a moving target so if you made something broken please head to\\n" +
+                WeldIssueUrl + "\\n" +  
+                "and send us a bug report!" +
+                "\\n\\n" + 
+                "If you messed this part up you may find it under " +
+                "\\GameData\\PartSculptor\\ExportedPart\\VAB or \\GameData\\PartSculptor\\ExportedPart\\SPH (legacy: \\GameData\\PartSculptor\\Exports)" +  
+                " and delete it";
+        }
         private static string WeldDescription(string original)
         {
-            string text = (original ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");
-            if (text.Contains(WeldDescriptionNotice))
+            string text = (original ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");  
+            if (text.Contains(WeldDescriptionNotice()))
             {
                 return text;
             }
@@ -112,7 +119,7 @@ namespace PartSculptor
                 text = text.Substring(0, previous).TrimEnd();
             }
 
-            return (text.Length == 0 ? "" : text + "\\n\\n") + WeldDescriptionNotice;
+            return (text.Length == 0 ? "" : text + "\\n\\n") + WeldDescriptionNotice();
         }
         internal static string RestoreWeldDescription(string description)
         {
@@ -124,7 +131,7 @@ namespace PartSculptor
             }
 
             string normalized = LocalizationValue(description);
-            return normalized.Contains(WeldDescriptionNotice) ? description : WeldDescription(description).Replace("\\n", "\n");
+            return normalized.Contains(WeldDescriptionNotice()) ? description : WeldDescription(description).Replace("\\n", "\n");
         }
         // Reinsert the required notice after preview edits, without touching other
         // lines or source comments in the ordinary, line-oriented CFG format.

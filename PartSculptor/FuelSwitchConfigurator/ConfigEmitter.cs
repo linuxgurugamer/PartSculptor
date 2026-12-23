@@ -162,6 +162,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
                 return sb.ToString();
             }
+
             // Write a private tank definition per setup, retaining the original tank's
             // non-resource metadata. Do not alter shared B9_TANK_TYPE definitions.
             private static void EmitNode(StringBuilder sb, ConfigNode node, string indent)

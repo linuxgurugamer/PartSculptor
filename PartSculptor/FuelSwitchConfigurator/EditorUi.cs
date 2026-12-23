@@ -564,7 +564,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             private void DrawStatus(float width)
             {
                 string message = StatusText();
-                string compact = message.Replace("\r", "").Replace("\n", " | ");
+                string compact = message.Replace("\r", "").Replace("\n", " | "); 
                 GUIStyle style = new GUIStyle(editor.statusIsWarning ? Styles.warningStyle : GUI.skin.label)
                 {
                     wordWrap = false,

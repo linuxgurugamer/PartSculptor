@@ -40,7 +40,7 @@ namespace PartSculptor.FuelSwitchConfigurator
         {
             public string Name, Capacity, Fill;
             public string CapacityEditText;
-            public Fuel(string n, string c, string fill = "100")
+            public Fuel(string n, string c, string fill = "100") 
             {
                 Name = n;
                 Capacity = c;
@@ -1093,7 +1093,7 @@ namespace PartSculptor.FuelSwitchConfigurator
             int index = gameData >= 0 ? gameData + 1 : 0;
             string modName = index < folders.Length ? folders[index] : "UnknownMod";
             string name = configPartName + "-" + modName + "-fuelSwitchPatch";
-            return new string(name.Select(c => char.IsControl(c) || "<>:\"/\\|?*".IndexOf(c) >= 0 ? '_' : c).ToArray());
+            return new string(name.Select(c => char.IsControl(c) || "<>:\"/\\|?*".IndexOf(c) >= 0 ? '_' : c).ToArray()); 
         }
 
         private const int MaxGeneratedBytes = 16 * 1024 * 1024;
@@ -1419,7 +1419,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 // Reject stale or incompatible metadata instead of silently
                 // regenerating a different patch from it.
                 string regenerated = Emitter.Generate();
-                if (regenerated.Replace("\r\n", "\n") != payload.Replace("\r\n", "\n"))
+                if (regenerated.Replace("\r\n", "\n") != payload.Replace("\r\n", "\n")) 
                 {
                     throw new IOException("Snapshot does not reproduce this patch. Use text editing instead.");
                 }

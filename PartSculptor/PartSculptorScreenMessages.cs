@@ -61,8 +61,8 @@ namespace PartSculptor
 
         private static string Safe(string value)
         {
-            return (value ?? "<null>").Replace("\\", "\\\\")
-                .Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n");
+            return (value ?? "<null>").Replace("\\", "\\\\") 
+                .Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n"); 
         }
     }
 }

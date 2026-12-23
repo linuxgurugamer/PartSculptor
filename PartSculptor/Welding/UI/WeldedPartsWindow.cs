@@ -360,7 +360,7 @@ namespace PartSculptor
                         throw new IOException("Windows PowerShell is unavailable. Restart KSP manually.");
                     }
 
-                    const string script = "$p=Get-Process -Id ([int]$env:PS_RESTART_PID) -ErrorAction SilentlyContinue; " +
+                     string script = "$p=Get-Process -Id ([int]$env:PS_RESTART_PID) -ErrorAction SilentlyContinue; " +
                         "if($p -and -not $p.WaitForExit(120000)){exit 1}; " +
                         "Start-Process -FilePath $env:PS_RESTART_EXE -WorkingDirectory $env:PS_RESTART_ROOT";
                     start = new ProcessStartInfo(powershell, "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(script)));
@@ -368,8 +368,8 @@ namespace PartSculptor
                 else if (Application.platform == RuntimePlatform.LinuxPlayer || Application.platform == RuntimePlatform.OSXPlayer)
                 {
                     // Values are environment variables, not shell source. The timeout prevents a second game if quitting fails.
-                    const string script = "i=0; while kill -0 $PS_RESTART_PID 2>/dev/null; do i=$((i+1)); [ $i -ge 120 ] && exit 1; sleep 1; done; cd \"$PS_RESTART_ROOT\" || exit 1; exec \"$PS_RESTART_EXE\"";
-                    start = new ProcessStartInfo("/bin/sh", "-c \"" + script.Replace("\"", "\\\"") + "\"");
+                     string script = "i=0; while kill -0 $PS_RESTART_PID 2>/dev/null; do i=$((i+1)); [ $i -ge 120 ] && exit 1; sleep 1; done; cd \"$PS_RESTART_ROOT\" || exit 1; exec \"$PS_RESTART_EXE\"";
+                    start = new ProcessStartInfo("/bin/sh", "-c \"" + script.Replace("\"", "\\\"") + "\"");  
                 }
                 else
                 {

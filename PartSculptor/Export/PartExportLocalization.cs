@@ -24,7 +24,7 @@ namespace PartSculptor
         }
         internal static string LocalizationValue(string value)
         {
-            return (value ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n");
+            return (value ?? "").Replace("\r\n", "\\n").Replace("\r", "\\n").Replace("\n", "\\n"); 
         }
         internal static void WriteLocalizedPartConfig(string folder, string name, string text, string title = null, string description = null)
         {
@@ -41,6 +41,7 @@ namespace PartSculptor
             text = SetPartDisplayField(text, "description", descriptionKey);
             File.WriteAllText(Path.Combine(folder, "part.cfg"), text, new UTF8Encoding(false));
         }
+
         // New files are not yet registered with KSP's localizer during live compilation or export management.
         internal static string ResolveExportLocalization(string folder, string value)
         {

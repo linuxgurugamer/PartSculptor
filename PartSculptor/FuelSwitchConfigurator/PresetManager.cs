@@ -163,6 +163,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     !value.Contains("//") && !value.Contains("{") && !value.Contains("}") &&
                     !value.Contains("=") && !value.Any(char.IsControl);
             }
+
             private static string RequiredPresetValue(ConfigNode node, string key)
             {
                 string[] values = node.GetValues(key);

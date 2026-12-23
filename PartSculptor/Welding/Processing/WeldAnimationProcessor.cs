@@ -324,7 +324,7 @@ namespace PartSculptor
 
             return aliases.Count == 1 ? aliases[0] : null;
         }
-        private static List<WeldAnimationBinding> ResolveWeldAnimationBindings(WeldSource source, ConfigNode module, out string actualName, string field = "animationName")
+        private static List<WeldAnimationBinding> ResolveWeldAnimationBindings(WeldSource source, ConfigNode module, out string actualName, string field = "animationName") 
         {
             string requested = module.GetValue(field);
             actualName = requested;

@@ -54,8 +54,8 @@ namespace PartSculptor
             // A literal // in a CFG value can start a comment. Decode the tokens
             // only after KSP has loaded/localized the text. Support either form of newline.
             return KSP.Localization.Localizer.Format(tag)
-                .Replace("[[slash]]", "/").Replace("[[backslash]]", "\\")
-                .Replace("\\n", "\n").Replace("<bold>", "<b>").Replace("</bold>", "</b>");
+                .Replace("[[slash]]", "/").Replace("[[backslash]]", "\\") 
+                .Replace("\\n", "\n").Replace("<bold>", "<b>").Replace("</bold>", "</b>"); 
         }
         private static void OpenWeldIntro(ModulePartSculptor module, Part anchor)
         {
@@ -1385,7 +1385,7 @@ namespace PartSculptor
 
                         using (new GUILayout.HorizontalScope())
                         {
-                            const string openLabel = "Open Fuel Switch Configurator",
+                            string openLabel = "Open Fuel Switch Configurator",
                                 refreshLabel = "Refresh current configuration";
                             float actionWidth, actionHeight;
                             var actionStyle = WeldActionStyle(openLabel, refreshLabel, out actionWidth, out actionHeight);
@@ -2351,7 +2351,7 @@ namespace PartSculptor
             internal WeldReportPreview(WeldPlan draft)
             {
                 report = WeldPlanReport.Format(draft);
-                lines = report.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
+                lines = report.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'); 
                 style = Styles.weldPlanReportPreviewStyle;
                 lineHeight = Mathf.Max(1f, Mathf.Ceil(style.CalcSize(new GUIContent("Ag")).y) + 2f);
                 GUIContent content = new GUIContent();
