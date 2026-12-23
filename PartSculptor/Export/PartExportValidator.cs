@@ -91,13 +91,37 @@ namespace PartSculptor
                     throw new InvalidOperationException("Keep " + key + " = 1; the model is already scaled.");
                 }
             }
-            foreach (var module in cfg.GetNodes("MODULE"))
+            // TEMPORARY diagnostic: report every malformed module in the export.
+            var modules = cfg.GetNodes("MODULE");
+            var moduleErrors = new System.Text.StringBuilder();
+            for (int i = 0; i < modules.Length; ++i)
             {
-                string type = module.GetValue("name");
-                if (string.IsNullOrEmpty(type) || module.GetValues("name").Length != 1)
+                var module = modules[i];
+                string[] names = module.GetValues("name");
+                // Identical duplicate names are harmless for validation; conflicting names are not.
+                bool validName = names.Length > 0 && !string.IsNullOrWhiteSpace(names[0]);
+                for (int j = 1; validName && j < names.Length; ++j)
                 {
-                    throw new InvalidOperationException("Each MODULE needs one name.");
+                    validName = string.Equals(names[0], names[j], StringComparison.Ordinal);
                 }
+                if (!validName)
+                {
+                    moduleErrors.AppendLine();
+                    moduleErrors.AppendLine("MODULE #" + (i + 1) + " of " + modules.Length +
+                        ": " + names.Length + " name value(s).");
+                    for (int j = 0; j < names.Length; ++j)
+                    {
+                        moduleErrors.AppendLine("  name #" + (j + 1) + " = [" + names[j] + "]");
+                    }
+                    moduleErrors.AppendLine("Complete MODULE configuration:");
+                    moduleErrors.AppendLine(module.ToString());
+                }
+            }
+            if (moduleErrors.Length != 0)
+            {
+                string details = "Each MODULE needs one name. Exported part: " + name + "\n" + moduleErrors;
+                UnityEngine.Debug.LogError("[PartSculptor] " + details);
+                throw new InvalidOperationException(details);
             }
             double mass;
             return cfg.GetValues("mass").Length != 1 || !double.TryParse(cfg.GetValue("mass"), NumberStyles.Float, CultureInfo.InvariantCulture, out mass) || !(mass > 0) || double.IsInfinity(mass)

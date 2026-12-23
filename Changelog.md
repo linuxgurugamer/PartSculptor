@@ -1,5 +1,11 @@
 Changelog
 
+0.0.7.65 (2026-12-23)
+	Allow identical nonblank duplicate MODULE names during export validation; retain detailed errors for conflicting or missing names.
+
+0.0.7.64 (2026-12-23)
+	Temporarily include complete malformed MODULE details in export validation errors and KSP.log.
+
 0.0.7.63 (2026-12-21)
 	Bold fuel capacity errors and add eight pixels above the resource list.
 
