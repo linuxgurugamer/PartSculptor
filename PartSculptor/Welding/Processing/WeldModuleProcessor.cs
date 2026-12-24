@@ -460,7 +460,7 @@ namespace PartSculptor
         // original module slots still exist for matching and diagnostics.
         private static void PrepareWeldSolarConfigs(WeldSource source, bool removeFunctionality, bool freezeSolar)
         {
-            if (removeFunctionality || !freezeSolar)
+            if (removeFunctionality || !freezeSolar || SolarForShow(source.Part))
             {
                 return;
             }
@@ -507,6 +507,10 @@ namespace PartSculptor
                     continue;
                 }
 
+                if (SolarForShow(source.Part))
+                {
+                    continue;
+                }
                 var modules = WeldConfigModules(source.Config).Where(IsWeldNonTrackingSolar).ToArray();
                 var live = WeldInstanceLiveModules(source.Part, source.InstanceIgnores).OfType<ModuleDeployableSolarPanel>().Where(WeldRules.IsSolarController).ToArray();
                 if (modules.Length == 0 && live.Length == 0)

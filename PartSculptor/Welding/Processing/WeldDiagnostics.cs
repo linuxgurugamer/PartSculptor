@@ -53,7 +53,8 @@ namespace PartSculptor
         // Defer selection changes to Layout so the warning controls remain stable.
         private static void DrawWarningDeselection(string label, HashSet<Part> affected, GUIStyle wrap)
         {
-            HashSet<Part> removable = new HashSet<Part>(affected.Where(p => p != null && p != session.ReferencePart && session.SelectedParts.Contains(p)));
+            var effective = EffectiveWeldSelection();
+            HashSet<Part> removable = new HashSet<Part>(affected.Where(p => p != null && p != session.ReferencePart && session.SelectedParts.Contains(p) && effective.Contains(p)));
             bool enabled = GUI.enabled;
             GUI.enabled = enabled && removable.Count != 0;
             if (GUILayout.Button(label + " (" + removable.Count + ")", Styles.buttonWrap))
@@ -79,16 +80,37 @@ namespace PartSculptor
                 return;
             }
 
-            HashSet<Part> previous = new HashSet<Part>(session.SelectedParts);
-            session.SelectedParts.ExceptWith(requestedWarningDeselection.Where(p => p != session.ReferencePart));
+            var requested = requestedWarningDeselection;
             requestedWarningDeselection = null;
-            UpdateWeldSelection(previous);
-            if (!previous.SetEquals(session.SelectedParts))
+            var previous = new HashSet<Part>(session.SelectedParts);
+            try
             {
+                Debug.Log("PartSculptor: bulk deselection begin; requested=" + requested.Count);
+                session.SelectedParts.ExceptWith(requested.Where(p => p != null && p != session.ReferencePart).ToArray());
+                if (previous.SetEquals(session.SelectedParts)) return;
+                // Do not rebuild the warning tree or plan from the deselection handler.
+                selectionView = null;
+                session.Invalidate();
                 ClearPreview();
                 confirmWeldWarning = false;
                 failed = false;
-                status = "Deselected " + (previous.Count - session.SelectedParts.Count) + " part(s), including any disconnected branches. Review the new selection.";
+                requestedWeldTab = WeldTab.PartSelection;
+                weldModulesDirty = weldCacheDirty = true;
+                nextWeldDirtyRefresh = Time.realtimeSinceStartup + WeldDirtyRefreshInterval;
+                nextWeldRefresh = nextWeldDirtyRefresh;
+                DeferWeldTextBuild();
+                status = "Deselected " + (previous.Count - session.SelectedParts.Count) + " part(s). Review the connected selection.";
+                Debug.Log("PartSculptor: bulk deselection queued refresh; remaining=" + session.SelectedParts.Count);
+            }
+            catch (Exception ex)
+            {
+                session.SelectedParts.Clear();
+                session.SelectedParts.UnionWith(previous.Where(p => p != null));
+                selectionView = null;
+                weldModulesDirty = weldCacheDirty = true;
+                session.Invalidate();
+                status = "Bulk deselection failed; selection restored. See KSP.log.";
+                Debug.LogError("PartSculptor: bulk deselection failed: " + ex);
             }
         }
 
@@ -104,7 +126,8 @@ namespace PartSculptor
             }
             // Informational warnings and warnings involving the fixed reference cannot
             // participate in bulk deselection, including grouped warnings.
-            affected = affected?.ToArray();
+            var effective = EffectiveWeldSelection();
+            affected = affected?.Where(p => p != null && effective.Contains(p)).ToArray();
             if (!allowDeselection || affected == null || toggledParts == null ||
                 affected.Contains(session.ReferencePart) || !affected.Any(p => p != null && session.SelectedParts.Contains(p)))
             {
@@ -147,7 +170,7 @@ namespace PartSculptor
 
             if (selected && affected != null && toggledParts != null)
             {
-                toggledParts.UnionWith(affected.Where(p => p != null && session.SelectedParts.Contains(p)));
+                toggledParts.UnionWith(affected.Where(p => p != null && session.SelectedParts.Contains(p) && effective.Contains(p)));
             }
         }
         private static string WarningPanelText(string message)
@@ -189,7 +212,8 @@ namespace PartSculptor
                 foreach (var part in affected)
                 {
                     WeldPartPlan entry;
-                    if (part == null || !session.Plan.PartLookup.TryGetValue(part, out entry))
+                    if (part == null || !session.Plan.PartLookup.TryGetValue(part, out entry) ||
+                        (!entry.Included && !entry.IsReferencePart && code.StartsWith("red:", StringComparison.Ordinal) && code != "red:compound-choice" && code != "red:separator-choice"))
                     {
                         continue;
                     }
@@ -206,6 +230,11 @@ namespace PartSculptor
                 }
             }
 
+            if (affected != null && affected.Any() && item.AffectedParts.Count == 0 && item.Severity == WeldSeverity.Error &&
+                code != "red:compound-choice" && code != "red:separator-choice")
+            {
+                return;
+            }
             if (item.AffectedParts.Count == 1)
             {
                 item.Part = item.AffectedParts[0];
@@ -232,6 +261,10 @@ namespace PartSculptor
                 .Select(d => d.Message), StringComparer.Ordinal);
             foreach (var error in weldModuleErrors)
             {
+                if (!session.Plan.Modules.Any(m => m.Owner.Included && m.ParticipatesInValidation && m.ModuleName == error.Key))
+                {
+                    continue;
+                }
                 if (visible.Add(error.Value))
                 {
                     RecordDiagnostic("red:module-error:" + error.Key, error.Value,
@@ -252,7 +285,7 @@ namespace PartSculptor
             foreach (var row in weldModules.Parts)
             {
                 WeldPartPlan part;
-                if (!session.Plan.PartLookup.TryGetValue(row.Part, out part))
+                if (!session.Plan.PartLookup.TryGetValue(row.Part, out part) || !part.Included)
                 {
                     continue;
                 }
@@ -796,7 +829,7 @@ namespace PartSculptor
             if ((features & WeldFeatures.ConfigModules) != 0)
             {
                 messages.Add(removeFunctionality ? "Functional module definitions will be removed." :
-                    "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips, ModuleLight clips and linked cargo bays are experimental. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
+                    "Functional module definitions are retained (duplicate engine-part modules and selected stock modules are consolidated), but may not work. EFFECTS config definitions are copied; ModuleAnimateGeneric transform clips and linked cargo bays are experimental. Light animations are copied from the original model when supported; otherwise automatic dimming is used. Other animation clips and embedded effects are not exported; named transforms, node IDs, module dependencies and mass/cost modifiers may need manual fixes.");
             }
 
             if ((features & WeldFeatures.RuntimeModules) != 0)
@@ -900,12 +933,12 @@ namespace PartSculptor
                 {
                     foreach (var m in definitions.Where(m => IsUnsupportedWeldDeployable(m) && !FrozenSolarConfig(part, m, freezeSolar)))
                     {
-                        errors[m.GetValue("name")] = WeldDeployableError;
+                        errors[m.GetValue("name")] = "Unsupported deployable on " + part.partInfo.name + ": " + m.GetValue("name") + "\n" + m.ToString();
                     }
 
                     foreach (var m in live.Where(m => UnsupportedLiveDeployable(m, freezeSolar)))
                     {
-                        errors[m.moduleName] = WeldDeployableError;
+                        errors[m.moduleName] = "Unsupported live deployable on " + part.partInfo.name + ": " + m.moduleName;
                     }
                 }
                 string solarError = freezeSolar ? FrozenSolarError(part, ignores) : null;
@@ -2323,6 +2356,8 @@ namespace PartSculptor
 
                 GeometryLog.Info("[weld-light] settled switch; part=" + part.name + "; moduleID=" + light.moduleID +
                     "; isOn=" + light.isOn + "; castLight=" + light.castLight + "; useAutoDim=" + light.useAutoDim +
+                    "; useAnimationDim=" + light.useAnimationDim + "; animationName=" + light.animationName +
+                    "; highlight=" + part.HighlightActive +
                     "; colorChanger=" + light.colorChanger + "; renderer=" + light.lightMeshRendererName +
                     "; lights=" + string.Join(", ", details.ToArray()));
             }

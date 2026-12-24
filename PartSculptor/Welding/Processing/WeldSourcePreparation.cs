@@ -450,7 +450,7 @@ namespace PartSculptor
                 {
                     foreach (var module in WeldConfigModules(source.Config).ToArray())
                     {
-                        if (!IsWeldJettison(module))
+                        if (SolarForShow(p) || !IsWeldJettison(module))
                         {
                             source.Config.RemoveNode(module);
                         }
@@ -539,10 +539,15 @@ namespace PartSculptor
                 throw new InvalidOperationException(WeldParachuteError);
             }
 
-            if (!removeFunctionality && result.Any(source => HasWeldDeployable(source.Part, freezeSolar, ignoredInstances) ||
-                WeldConfigModules(source.Config).Any(IsUnsupportedWeldDeployable)))
+            if (!removeFunctionality && result.Any(source => !HasWeldVisualOnlyPart(source.Part) &&
+                (HasWeldDeployable(source.Part, freezeSolar, ignoredInstances) ||
+                WeldConfigModules(source.Config).Any(IsUnsupportedWeldDeployable))))
             {
-                throw new InvalidOperationException(WeldDeployableError);
+                var details = result.Where(source => !HasWeldVisualOnlyPart(source.Part))
+                    .Select(source => new { Source = source, Modules = WeldConfigModules(source.Config).Where(IsUnsupportedWeldDeployable).ToArray(), Live = WeldInstanceLiveModules(source.Part, ignoredInstances).Where(m => UnsupportedLiveDeployable(m, freezeSolar)).Select(m => m.moduleName).ToArray() })
+                    .Where(x => x.Modules.Length != 0 || x.Live.Length != 0)
+                    .Select(x => x.Source.Part.partInfo.name + ": live=" + string.Join(", ", x.Live) + "\n" + string.Join("\n", x.Modules.Select(m => m.ToString()).ToArray()));
+                throw new InvalidOperationException(WeldDeployableError + "\n" + string.Join("\n", details.ToArray()));
             }
             // Also check the actual chosen config basis, including raw conditional MODULE nodes.
             string configuredControlLimit = removeFunctionality ? null :
@@ -584,7 +589,7 @@ namespace PartSculptor
             // controllers after module consolidation and dependency resolution.
             foreach (var source in result)
             {
-                source.OwnedAnimationGroups.RemoveAll(group => !RetainWeldConfigModule(source, group.Module));
+                source.OwnedAnimationGroups.RemoveAll(group => HasWeldVisualOnlyPart(source.Part) || !RetainWeldConfigModule(source, group.Module));
             }
             // General module consolidation changes the absolute engine slots.
             PlanWeldThrustProviderIndices(result, removeFunctionality);

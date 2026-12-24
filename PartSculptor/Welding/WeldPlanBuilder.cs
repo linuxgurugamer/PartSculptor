@@ -489,6 +489,7 @@ namespace PartSculptor
 
             Check(plan, "SOURCE003", () => Exporter.CompleteWeldSources(plan.Sources, false,
                 session.RemoveFunctionality, session.FreezeSolarPanels));
+            RecordLightAnimationOmissions(plan);
             if (plan.HasErrors)
             {
                 // Preserve per-part snapshots but keep incomplete mappings out of later stages.
@@ -528,6 +529,22 @@ namespace PartSculptor
                 }
             }
             Exporter.RecordModuleBindings(plan);
+        }
+
+        private static void RecordLightAnimationOmissions(WeldPlan Plan)
+        {
+            foreach (var module in Plan.Modules)
+            {
+                var source = module.Owner.Source;
+                if (source == null || !source.InstanceModules.TryGetValue(module.InstanceKey, out var node) ||
+                    !source.LightAnimationOmissions.TryGetValue(node, out var animation))
+                    continue;
+
+                animation.Owner = module.Owner;
+                animation.Consumers.Add(module);
+                module.Animations.Add(animation);
+                Plan.Animations.Add(animation);
+            }
         }
 
         private static void UpdateModuleAudit(WeldPlan plan)
@@ -607,6 +624,27 @@ namespace PartSculptor
             foreach (var source in plan.Sources)
             {
                 var owner = plan.PartLookup[source.Part];
+                if (!owner.Included || owner.Action == WeldPartAction.VisualOnly)
+                {
+                    source.OwnedAnimationGroups.Clear();
+                    continue;
+                }
+                foreach (var fallback in source.LightAnimationOmissions.Values.Where(a => a.NonAnimationFallback))
+                {
+                    var controller = fallback.Consumers.FirstOrDefault(m => m.ProducesModule);
+                    if (controller == null || !WeldRules.WarnNotice(controller.ModuleName))
+                        continue;
+                    plan.AddDiagnostic(new WeldDiagnostic
+                    {
+                        Severity = WeldSeverity.Warning,
+                        Code = "LIGHTANIM001",
+                        Part = owner,
+                        Module = controller,
+                        ModuleName = controller.ModuleName,
+                        CanDeselectPart = !owner.IsReferencePart,
+                        Message = "Source #" + owner.SourceId + " — light animation replaced by non-animation light control: " + fallback.OmissionReason
+                    });
+                }
                 foreach (var group in source.OwnedAnimationGroups.ToArray())
                 {
                     WeldAnimationPlan animation = new WeldAnimationPlan
@@ -656,7 +694,22 @@ namespace PartSculptor
                     try
                     {
                         // Keep the exact validated keyframes for the model writer.
-                        var samples = StaticMuWriter.SampleWeldGroup(plan.Sources, group);
+                        bool inactiveOnly;
+                        bool allowInactive = controller.ModuleName == "ModuleAnimateGeneric" &&
+                            animation.Consumers.All(c => c == controller) &&
+                            !plan.Modules.Any(m => m != controller && m.ProducesModule && m.Dependencies.Contains(controller));
+                        var samples = StaticMuWriter.SampleWeldGroup(plan.Sources, group, allowInactive, out inactiveOnly);
+                        if (inactiveOnly && samples.Count == 0)
+                        {
+                            source.OwnedAnimationGroups.Remove(group);
+                            animation.Include = false;
+                            animation.OmissionReason = "Animation affects only inactive variant geometry.";
+                            removedDrivers.Add(group.Module);
+                            controller.Action = controller.RecommendedAction = WeldModuleAction.Remove;
+                            controller.Reason = "Animation affects only inactive variant geometry.";
+                            controller.OutputConfig = null;
+                            continue;
+                        }
                         // Only omit the optional visual when every binding was empty.
                         // Sampling errors and invalid targets still block the weld.
                         if (samples.Count == 0 && Exporter.IsAnimatedWeldRcs(group.Module))
@@ -668,10 +721,7 @@ namespace PartSculptor
 
                             source.OwnedAnimationGroups.Remove(group);
                             animation.Include = false;
-                            foreach (var consumer in animation.Consumers)
-                            {
-                                consumer.Animations.Remove(animation);
-                            }
+                            animation.OmissionReason = "RCS animation has no exportable curves.";
 
                             if (Exporter.IsRcsAnimationDriver(controller.ModuleName))
                             {
@@ -729,6 +779,7 @@ namespace PartSculptor
                     catch (InvalidOperationException ex)
                     {
                         animation.Include = false;
+                        animation.OmissionReason = ex.Message;
                         plan.AddDiagnostic(new WeldDiagnostic
                         {
                             Severity = WeldSeverity.Error,
@@ -758,6 +809,7 @@ namespace PartSculptor
                     {
                         Error(plan, "ANIM002", "Unresolved animation path " + curve.Path, animation.Owner);
                         animation.Include = false;
+                        animation.OmissionReason = "Unresolved animation path " + curve.Path;
                         break;
                     }
                 }

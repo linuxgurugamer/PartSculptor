@@ -65,6 +65,7 @@ namespace PartSculptor
         internal bool UseOriginalConfig = true;
         internal bool SaveAsSubassembly, RemoveFunctionality, KeepIVAAndCrew;
         internal bool FreezeSolarPanels, SumInventories;
+        internal bool IncludeSolarForShow;
         internal bool? IncludeSeparators;
         internal bool? IncludeCompoundParts;
         internal bool KeepSeparators => IncludeSeparators == true;

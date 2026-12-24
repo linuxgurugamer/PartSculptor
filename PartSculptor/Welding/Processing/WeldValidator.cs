@@ -258,7 +258,7 @@ namespace PartSculptor
             }
 
             if (part.Modules != null && part.Modules.Cast<PartModule>().Any(m =>
-                WeldRules.IsSolarController(m) && !IsSupportedWeldSolar(m, freezeSolar)))
+                (m is ModuleDeployableSolarPanel || WeldRules.IsSolarController(m)) && !IsSupportedWeldSolar(m, freezeSolar)))
             {
                 return true;
             }
@@ -448,12 +448,17 @@ namespace PartSculptor
             }
         }
         // Only stock solar controllers with explicit non-tracking configuration are allowed.
-        internal const string WeldDeployableError = "Tracking solar panels require the animated solar panel static option and full extension. Other deployable-part controllers are not supported. Non-tracking ModuleDeployableSolarPanel is allowed experimentally. Keep other deployables separate, or choose a static snapshot (no working deployment or solar generation from these modules).";
+        internal const string WeldDeployableError = "Unsupported functional deployable controller. Tracking solar panels require static conversion and full extension, or solar inclusion for show. Other deployables must remain separate or be included in a static snapshot.";
+        private static bool ValidWeldModuleName(ConfigNode module)
+        {
+            var names = module.GetValues("name");
+            return names.Length > 0 && !string.IsNullOrWhiteSpace(names[0]) && names.All(n => string.Equals(n, names[0], StringComparison.Ordinal));
+        }
         private static bool IsWeldNonTrackingSolar(ConfigNode module)
         {
             string[] tracking = module.GetValues("isTracking");
             bool value;
-            return module.GetValues("name").Length == 1 && WeldRules.IsSolar(module.GetValue("name")) &&
+            return ValidWeldModuleName(module) && WeldRules.IsSolar(module.GetValue("name")) &&
                 tracking.Length == 1 && bool.TryParse(tracking[0], out value) && !value;
         }
         private static bool IsUnsupportedWeldDeployable(ConfigNode module)
@@ -496,9 +501,14 @@ namespace PartSculptor
             return WeldRules.IsSeparator(p);
         }
         // Only Separator participates in the existing include/remove choice.
+        internal static bool SolarForShow(Part p)
+        {
+            return p != null && WeldedPartExportWindow.session.IncludeSolarForShow && HasUnsupportedWeldSolar(p, false);
+        }
+
         internal static bool HasWeldVisualOnlyPart(Part p)
         {
-            return HasWeldSeparator(p) || WeldRules.VisualOnlyReason(p) != null;
+            return HasWeldSeparator(p) || WeldRules.VisualOnlyReason(p) != null || SolarForShow(p);
         }
 
         internal static void ValidateWeldDecoupleConfig(ConfigNode cfg)
@@ -517,7 +527,7 @@ namespace PartSculptor
         {
             if (cfg != null && WeldConfigModules(cfg).Any(IsUnsupportedWeldDeployable))
             {
-                throw new InvalidOperationException(WeldDeployableError);
+                throw new InvalidOperationException(WeldDeployableError + "\nRemaining MODULE definitions:\n" + string.Join("\n", WeldConfigModules(cfg).Where(IsUnsupportedWeldDeployable).Select(m => m.ToString()).ToArray()));
             }
         }
         internal static void ValidateWeldDeployableConfig(string text)
@@ -844,6 +854,17 @@ namespace PartSculptor
                 }
             }
 
+            // Light clips are independent by moduleID, even on identical parts.
+            // A valid global set of clip names is not enough if two lights are swapped.
+            foreach (var group in sources.SelectMany(s => s.OwnedAnimationGroups).Where(g => IsWeldLightModule(g.Module)))
+            {
+                string id = group.Source.MergedDefinitions[group.Module].GetValue("moduleID");
+                var matching = modules.Where(m => IsWeldLightModule(m) && m.GetValue("moduleID") == id).ToArray();
+                if (matching.Length != 1 || matching[0].GetValues("moduleID").Length != 1 ||
+                    matching[0].GetValues("animationName").Length != 1 || matching[0].GetValue("animationName") != group.Name)
+                    throw new InvalidOperationException("Weld light animation binding changed for '" + id + "'. Reset to generated light bindings.");
+            }
+
             var animationGroups = modules.Where(IsWeldAnimationGroup).ToArray();
             var expectedGroups = sources.SelectMany(source => WeldConfigModules(source.Config)
                 .Where(m => IsWeldAnimationGroup(m) && source.MergedDefinitions.ContainsKey(m))
@@ -883,7 +904,7 @@ namespace PartSculptor
                 .Select(m => CopyWeldEngineModule(source, m).GetValue("seatPivotName"))).ToArray();
             HashSet<string> seatNames = new HashSet<string>(seats.Select(m => m.GetValue("seatPivotName")), StringComparer.Ordinal);
             if (seats.Length != expectedSeats.Length || seatNames.Count != seats.Length ||
-                seats.Any(m => m.GetValues("name").Length != 1 || m.GetValues("seatPivotName").Length != 1 || string.IsNullOrEmpty(m.GetValue("seatPivotName"))) ||
+                seats.Any(m => !ValidWeldModuleName(m) || m.GetValues("seatPivotName").Length != 1 || string.IsNullOrEmpty(m.GetValue("seatPivotName"))) ||
                 !seatNames.SetEquals(expectedSeats))
             {
                 throw new InvalidOperationException("Weld KerbalSeat bindings were changed in the config preview. Reset to generated seat pivots.");

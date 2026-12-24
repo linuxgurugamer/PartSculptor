@@ -72,6 +72,8 @@
     <Compile Include="Export\Morphed\MorphedPartExportWindow.cs" />
     <Compile Include="Export\ExportConfigPreview.cs" />
     <Compile Include="MuWriter\StaticMuWriter.Animations.cs" />
+    <Compile Include="MuWriter\MuAnimationReader.cs" />
+    <Compile Include="Welding\Processing\WeldLightAnimationReader.cs" />
     <Compile Include="MuWriter\StaticMuWriter.Colliders.cs" />
     <Compile Include="MuWriter\StaticMuWriter.Generated.cs" />
     <Compile Include="MuWriter\StaticMuWriter.Hierarchy.cs" />

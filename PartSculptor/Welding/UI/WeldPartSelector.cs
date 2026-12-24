@@ -347,7 +347,7 @@ namespace PartSculptor
                 return session.IncludeCompoundParts == true ? " [Appearance only]" : " [Choose in Weld Settings]";
             }
 
-            if (WeldRules.VisualOnlyReason(p) != null)
+            if (WeldRules.VisualOnlyReason(p) != null || WeldedPartExporter.SolarForShow(p))
             {
                 return " [Appearance only]";
             }
@@ -595,7 +595,7 @@ namespace PartSculptor
             string excludedRule = WeldRules.ExcludedModule(p);
             return excludedRule != null
                 ? "Excluded by Rules.cfg: " + excludedRule
-                : HasUnsupportedWeldSolar(p, freezeSolar) ? "Solar panel" : null;
+                : !SolarForShow(p) && HasUnsupportedWeldSolar(p, freezeSolar) ? "Solar panel" : null;
         }
         // Only reciprocal, live editor parent/child links count as connected.
         // includeExcluded is for displaying the physical vessel graph only.

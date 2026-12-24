@@ -1,5 +1,29 @@
 Changelog
 
+0.0.7.73 (2026-12-23)
+	Refresh verified animated light lens emissive overrides from actual lamp output while preserving authored clips and stock highlighting. Record exact welded renderer paths and highlight-aware diagnostics.
+
+0.0.7.72 (2026-12-23)
+	Accept bare authored MU material bindings such as _EmissiveColor.r on stock lights, preserving the original property. Show omitted and unsupported animation reasons under each source module in the weld report.
+
+0.0.7.71 (2026-12-23)
+	Preserve ModuleLight animation names and authored MU light, material and transform curves using managed reading; keep native light sampling disabled and report any fallback.
+
+0.0.7.70 (2026-12-23)
+	Omit independent generic animations with demonstrated inactive-only transform motion; log empty animation targets and variant.
+
+0.0.7.69 (2026-12-23)
+	Temporarily bypass native light animation sampling using existing light control fallback; identify unsupported deployable parts and modules.
+
+0.0.7.68 (2026-12-23)
+	Guard animation bindings and sample material ownership; log sample frames; exclude visual-only animation groups and identify remaining deployable controllers.
+
+0.0.7.67 (2026-12-23)
+	Exclude visual-only solar sources from functional deployable checks; defer bulk deselection refresh and return to Part Selection.
+
+0.0.7.66 (2026-12-23)
+	Add visual-only solar inclusion, filter excluded-part errors, and guard bulk deselection.
+
 0.0.7.65 (2026-12-23)
 	Allow identical nonblank duplicate MODULE names during export validation; retain detailed errors for conflicting or missing names.
 

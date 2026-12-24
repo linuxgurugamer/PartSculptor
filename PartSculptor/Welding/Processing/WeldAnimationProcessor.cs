@@ -543,6 +543,76 @@ namespace PartSculptor
 
             return true;
         }
+        // Opt in only the exact animation target that has retained authored emissive
+        // curves. The runtime can then repair a stale highlight override without
+        // trying to animate arbitrary meshes or a competing color controller.
+        private static bool SetWeldAnimatedLightEmissionRefresh(ConfigNode Config, ConfigNode Marker,
+            List<WeldSource> Sources, bool RemoveFunctionality)
+        {
+            var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (!RemoveFunctionality)
+            {
+                foreach (var source in Sources)
+                {
+                    foreach (var group in source.OwnedAnimationGroups.Where(g => IsWeldLightModule(g.Module)))
+                    {
+                        if (!source.MergedDefinitions.TryGetValue(group.Module, out var definition) ||
+                            !WeldBool(definition, "useAnimationDim", false) || !WeldBool(definition, "castLight", true) ||
+                            !string.IsNullOrEmpty(definition.GetValue("colorChanger")))
+                            continue;
+
+                        var targets = group.Bindings.Where(b => b.AuthoredLightCurves != null)
+                            .SelectMany(b => b.AuthoredLightCurves)
+                            .Where(b => b.Curve.Type == 1 && MuAnimationReader.MaterialPropertyName(b.Curve.Property) == "_EmissiveColor")
+                            .Select(b => b.Target).Distinct().ToArray();
+                        // Resolve the exact animation target, not ModuleLight's
+                        // optional renderer-name field (which may be inferred).
+                        if (targets.Length != 1 || targets[0] == null ||
+                            !source.TransformMap.TryGetValue(targets[0], out var mapping) ||
+                            !mapping.Include || string.IsNullOrEmpty(mapping.OutputPath))
+                            continue;
+
+                        var renderer = targets[0].GetComponent<MeshRenderer>();
+                        if (renderer == null || WeldConfigModules(source.Config).Any(m =>
+                            m.GetValue("name") == "ModuleColorChanger" && WeldColorRenderers(source, m).Any(r => r == renderer)))
+                            continue;
+
+                        string id = definition.GetValue("moduleID");
+                        var final = WeldConfigModules(Config).Where(m => IsWeldLightModule(m) &&
+                            m.GetValue("moduleID") == id).ToArray();
+                        if (string.IsNullOrEmpty(id) || final.Length != 1 ||
+                            final[0].GetValue("animationName") != group.Name ||
+                            !WeldBool(final[0], "useAnimationDim", false) || !WeldBool(final[0], "castLight", true) ||
+                            !string.IsNullOrEmpty(final[0].GetValue("colorChanger")))
+                            continue;
+
+                        // Source wrapper and animation parents disambiguate repeated
+                        // mesh names. Encode the path so CFG delimiters are harmless.
+                        entries[id] = mapping.OutputPath;
+                    }
+                }
+            }
+
+            string value = string.Join(",", entries.Where(e => entries.Values.Count(p => p == e.Value) == 1)
+                .OrderBy(e => e.Key, StringComparer.Ordinal)
+                .Select(e => e.Key + ":" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(e.Value))).ToArray());
+            string[] previous = Marker.GetValues("lightEmissionRefresh");
+            if ((value.Length == 0 && previous.Length == 0) || (previous.Length == 1 && previous[0] == value))
+                return false;
+
+            while (Marker.HasValue("lightEmissionRefresh"))
+                Marker.RemoveValue("lightEmissionRefresh");
+
+            if (value.Length != 0)
+            {
+                Marker.AddValue("lightEmissionRefresh", value);
+                foreach (var entry in entries.Where(e => entries.Values.Count(p => p == e.Value) == 1))
+                    Log.Info("[weld-light] planned authored emissive refresh; moduleID=" + entry.Key + "; lensPath=" + entry.Value);
+            }
+
+            return true;
+        }
+
         // ModuleAnimationGroup (e.g. stock drills) controls two independent clips.
         // Keep one controller definition per source module, but plan each clip
         // separately in the same global namespace as every other welded clip.
@@ -623,6 +693,7 @@ namespace PartSculptor
             }
 
             List<WeldAnimationGroup> groups = new List<WeldAnimationGroup>();
+            var lightReader = new WeldLightAnimationReader();
             for (int index = 0; index < sources.Count; ++index)
             {
                 var source = sources[index];
@@ -663,18 +734,36 @@ namespace PartSculptor
                     string actualName;
                     var bindings = ResolveWeldAnimationBindings(source, animationConfig, out actualName);
                     var definition = isLight || isSolar ? source.MergedDefinitions[module] : Copy(module);
-                    if (isLight && bindings.Count == 0)
+                    string lightFallbackReason = null;
+                    if (isLight && !lightReader.TryPrepare(source, bindings, actualName, out lightFallbackReason))
                     {
+                        bool animationDim = WeldBool(definition, "useAnimationDim", false);
+                        // Keep the failure on the source node even if fallback is disabled
+                        // or another source later prevents completion of the plan.
+                        WeldAnimationPlan omitted = null;
+                        if (!string.IsNullOrEmpty(originalName) || !string.IsNullOrEmpty(actualName) || animationDim)
+                        {
+                            omitted = new WeldAnimationPlan
+                            {
+                                OriginalName = originalName,
+                                ResolvedName = actualName,
+                                ConfigField = "animationName",
+                                Include = false,
+                                OmissionReason = lightFallbackReason
+                            };
+                            source.LightAnimationOmissions[module] = omitted;
+                        }
                         if (!WeldRules.AllowMissingLightAnimationFallback(module.GetValue("name")))
                         {
+                            if (omitted != null)
+                                omitted.OmissionReason += " Safe non-animation fallback is disabled.";
                             throw new InvalidOperationException("Cannot weld light animation '" + originalName + "' on " +
-                                source.Part.partInfo.title + ": allowMissingAnimationFallback is disabled.");
+                                source.Part.partInfo.title + ": " + lightFallbackReason + " Safe non-animation fallback is disabled.");
                         }
                         // ModuleLight can retain a legacy animation name and dim flag
                         // even when its loaded model has no such Animation clip.
                         // Keep the light controller and use stock automatic dimming
                         // instead of inventing a clip or rejecting the entire weld.
-                        bool animationDim = WeldBool(definition, "useAnimationDim", false);
                         bool autoDim = animationDim || WeldBool(definition, "useAutoDim", false);
                         while (definition.HasValue("animationName"))
                         {
@@ -699,10 +788,19 @@ namespace PartSculptor
                             PlanWeldLightEmissionFallback(source, module, definition);
                         }
 
-                        Log.Info("[weld-light] no usable animation; using non-animation light control: part=" +
+                        if (omitted != null)
+                            omitted.NonAnimationFallback = true;
+                        Log.Info("[weld-light] no usable authored animation; using non-animation light control: part=" +
                             source.Part.partInfo.name + "; configured=" + originalName + "; resolved=" + actualName +
-                            "; previousAnimationDim=" + animationDim + "; useAnimationDim=False; useAutoDim=" + autoDim);
+                            "; reason=" + lightFallbackReason + "; previousAnimationDim=" + animationDim + "; useAnimationDim=False; useAutoDim=" + autoDim);
                         continue;
+                    }
+                    if (isLight)
+                    {
+                        if (string.IsNullOrEmpty(originalName)) originalName = actualName;
+                        Log.Info("[weld-light] preserving authored animation without native sampling: part=" +
+                            source.Part.partInfo.name + "; clip=" + actualName +
+                            "; curves=" + bindings.Sum(b => b.AuthoredLightCurves.Count));
                     }
                     if (bindings.Count == 0)
                     {

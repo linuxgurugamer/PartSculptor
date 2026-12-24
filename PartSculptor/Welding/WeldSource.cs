@@ -68,6 +68,9 @@ namespace PartSculptor
         internal Dictionary<string, string> EffectTransformNames;
         internal readonly Dictionary<string, string> EffectNames = new Dictionary<string, string>(StringComparer.Ordinal);
         internal readonly List<WeldLegacyTransform> LegacyTransforms = new List<WeldLegacyTransform>();
+        // Record omittable and blocked light clips by exact source module node,
+        // independently of whether the warning policy is enabled.
+        internal readonly Dictionary<ConfigNode, WeldAnimationPlan> LightAnimationOmissions = new Dictionary<ConfigNode, WeldAnimationPlan>();
         // Explicit opt-in for a lens whose original animation could not be exported.
         internal readonly HashSet<string> LightEmissionFallbackIds = new HashSet<string>(StringComparer.Ordinal);
         internal readonly List<WeldAnimationGroup> OwnedAnimationGroups = new List<WeldAnimationGroup>();

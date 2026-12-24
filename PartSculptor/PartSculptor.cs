@@ -43,6 +43,9 @@ namespace PartSculptor
         [KSPField] public bool subassemblyOnly = false;
         // Generated only for light controllers whose emissive animation was unavailable.
         [KSPField] public string lightEmissionFallback = "";
+        // Authored emissive clips with a verified independent lens. The mesh's
+        // property block can mask their color while KSP highlights the part.
+        [KSPField] public string lightEmissionRefresh = "";
 
         internal static void BindActivationEvent(ModuleEngines engine, string fieldName, string eventName)
         {
@@ -289,7 +292,7 @@ namespace PartSculptor
         }
 
         // Stock ModuleLight still owns power, switch state, color, dimming and blink.
-        // Bridge only the missing lens animation, using its actual lamp output.
+        // Bridge missing lens animations and stale authored emissive overrides, using actual lamp output.
         private sealed class WeldLensBinding
         {
             internal ModuleLight Controller;
@@ -297,6 +300,8 @@ namespace PartSculptor
             internal readonly MaterialPropertyBlock Block = new MaterialPropertyBlock();
             internal Color LastColor;
             internal bool LoggedColor;
+            internal bool RefreshAuthoredEmission;
+            internal bool? LastHighlight;
         }
         private readonly List<WeldLensBinding> weldLenses = new List<WeldLensBinding>();
         private bool weldLensesInitialized;
@@ -304,6 +309,41 @@ namespace PartSculptor
         {
             return component != null && component.GetComponentInParent<Part>() == owner;
         }
+        private static bool MatchesWeldLightPath(Transform Target, string[] Path)
+        {
+            // The emitted MU root may be renamed by KSP. The source wrapper
+            // and its children retain their plan names.
+            for (int i = Path.Length - 1; i >= 0; --i)
+            {
+                if (Target == null || Target.name != Path[i])
+                    return false;
+                Target = Target.parent;
+            }
+            return true;
+        }
+
+        private static Dictionary<string, string[]> ReadWeldLightRefreshTargets(string Value)
+        {
+            var result = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            foreach (string entry in (Value ?? "").Split(','))
+            {
+                int separator = entry.IndexOf(':');
+                if (separator <= 0 || separator == entry.Length - 1)
+                    continue;
+                try
+                {
+                    string path = Encoding.UTF8.GetString(Convert.FromBase64String(entry.Substring(separator + 1)));
+                    if (!string.IsNullOrEmpty(path))
+                        result[entry.Substring(0, separator)] = path.Split('/');
+                }
+                catch (FormatException)
+                {
+                    GeometryLog.Info("[weld-light] invalid authored emissive refresh target");
+                }
+            }
+            return result;
+        }
+
         private void InitializeWeldLightEmission()
         {
             if (weldLensesInitialized || part == null || part.Modules == null)
@@ -312,27 +352,28 @@ namespace PartSculptor
             }
 
             weldLensesInitialized = true;
-            if (string.IsNullOrEmpty(lightEmissionFallback))
-            {
-                return;
-            }
-
-            HashSet<string> ids = new HashSet<string>(lightEmissionFallback.Split(','), StringComparer.Ordinal);
+            HashSet<string> ids = new HashSet<string>((lightEmissionFallback ?? "").Split(','), StringComparer.Ordinal);
+            var refreshTargets = ReadWeldLightRefreshTargets(lightEmissionRefresh);
             foreach (var module in part.Modules)
             {
                 ModuleLight light = module as ModuleLight;
-                if (light == null || !ids.Contains(light.moduleID) || !light.useAutoDim || light.useAnimationDim ||
-                    !light.castLight || !string.IsNullOrEmpty(light.animationName) || !string.IsNullOrEmpty(light.colorChanger) ||
-                    string.IsNullOrEmpty(light.lightMeshRendererName))
-                {
+                if (light == null || string.IsNullOrEmpty(light.moduleID) ||
+                    !light.castLight || !string.IsNullOrEmpty(light.colorChanger))
                     continue;
-                }
+
+                bool refreshAuthored = refreshTargets.TryGetValue(light.moduleID, out var targetPath) &&
+                    light.useAnimationDim && !string.IsNullOrEmpty(light.animationName);
+                if (!refreshAuthored && (!ids.Contains(light.moduleID) || !light.useAutoDim ||
+                    string.IsNullOrEmpty(light.lightMeshRendererName) || light.useAnimationDim ||
+                    !string.IsNullOrEmpty(light.animationName)))
+                    continue;
 
                 MeshRenderer lens = null;
                 int count = 0;
                 foreach (var renderer in part.GetComponentsInChildren<MeshRenderer>(false))
                 {
-                    if (!IsOwnedWeldLightObject(part, renderer) || renderer.name != light.lightMeshRendererName)
+                    if (!IsOwnedWeldLightObject(part, renderer) || (refreshAuthored ?
+                        !MatchesWeldLightPath(renderer.transform, targetPath) : renderer.name != light.lightMeshRendererName))
                     {
                         continue;
                     }
@@ -352,7 +393,10 @@ namespace PartSculptor
                 foreach (var otherModule in part.Modules)
                 {
                     ModuleLight other = otherModule as ModuleLight;
-                    if (other != null && (other.moduleID == light.moduleID || other.lightMeshRendererName == lens.name))
+                    if (other != null && (other.moduleID == light.moduleID ||
+                        other.lightMeshRendererName == lens.name ||
+                        (!string.IsNullOrEmpty(other.moduleID) && refreshTargets.TryGetValue(other.moduleID, out var otherPath) &&
+                            MatchesWeldLightPath(lens.transform, otherPath))))
                     {
                         ++controllerCount;
                     }
@@ -362,8 +406,12 @@ namespace PartSculptor
                     continue;
                 }
 
-                weldLenses.Add(new WeldLensBinding { Controller = light, Renderer = lens });
-                GeometryLog.Info("[weld-light] emissive fallback bound; moduleID=" + light.moduleID + "; lens=" + lens.name +
+                weldLenses.Add(new WeldLensBinding
+                {
+                    Controller = light, Renderer = lens, RefreshAuthoredEmission = refreshAuthored
+                });
+                GeometryLog.Info("[weld-light] " + (refreshAuthored ? "authored emissive refresh bound" : "emissive fallback bound") +
+                    "; moduleID=" + light.moduleID + "; lens=" + lens.name +
                     "; shader=" + slots[0].shader.name + "; materialEmission=" + slots[0].GetColor("_EmissiveColor"));
             }
         }
@@ -374,7 +422,7 @@ namespace PartSculptor
                 return;
             }
 
-            if (string.IsNullOrEmpty(lightEmissionFallback))
+            if (string.IsNullOrEmpty(lightEmissionFallback) && string.IsNullOrEmpty(lightEmissionRefresh))
             {
                 return;
             }
@@ -384,7 +432,7 @@ namespace PartSculptor
             {
                 var light = binding.Controller;
                 var lens = binding.Renderer;
-                if (light == null || lens == null || light.lights == null)
+                if (light == null || lens == null || light.lights == null || light.lights.Count == 0)
                 {
                     continue;
                 }
@@ -425,6 +473,13 @@ namespace PartSculptor
                     lens.GetPropertyBlock(binding.Block);
                 }
 
+                // Leave an authored clip alone when no renderer override is present.
+                // A highlight can leave a stale block even after the mouse exits;
+                // repair the effective block regardless of HighlightActive.
+                // The fallback still creates a block when no clip was exported.
+                if (binding.RefreshAuthoredEmission && binding.Block.isEmpty && !part.HighlightActive)
+                    continue;
+
                 binding.Block.SetColor("_EmissiveColor", emission);
                 if (perMaterial)
                 {
@@ -435,12 +490,17 @@ namespace PartSculptor
                     lens.SetPropertyBlock(binding.Block);
                 }
                 // Bounded change diagnostics, not a message on every dimming frame.
-                if (!binding.LoggedColor || (binding.LastColor.maxColorComponent <= 0) != (emission.maxColorComponent <= 0))
+                bool highlightChanged = binding.RefreshAuthoredEmission && binding.LastHighlight != part.HighlightActive;
+                if (!binding.LoggedColor || highlightChanged ||
+                    (binding.LastColor.maxColorComponent <= 0) != (emission.maxColorComponent <= 0))
                 {
                     binding.LoggedColor = true;
-                    GeometryLog.Info("[weld-light] emissive fallback applied; moduleID=" + light.moduleID + "; lens=" + lens.name + "; emission=" + emission);
+                    GeometryLog.Info("[weld-light] " + (binding.RefreshAuthoredEmission ? "authored emissive refresh applied" : "emissive fallback applied") +
+                        "; moduleID=" + light.moduleID + "; lens=" + lens.name + "; emission=" + emission +
+                        "; highlight=" + part.HighlightActive + "; perMaterial=" + perMaterial);
                 }
                 binding.LastColor = emission;
+                binding.LastHighlight = part.HighlightActive;
             }
         }
 

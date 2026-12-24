@@ -48,6 +48,7 @@ namespace PartSculptor
             session.KeepIVAAndCrew = defaultFunctionality == "RemoveKeepCrew";
             session.OmitInterior = defaultOmitInterior;
             session.FreezeSolarPanels = DefaultFreezeSolarPanels;
+            session.IncludeSolarForShow = false;
             // Rule preserves legacy Inventory action and handler-option precedence.
             session.SumInventories = defaultInventory == "Merge" ||
                 (defaultInventory == "Rule" && WeldRules.MergeInventory);

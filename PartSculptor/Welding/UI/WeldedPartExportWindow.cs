@@ -1259,6 +1259,15 @@ namespace PartSculptor
             }
             if ((solarRows.Count > 0 || focusSection == Section.Solar) && Fold(Section.Solar, "Solar panels", Math.Max(0, solarRows.Count - 1) + " panels", 0, solarWarnings))
             {
+                bool solarShow = GUILayout.Toggle(session.IncludeSolarForShow, "Include unsupported deployable solar panels for show (no functionality)");
+                if (solarShow != session.IncludeSolarForShow)
+                {
+                    session.IncludeSolarForShow = solarShow;
+                    session.Invalidate();
+                    ClearPreview();
+                    confirmWeldWarning = false;
+                    RefreshWeldCache();
+                }
                 // Hidden tracking panels still need a way back into the candidate list.
                 bool hasAnimatedSolar = draft.HasAnimatedSolar || hiddenAnimatedSolar;
                 if (hasAnimatedSolar)
@@ -1721,7 +1730,7 @@ namespace PartSculptor
                 hatchError = !RemoveWeldIVAAndCrew && draft.Hatches.Count != 0 && !StaticMuWriter.CanExportWeldHatch(session.SelectedHatch);
                 parachuteError = !session.RemoveFunctionality && effectiveSelection.Any(p => WeldedPartExporter.HasWeldParachute(p, WeldExclusions));
                 wheelError = !session.RemoveFunctionality && !session.KeepSeparators && effectiveSelection.Any(p => WeldedPartExporter.HasWeldWheel(p, WeldExclusions));
-                deployableError = !session.RemoveFunctionality && effectiveSelection.Any(p => WeldedPartExporter.HasWeldDeployable(p, session.FreezeSolarPanels, WeldExclusions));
+                deployableError = !session.RemoveFunctionality && effectiveSelection.Any(p => !WeldedPartExporter.HasWeldVisualOnlyPart(p) && WeldedPartExporter.HasWeldDeployable(p, session.FreezeSolarPanels, WeldExclusions));
                 session.Plan.ClearDiagnostics();
                 if (session.UseOriginalConfig && WeldSettings.WarnOriginalConfig)
                 {
@@ -1826,7 +1835,7 @@ namespace PartSculptor
 
                 if (deployableError)
                 {
-                    RecordDiagnostic("red:deployable", WeldedPartExporter.WeldDeployableError,
+                    RecordDiagnostic("red:deployable", "Unsupported functional deployable controller on: " + string.Join(", ", effectiveSelection.Where(p => WeldedPartExporter.HasWeldDeployable(p, session.FreezeSolarPanels, WeldExclusions)).Select(p => p.partInfo.name).ToArray()),
                         effectiveSelection.Where(p => WeldedPartExporter.HasWeldDeployable(p, session.FreezeSolarPanels, WeldExclusions)));
                 }
                 foreach (var group in weldRedWarningGroups)
@@ -1844,6 +1853,10 @@ namespace PartSculptor
                 // row when it already explains the same selection or validation issue.
                 foreach (var issue in session.Plan.BuildDiagnostics)
                 {
+                    if (issue.AffectedParts.Count > 0 && issue.AffectedParts.All(p => !p.Included) && issue.AffectedParts.All(p => !p.IsReferencePart))
+                    {
+                        continue;
+                    }
                     if (session.Plan.Diagnostics.Any(d => d.Message == issue.Message ||
                         (d.Code == "red:selection" && (issue.Code == "PLAN002" || issue.Code == "PLAN003" || issue.Code == "PLAN007")) ||
                         (d.Code == "red:hatch" && issue.Code == "HATCH001")))

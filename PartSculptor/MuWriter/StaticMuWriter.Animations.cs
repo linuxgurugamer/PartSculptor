@@ -216,7 +216,12 @@ namespace PartSculptor
                 {
                     node.SampleRenderer.SetPropertyBlock(null, 0);
                     node.SampleRenderer.SetPropertyBlock(null);
-                    node.SampleRenderer.sharedMaterial.CopyPropertiesFromMaterial(node.SourceRenderer.sharedMaterial);
+                    if (node.SampleMaterial == null || node.SourceRenderer == null || node.SourceRenderer.sharedMaterial == null)
+                    {
+                        throw new InvalidOperationException("Missing material during weld animation sampling.");
+                    }
+                    node.SampleRenderer.sharedMaterial = node.SampleMaterial;
+                    node.SampleMaterial.CopyPropertiesFromMaterial(node.SourceRenderer.sharedMaterial);
                 }
             }
         }
@@ -235,8 +240,17 @@ namespace PartSculptor
         private static readonly string[] WeldCurveProperties = { "m_LocalPosition.x", "m_LocalPosition.y", "m_LocalPosition.z",
             "m_LocalRotation.x", "m_LocalRotation.y", "m_LocalRotation.z", "m_LocalRotation.w",
             "m_LocalScale.x", "m_LocalScale.y", "m_LocalScale.z" };
-        private static List<WeldSampleCurve> SampleWeldAnimation(WeldAnimationBinding binding, int sourceIndex, float duration, bool sampleLight, bool sampleDrill, bool rcs)
+        private static List<WeldSampleCurve> SampleWeldAnimation(WeldAnimationBinding binding, int sourceIndex, float duration, bool sampleLight, bool sampleDrill, bool rcs, bool allowInactive, out bool inactiveOnly)
         {
+            inactiveOnly = false;
+            if (binding == null || binding.Source == null || binding.Source.Part == null || binding.Source.Model == null ||
+                binding.Animation == null || binding.Clip == null || sourceIndex < 0 ||
+                !WeldAnimationOwns(binding.Source.Part, binding.Animation.transform))
+            {
+                throw new InvalidOperationException("Invalid or stale weld animation binding.");
+            }
+            string sampleLabel = binding.Source.Part.partInfo.name + "; clip=" + binding.Clip.name + "; root=" + binding.Animation.transform.name;
+            Debug.Log("PartSculptor: [weld-sample] begin " + sampleLabel);
             List<WeldSampleCurve> curves = new List<WeldSampleCurve>();
             List<WeldSampleNode> nodes = new List<WeldSampleNode>();
             GameObject root = new GameObject(binding.Animation.transform.name)
@@ -266,6 +280,7 @@ namespace PartSculptor
                     throw new InvalidOperationException("Weld animation is too large to sample safely: " + binding.Clip.name);
                 }
 
+                bool inactiveMotion = false;
                 int steps = Math.Max(1, (int)requested);
                 float[] times = new float[steps + 1];
                 foreach (var node in nodes)
@@ -289,7 +304,9 @@ namespace PartSculptor
                     float fraction = (float)frame / steps;
                     times[frame] = duration * fraction;
                     ResetWeldSamplePose(nodes);
+                    Debug.Log("PartSculptor: [weld-sample] " + sampleLabel + "; frame=" + frame + "/" + steps + "; time=" + (binding.Clip.length * fraction));
                     binding.Clip.SampleAnimation(root, binding.Clip.length * fraction);
+                    Debug.Log("PartSculptor: [weld-sample] native sample returned " + sampleLabel + "; frame=" + frame);
                     foreach (var node in nodes)
                     {
                         if (node.Sample.gameObject.activeSelf != node.ActiveSelf)
@@ -299,6 +316,10 @@ namespace PartSculptor
 
                         if (!node.Exported)
                         {
+                            var poseInactive = WeldPose(node.Sample, node.Rotation);
+                            var baselineInactive = WeldPose(node.Source, node.Rotation);
+                            if (poseInactive.Where((v, i) => Mathf.Abs(v - baselineInactive[i]) > 0.000001f).Any())
+                                inactiveMotion = true;
                             continue;
                         }
 
@@ -406,7 +427,14 @@ namespace PartSculptor
                         curves.Add(new WeldSampleCurve { Target = WeldCurveTarget(binding.Source, node.Source), Path = node.Path, Property = WeldCurveProperties[axis], Times = times, Values = values });
                     }
                 }
-                return curves.Count == 0 && !rcs
+                inactiveOnly = allowInactive && inactiveMotion && curves.Count == 0;
+                if (curves.Count == 0)
+                {
+                    Debug.Log("PartSculptor: [weld-sample] empty " + sampleLabel + "; variant=" + binding.Source.ActiveVariant + "; inactiveMotion=" + inactiveMotion);
+                    foreach (var node in nodes)
+                        Debug.Log("PartSculptor: [weld-sample] target=" + node.Source.name + "; active=" + node.Exported + "; mapped=" + binding.Source.TransformMap.ContainsKey(node.Source));
+                }
+                return curves.Count == 0 && !rcs && !inactiveOnly
                     ? throw new InvalidOperationException("Animation '" + binding.Clip.name + "' has no exportable active " + (sampleLight ? "light, emissive or transform" : "transform") + " curves. Unsupported animation bindings cannot be welded.")
                     : curves;
             }
@@ -414,31 +442,41 @@ namespace PartSculptor
             {
                 foreach (var node in nodes)
                 {
-                    var current = node.SampleRenderer?.sharedMaterial;
-                    if (current != null && current != node.SampleMaterial && current != node.SourceRenderer.sharedMaterial)
+                    // Only destroy materials explicitly created by this sampler. A clip can
+                    // assign a shared asset owned by another renderer or part.
+                    if (node.SampleRenderer != null)
                     {
-                        UnityEngine.Object.DestroyImmediate(current);
+                        node.SampleRenderer.sharedMaterial = null;
                     }
-
                     if (node.SampleMaterial != null)
                     {
-                        UnityEngine.Object.DestroyImmediate(node.SampleMaterial);
+                        UnityEngine.Object.Destroy(node.SampleMaterial);
                     }
                 }
-                UnityEngine.Object.DestroyImmediate(root);
+                root.SetActive(false);
+                UnityEngine.Object.Destroy(root);
+                Debug.Log("PartSculptor: [weld-sample] cleanup queued " + sampleLabel);
             }
         }
         internal static List<WeldSampleCurve> SampleWeldGroup(List<WeldSource> sources,
-            WeldAnimationGroup group)
+            WeldAnimationGroup group, bool allowInactive, out bool inactiveOnly)
         {
+            // Never execute native ModuleLight clips, even for a malformed plan.
+            if (WeldedPartExporter.IsWeldLightModule(group.Module))
+            {
+                inactiveOnly = false;
+                return ReadWeldLightGroup(sources, group);
+            }
+            inactiveOnly = group.Bindings.Count > 0;
             List<WeldSampleCurve> curves = new List<WeldSampleCurve>();
             HashSet<string> paths = new HashSet<string>(StringComparer.Ordinal);
             foreach (var binding in group.Bindings)
             {
+                bool bindingInactive;
                 foreach (var curve in SampleWeldAnimation(binding, sources.IndexOf(binding.Source), group.Duration,
-                    WeldedPartExporter.IsWeldLightModule(group.Module) || WeldedPartExporter.IsAnimatedWeldRcs(group.Module),
+                    WeldedPartExporter.IsAnimatedWeldRcs(group.Module),
                     WeldedPartExporter.IsWeldAnimationGroup(group.Module) && WeldedPartExporter.HasWeldDrillImpact(group.Source),
-                    WeldedPartExporter.IsAnimatedWeldRcs(group.Module)))
+                    WeldedPartExporter.IsAnimatedWeldRcs(group.Module), allowInactive, out bindingInactive))
                 {
                     if (!paths.Add(curve.Path + "\n" + curve.Property))
                     {
@@ -447,10 +485,42 @@ namespace PartSculptor
 
                     curves.Add(curve);
                 }
+                inactiveOnly &= bindingInactive;
             }
 
             return curves;
         }
+        private static List<WeldSampleCurve> ReadWeldLightGroup(List<WeldSource> Sources, WeldAnimationGroup Group)
+        {
+            var result = new List<WeldSampleCurve>();
+            var paths = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var binding in Group.Bindings)
+            {
+                if (binding.AuthoredLightCurves == null)
+                    throw new InvalidOperationException("Missing authored light curves for '" + Group.Name + "'.");
+                foreach (var item in binding.AuthoredLightCurves)
+                {
+                    var curve = item.Curve;
+                    var mapped = WeldCurveTarget(binding.Source, item.Target);
+                    string path = WeldAnimationPath(binding.Source, item.Target, Sources.IndexOf(binding.Source));
+                    if (!paths.Add(path + "\n" + curve.Property))
+                        throw new InvalidOperationException("Overlapping light animation bindings for '" + Group.Name + "': " + path);
+                    if (curve.Type == 0)
+                        binding.Source.AnimatedWeldTransforms.Add(item.Target);
+                    result.Add(new WeldSampleCurve
+                    {
+                        Target = mapped, Path = path, Property = curve.Property, BindingType = curve.Type,
+                        Times = curve.Times, Values = curve.Values,
+                        InTangents = curve.InTangents, OutTangents = curve.OutTangents,
+                        TangentModes = curve.TangentModes, PreWrap = curve.PreWrap, PostWrap = curve.PostWrap
+                    });
+                }
+            }
+            if (result.Count == 0)
+                throw new InvalidOperationException("No authored light curves for '" + Group.Name + "'.");
+            return result;
+        }
+
         private void WriteWeldAnimations(BinaryWriter w, List<WeldSource> sources,
             Dictionary<WeldAnimationGroup, List<WeldSampleCurve>> animationCurves)
         {
@@ -478,8 +548,9 @@ namespace PartSculptor
                     w.Write(curve.Path);
                     w.Write(curve.Property);
                     w.Write(curve.BindingType); // MU transform (0), material (1), light (2) binding
-                    w.Write((int)WrapMode.ClampForever);
-                    w.Write((int)WrapMode.ClampForever);
+                    bool authored = curve.TangentModes != null;
+                    w.Write(authored ? curve.PreWrap : (int)WrapMode.ClampForever);
+                    w.Write(authored ? curve.PostWrap : (int)WrapMode.ClampForever);
                     w.Write(curve.Times.Length);
                     for (int i = 0; i < curve.Times.Length; ++i)
                     {
@@ -487,9 +558,20 @@ namespace PartSculptor
                         float outgoing = i + 1 < curve.Times.Length ? (curve.Values[i + 1] - curve.Values[i]) / (curve.Times[i + 1] - curve.Times[i]) : 0;
                         F(w, curve.Times[i]);
                         F(w, curve.Values[i]);
-                        F(w, incoming);
-                        F(w, outgoing);
-                        w.Write(0);
+                        if (authored)
+                        {
+                            // Infinity is a valid stepped tangent; NaN was rejected
+                            // while matching the authored clip.
+                            w.Write(curve.InTangents[i]);
+                            w.Write(curve.OutTangents[i]);
+                            w.Write(curve.TangentModes[i]);
+                        }
+                        else
+                        {
+                            F(w, incoming);
+                            F(w, outgoing);
+                            w.Write(0);
+                        }
                     }
                 }
                 if (WeldedPartExportWindow.session.LogAnimations)

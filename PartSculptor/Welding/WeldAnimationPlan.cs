@@ -30,6 +30,9 @@ namespace PartSculptor
             get; set;
         }
         internal string ConfigField;
+        internal string ResolvedName;
+        internal string OmissionReason;
+        internal bool NonAnimationFallback;
         internal float Duration;
         internal WrapMode Wrap;
         internal readonly List<AnimationClip> SourceClips = new List<AnimationClip>();

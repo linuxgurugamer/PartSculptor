@@ -25,6 +25,45 @@ namespace PartSculptor
 
         private static string Number(double value) => value.ToString("G15", CultureInfo.InvariantCulture);
 
+        private static string AnimationNameForReport(string Value) =>
+            Value == null ? "(not set)" : Value.Length == 0 ? "(empty)" : Value;
+
+        private static void AppendModuleAnimations(StringBuilder Text, WeldModulePlan Module)
+        {
+            if (WeldRules.IsLight(Module.ModuleName))
+            {
+                string sourceName = Module.OriginalConfig?.GetValue("animationName");
+                string patchedName = Module.PatchedConfig?.GetValue("animationName");
+                if (!string.IsNullOrEmpty(sourceName) || !string.IsNullOrEmpty(patchedName) || Module.Animations.Count != 0)
+                {
+                    Text.Append("    Source animationName = ").AppendLine(AnimationNameForReport(sourceName));
+                    Text.Append("    Patched animationName = ").AppendLine(AnimationNameForReport(patchedName));
+                    Text.Append("    Planned output animationName = ").AppendLine(Module.OutputConfig == null
+                        ? "(no output module planned)" : AnimationNameForReport(Module.OutputConfig.GetValue("animationName")));
+                }
+            }
+
+            foreach (var animation in Module.Animations)
+            {
+                Text.Append("    Animation ").Append(AnimationNameForReport(animation.OriginalName)).Append(" -> ")
+                    .AppendLine(animation.Frozen ? "(frozen)" : !animation.Include ? "(not exported)" : animation.OutputName);
+                if (animation.ResolvedName != null)
+                    Text.Append("      Resolved animationName = ").AppendLine(AnimationNameForReport(animation.ResolvedName));
+                if (!animation.Include && !animation.Frozen)
+                {
+                    Text.Append("      Reason = ").AppendLine(animation.OmissionReason ?? "Animation omitted from the weld plan.");
+                    if (animation.NonAnimationFallback)
+                        Text.AppendLine("      Fallback = non-animation light control");
+                }
+
+                foreach (var curve in animation.Curves)
+                {
+                    Text.Append("      ").Append(curve.Path).Append(" ").Append(curve.Property)
+                        .Append(" keys = ").AppendLine(curve.KeyCount.ToString());
+                }
+            }
+        }
+
         private static void Summary(StringBuilder text, WeldPlan plan)
         {
             text.AppendLine("PARTSCULPTOR WELD REPORT");
@@ -241,16 +280,7 @@ namespace PartSculptor
                         text.Append("    Transform ").Append(transform.OriginalPath ?? "(generated)").Append(" -> ").AppendLine(transform.OutputPath);
                     }
 
-                    foreach (var animation in module.Animations)
-                    {
-                        text.Append("    Animation ").Append(animation.OriginalName).Append(" -> ")
-                            .AppendLine(animation.Frozen ? "(frozen)" : animation.OutputName);
-                        foreach (var curve in animation.Curves)
-                        {
-                            text.Append("      ").Append(curve.Path).Append(" ").Append(curve.Property)
-                                .Append(" keys = ").AppendLine(curve.KeyCount.ToString());
-                        }
-                    }
+                    AppendModuleAnimations(text, module);
                     foreach (var effect in module.Effects)
                     {
                         text.Append("    Effect ").AppendLine(effect.OutputName);

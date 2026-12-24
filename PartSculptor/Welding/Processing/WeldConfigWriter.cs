@@ -378,6 +378,7 @@ namespace PartSculptor
             }
 
             SetWeldLightEmissionFallback(cfg, weldedMarker, sources, removeFunctionality);
+            SetWeldAnimatedLightEmissionRefresh(cfg, weldedMarker, sources, removeFunctionality);
             RemoveWeldManagedModules(cfg);
             if (plan.InventoryConfig != null)
             {
@@ -564,6 +565,11 @@ namespace PartSculptor
                 normalizeMarker = true;
             }
             if (SetWeldLightEmissionFallback(cfg, weldedMarker, sources, removeFunctionality))
+            {
+                normalizeMarker = true;
+            }
+
+            if (SetWeldAnimatedLightEmissionRefresh(cfg, weldedMarker, sources, removeFunctionality))
             {
                 normalizeMarker = true;
             }
