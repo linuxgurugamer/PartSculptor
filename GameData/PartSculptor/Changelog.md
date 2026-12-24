@@ -1,5 +1,8 @@
 Changelog
 
+0.0.7.74 (2026-12-24)
+	Refresh the separately named ModuleLight lens when its authored emissive animation targets another renderer with the same emissive material. Scope the companion to the verified source wrapper; preserve other light and color controllers. Works with existing 0.0.7.73 weld metadata.
+
 0.0.7.73 (2026-12-23)
 	Refresh verified animated light lens emissive overrides from actual lamp output while preserving authored clips and stock highlighting. Record exact welded renderer paths and highlight-aware diagnostics.
 

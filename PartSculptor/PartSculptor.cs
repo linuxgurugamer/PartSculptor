@@ -301,6 +301,9 @@ namespace PartSculptor
             internal Color LastColor;
             internal bool LoggedColor;
             internal bool RefreshAuthoredEmission;
+            // The ModuleLight's separate named mesh can share the authored
+            // renderer's original material but receive its own exported material.
+            internal bool RefreshCompanionLens;
             internal bool? LastHighlight;
         }
         private readonly List<WeldLensBinding> weldLenses = new List<WeldLensBinding>();
@@ -342,6 +345,113 @@ namespace PartSculptor
                 }
             }
             return result;
+        }
+
+        private static bool SameWeldLightEmissionMaterial(Material Authored, Material Companion)
+        {
+            // The exporter isolates materials per renderer to prevent a light
+            // on one source part from changing another. Verify that the separate
+            // named lens uses the same emissive surface as the animated mesh.
+            if (Authored == null || Companion == null || Authored.shader != Companion.shader ||
+                !Authored.HasProperty("_EmissiveColor") || !Companion.HasProperty("_EmissiveColor") ||
+                !Authored.HasProperty("_Emissive") || !Companion.HasProperty("_Emissive"))
+                return false;
+
+            var texture = Authored.GetTexture("_Emissive");
+            return texture != null && texture == Companion.GetTexture("_Emissive") &&
+                Authored.GetTextureScale("_Emissive") == Companion.GetTextureScale("_Emissive") &&
+                Authored.GetTextureOffset("_Emissive") == Companion.GetTextureOffset("_Emissive");
+        }
+
+        private bool WeldLightLensHasColorChanger(MeshRenderer Lens)
+        {
+            bool hasColorChanger = false;
+            foreach (var module in part.Modules)
+                if (module != null && module.moduleName == "ModuleColorChanger")
+                    hasColorChanger = true;
+
+            if (!hasColorChanger)
+                return false;
+
+            var config = part.partInfo?.partConfig;
+            // If a live color controller cannot be mapped, do not take over
+            // its potentially shared material.
+            if (config == null)
+                return true;
+
+            bool found = false;
+            foreach (var node in WeldedPartExporter.WeldConfigModules(config))
+            {
+                if (node.GetValue("name") != "ModuleColorChanger")
+                    continue;
+
+                found = true;
+                var included = node.GetValues("includedRenderer");
+                var excluded = node.GetValues("excludedRenderer");
+                if ((included.Length == 0 || Array.IndexOf(included, Lens.name) >= 0) &&
+                    Array.IndexOf(excluded, Lens.name) < 0)
+                    return true;
+            }
+            return !found;
+        }
+
+        private void BindWeldLightCompanion(ModuleLight Light, MeshRenderer Authored, string[] AuthoredPath,
+            Dictionary<string, string[]> RefreshTargets)
+        {
+            // A named lens can be a different renderer from the MU animation
+            // target. For example, Illuminator Mk2 animates spotLightMk2;
+            // lightMesh is a separate 32-vertex child sharing its source material.
+            if (string.IsNullOrEmpty(Light.lightMeshRendererName) || Authored.name == Light.lightMeshRendererName ||
+                AuthoredPath == null || AuthoredPath.Length < 2 ||
+                !AuthoredPath[0].StartsWith("welded_part_", StringComparison.Ordinal) ||
+                !MatchesWeldLightPath(Authored.transform, AuthoredPath))
+                return;
+
+            Transform wrapper = Authored.transform;
+            for (int i = 1; i < AuthoredPath.Length; i++)
+                wrapper = wrapper.parent;
+
+            MeshRenderer named = null;
+            int count = 0;
+            // The stock controller may have deactivated the lens at startup.
+            foreach (var renderer in wrapper.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!IsOwnedWeldLightObject(part, renderer) || renderer.name != Light.lightMeshRendererName)
+                    continue;
+                named = renderer;
+                count++;
+            }
+
+            var slots = named?.sharedMaterials;
+            if (count != 1 || named == Authored || slots == null || slots.Length != 1 ||
+                !SameWeldLightEmissionMaterial(Authored.sharedMaterial, slots[0]))
+            {
+                GeometryLog.Info("[weld-light] named lens companion skipped: missing/ambiguous/different emissive material; moduleID=" +
+                    Light.moduleID + "; namedLens=" + Light.lightMeshRendererName + "; authored=" + Authored.name);
+                return;
+            }
+
+            // Do not affect another light or a ModuleColorChanger, even if it
+            // happens to share the source's emissive texture.
+            foreach (var module in part.Modules)
+            {
+                var other = module as ModuleLight;
+                if (other != null && other != Light &&
+                    (other.moduleID == Light.moduleID || other.lightMeshRendererName == named.name ||
+                    (!string.IsNullOrEmpty(other.moduleID) && RefreshTargets.TryGetValue(other.moduleID, out var otherPath) &&
+                        MatchesWeldLightPath(named.transform, otherPath))))
+                    return;
+            }
+            if (WeldLightLensHasColorChanger(named))
+                return;
+
+            weldLenses.Add(new WeldLensBinding
+            {
+                Controller = Light, Renderer = named, RefreshCompanionLens = true
+            });
+            GeometryLog.Info("[weld-light] named lens companion bound; moduleID=" + Light.moduleID +
+                "; lens=" + named.name + "; authored=" + Authored.name + "; shader=" + slots[0].shader.name +
+                "; materialEmission=" + slots[0].GetColor("_EmissiveColor"));
         }
 
         private void InitializeWeldLightEmission()
@@ -413,6 +523,8 @@ namespace PartSculptor
                 GeometryLog.Info("[weld-light] " + (refreshAuthored ? "authored emissive refresh bound" : "emissive fallback bound") +
                     "; moduleID=" + light.moduleID + "; lens=" + lens.name +
                     "; shader=" + slots[0].shader.name + "; materialEmission=" + slots[0].GetColor("_EmissiveColor"));
+                if (refreshAuthored)
+                    BindWeldLightCompanion(light, lens, targetPath, refreshTargets);
             }
         }
         private void UpdateWeldLightEmission()
@@ -476,7 +588,8 @@ namespace PartSculptor
                 // Leave an authored clip alone when no renderer override is present.
                 // A highlight can leave a stale block even after the mouse exits;
                 // repair the effective block regardless of HighlightActive.
-                // The fallback still creates a block when no clip was exported.
+                // The fallback and separate named lens have no authored curves
+                // on their renderer, so refresh them even with an empty block.
                 if (binding.RefreshAuthoredEmission && binding.Block.isEmpty && !part.HighlightActive)
                     continue;
 
@@ -490,12 +603,14 @@ namespace PartSculptor
                     lens.SetPropertyBlock(binding.Block);
                 }
                 // Bounded change diagnostics, not a message on every dimming frame.
-                bool highlightChanged = binding.RefreshAuthoredEmission && binding.LastHighlight != part.HighlightActive;
+                bool highlightChanged = (binding.RefreshAuthoredEmission || binding.RefreshCompanionLens) &&
+                    binding.LastHighlight != part.HighlightActive;
                 if (!binding.LoggedColor || highlightChanged ||
                     (binding.LastColor.maxColorComponent <= 0) != (emission.maxColorComponent <= 0))
                 {
                     binding.LoggedColor = true;
-                    GeometryLog.Info("[weld-light] " + (binding.RefreshAuthoredEmission ? "authored emissive refresh applied" : "emissive fallback applied") +
+                    GeometryLog.Info("[weld-light] " + (binding.RefreshCompanionLens ? "named lens companion applied" :
+                        binding.RefreshAuthoredEmission ? "authored emissive refresh applied" : "emissive fallback applied") +
                         "; moduleID=" + light.moduleID + "; lens=" + lens.name + "; emission=" + emission +
                         "; highlight=" + part.HighlightActive + "; perMaterial=" + perMaterial);
                 }
