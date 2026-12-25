@@ -6,6 +6,8 @@ using System.Reflection;
 using UnityEngine;
 using KSP.Localization;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     [KSPAddon(KSPAddon.Startup.Instantly, true)]
@@ -27,7 +29,7 @@ namespace PartSculptor
                 yield return null;
             }
 
-            Debug.LogWarning("[PartSculptor] Loading tips: no compatible loading screen found.");
+            Log.Warning("[PartSculptor] Loading tips: no compatible loading screen found.");
         }
 
         private static string[] ReadTips()
@@ -60,7 +62,7 @@ namespace PartSculptor
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[PartSculptor] Loading tips: " + ex);
+                Log.Warning("[PartSculptor] Loading tips: " + ex);
             }
             return tips.ToArray();
         }
@@ -110,10 +112,10 @@ namespace PartSculptor
             }
             catch (Exception ex)
             {
-                Debug.LogWarning("[PartSculptor] Loading tips injection: " + ex);
+                Log.Warning("[PartSculptor] Loading tips injection: " + ex);
             }
             if (found)
-                Debug.Log("[PartSculptor] Loading tips: added " + added + " entries across loading screens.");
+                Log.Info("[PartSculptor] Loading tips: added " + added + " entries across loading screens.");
             return found;
         }
     }

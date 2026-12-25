@@ -6,6 +6,8 @@ using System.Linq;
 
 using UnityEngine;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     internal sealed partial class StaticMuWriter
@@ -250,7 +252,7 @@ namespace PartSculptor
                 throw new InvalidOperationException("Invalid or stale weld animation binding.");
             }
             string sampleLabel = binding.Source.Part.partInfo.name + "; clip=" + binding.Clip.name + "; root=" + binding.Animation.transform.name;
-            Debug.Log("PartSculptor: [weld-sample] begin " + sampleLabel);
+            Log.Info("PartSculptor: [weld-sample] begin " + sampleLabel);
             List<WeldSampleCurve> curves = new List<WeldSampleCurve>();
             List<WeldSampleNode> nodes = new List<WeldSampleNode>();
             GameObject root = new GameObject(binding.Animation.transform.name)
@@ -304,9 +306,9 @@ namespace PartSculptor
                     float fraction = (float)frame / steps;
                     times[frame] = duration * fraction;
                     ResetWeldSamplePose(nodes);
-                    Debug.Log("PartSculptor: [weld-sample] " + sampleLabel + "; frame=" + frame + "/" + steps + "; time=" + (binding.Clip.length * fraction));
+                    Log.Info("PartSculptor: [weld-sample] " + sampleLabel + "; frame=" + frame + "/" + steps + "; time=" + (binding.Clip.length * fraction));
                     binding.Clip.SampleAnimation(root, binding.Clip.length * fraction);
-                    Debug.Log("PartSculptor: [weld-sample] native sample returned " + sampleLabel + "; frame=" + frame);
+                    Log.Info("PartSculptor: [weld-sample] native sample returned " + sampleLabel + "; frame=" + frame);
                     foreach (var node in nodes)
                     {
                         if (node.Sample.gameObject.activeSelf != node.ActiveSelf)
@@ -430,9 +432,9 @@ namespace PartSculptor
                 inactiveOnly = allowInactive && inactiveMotion && curves.Count == 0;
                 if (curves.Count == 0)
                 {
-                    Debug.Log("PartSculptor: [weld-sample] empty " + sampleLabel + "; variant=" + binding.Source.ActiveVariant + "; inactiveMotion=" + inactiveMotion);
+                    Log.Info("PartSculptor: [weld-sample] empty " + sampleLabel + "; variant=" + binding.Source.ActiveVariant + "; inactiveMotion=" + inactiveMotion);
                     foreach (var node in nodes)
-                        Debug.Log("PartSculptor: [weld-sample] target=" + node.Source.name + "; active=" + node.Exported + "; mapped=" + binding.Source.TransformMap.ContainsKey(node.Source));
+                        Log.Info("PartSculptor: [weld-sample] target=" + node.Source.name + "; active=" + node.Exported + "; mapped=" + binding.Source.TransformMap.ContainsKey(node.Source));
                 }
                 return curves.Count == 0 && !rcs && !inactiveOnly
                     ? throw new InvalidOperationException("Animation '" + binding.Clip.name + "' has no exportable active " + (sampleLight ? "light, emissive or transform" : "transform") + " curves. Unsupported animation bindings cannot be welded.")
@@ -455,7 +457,7 @@ namespace PartSculptor
                 }
                 root.SetActive(false);
                 UnityEngine.Object.Destroy(root);
-                Debug.Log("PartSculptor: [weld-sample] cleanup queued " + sampleLabel);
+                Log.Info("PartSculptor: [weld-sample] cleanup queued " + sampleLabel);
             }
         }
         internal static List<WeldSampleCurve> SampleWeldGroup(List<WeldSource> sources,

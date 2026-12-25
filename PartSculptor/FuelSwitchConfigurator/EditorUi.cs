@@ -623,7 +623,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                     return;
                 }
 
-                GUIStyle style = new GUIStyle(GUI.skin.box) { wordWrap = true, alignment = TextAnchor.UpperLeft };
+                GUIStyle style = OpaqueTooltip.BoxStyle(GUI.skin.box);
                 GUIContent content = new GUIContent(fieldTooltip ?? GUI.tooltip);
                 float width = Mathf.Min(editor.rect.width, Mathf.Clamp(style.CalcSize(content).x + 16f, 120f, 340f));
                 float height = Mathf.Min(editor.rect.height, Mathf.Max(24f, style.CalcHeight(content, width)));
@@ -636,14 +636,7 @@ namespace PartSculptor.FuelSwitchConfigurator
                 }
 
                 y = Mathf.Clamp(y, 0f, Mathf.Max(0f, editor.rect.height - height));
-                var oldColor = GUI.color;
-                GUI.color = new Color(0.10f, 0.10f, 0.10f, 1f);
-                GUI.DrawTexture(new Rect(x, y, width, height), Texture2D.whiteTexture);
-                GUI.color = Color.white;
-                style.normal.background = null;
-                style.normal.textColor = Color.white;
-                GUI.Label(new Rect(x, y, width, height), content, style);
-                GUI.color = oldColor;
+                OpaqueTooltip.DrawPrepared(new Rect(x, y, width, height), content, style);
             }
 
             private void Draw(int id)

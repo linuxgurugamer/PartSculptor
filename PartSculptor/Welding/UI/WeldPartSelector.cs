@@ -5,6 +5,8 @@ using System.Collections.Generic;
 
 using UnityEngine;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     internal static partial class WeldedPartExportWindow
@@ -326,7 +328,7 @@ namespace PartSculptor
                     p.SetHighlightColor(saved.Color);
                     p.SetHighlight(saved.Active, false);
                 }
-                catch (Exception ex) { UnityEngine.Debug.LogWarning("PartSculptor: Unable to restore weld highlight " + ex.Message); }
+                catch (Exception ex) { Log.Warning("PartSculptor: Unable to restore weld highlight " + ex.Message); }
             }
         }
 
@@ -418,7 +420,7 @@ namespace PartSculptor
                     p.SetHighlightColor(p == session.ReferencePart ? Color.cyan : Color.green);
                     p.SetHighlight(true, false);
                 }
-                catch (Exception ex) { UnityEngine.Debug.LogWarning("PartSculptor: Unable to highlight weld selection " + ex.Message); }
+                catch (Exception ex) { Log.Warning("PartSculptor: Unable to highlight weld selection " + ex.Message); }
             }
             weldDisplayRevision = session.Revision;
         }

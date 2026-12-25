@@ -1447,7 +1447,7 @@ namespace PartSculptor
                         bool comments = GUILayout.Toggle(session.ReportComments, global::KSP.Localization.Localizer.Format("#PartSculptor_Preserve_original_configu"));
                         bool warnings = GUILayout.Toggle(session.ReportWarnings, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_welding_warnings_"));
                         bool sources = GUILayout.Toggle(session.ReportSources, global::KSP.Localization.Localizer.Format("#PartSculptor_Include_source_part_infor"));
-                        bool rcs = GUILayout.Toggle(session.LogRcs, "Enable RCS diagnostic logging on export and in flight");
+                        bool rcs = GUILayout.Toggle(session.LogRcs, new GUIContent("Enable RCS diagnostic logging on export and in flight", global::KSP.Localization.Localizer.Format("#PartSculptor_WeldLogRcsTooltip")));
                         if (comments != session.ReportComments || warnings != session.ReportWarnings || sources != session.ReportSources || rcs != session.LogRcs)
                         {
                             session.ReportComments = comments;
@@ -1456,10 +1456,10 @@ namespace PartSculptor
                             session.LogRcs = rcs;
                             WeldModuleIgnoreChanged();
                         }
-                        session.LogDetails = GUILayout.Toggle(session.LogDetails, "Detailed welding logging");
-                        session.LogAnimations = GUILayout.Toggle(session.LogAnimations, "Animation diagnostic logging");
-                        session.LogSolar = GUILayout.Toggle(session.LogSolar, "Solar panel diagnostic logging");
-                        session.LogColliders = GUILayout.Toggle(session.LogColliders, "Collider diagnostic logging");
+                        session.LogDetails = GUILayout.Toggle(session.LogDetails, new GUIContent("Detailed welding logging", global::KSP.Localization.Localizer.Format("#PartSculptor_WeldLogDetailsTooltip")));
+                        session.LogAnimations = GUILayout.Toggle(session.LogAnimations, new GUIContent("Animation diagnostic logging", global::KSP.Localization.Localizer.Format("#PartSculptor_WeldLogAnimationsTooltip")));
+                        session.LogSolar = GUILayout.Toggle(session.LogSolar, new GUIContent("Solar panel diagnostic logging", global::KSP.Localization.Localizer.Format("#PartSculptor_WeldLogSolarTooltip")));
+                        session.LogColliders = GUILayout.Toggle(session.LogColliders, new GUIContent("Collider diagnostic logging", global::KSP.Localization.Localizer.Format("#PartSculptor_WeldLogCollidersTooltip")));
                         if (weldRequiresPatchedConfig)
                         {
                             GUILayout.Label(global::KSP.Localization.Localizer.Format("#PartSculptor_ReStock_requires_the_load"), wrap);
@@ -2071,6 +2071,20 @@ namespace PartSculptor
                 owner = null;
                 ClearPreview();
                 ClearWeldCache();
+            }
+            if (Event.current.type == EventType.Repaint && !string.IsNullOrEmpty(GUI.tooltip))
+            {
+                string tooltip = GUI.tooltip;
+                var style = OpaqueTooltip.BoxStyle(GUI.skin.box);
+                var content = new GUIContent(tooltip);
+                float tipWidth = Mathf.Min(320f, window.width - 2f * Padding);
+                float tipHeight = style.CalcHeight(content, tipWidth);
+                Vector2 mouse = Event.current.mousePosition;
+                float tipX = Mathf.Clamp(mouse.x + 16f, Padding, Mathf.Max(Padding, window.width - tipWidth - Padding));
+                float tipY = mouse.y + 18f;
+                if (tipY + tipHeight > window.height - Padding) tipY = mouse.y - tipHeight - 8f;
+                tipY = Mathf.Clamp(tipY, Padding, Mathf.Max(Padding, window.height - tipHeight - Padding));
+                OpaqueTooltip.DrawPrepared(new Rect(tipX, tipY, tipWidth, tipHeight), content, style);
             }
             // Draw last so buttons, fields, scrollbars and the resize grip take priority.
             GUI.DragWindow();

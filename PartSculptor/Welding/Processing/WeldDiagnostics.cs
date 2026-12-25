@@ -12,6 +12,8 @@ using static PartSculptor.PartExportUtilities;
 using System.Reflection.Emit;
 using System.Collections;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     internal static partial class WeldedPartExportWindow
@@ -85,7 +87,7 @@ namespace PartSculptor
             var previous = new HashSet<Part>(session.SelectedParts);
             try
             {
-                Debug.Log("PartSculptor: bulk deselection begin; requested=" + requested.Count);
+                Log.Info("PartSculptor: bulk deselection begin; requested=" + requested.Count);
                 session.SelectedParts.ExceptWith(requested.Where(p => p != null && p != session.ReferencePart).ToArray());
                 if (previous.SetEquals(session.SelectedParts)) return;
                 // Do not rebuild the warning tree or plan from the deselection handler.
@@ -100,7 +102,7 @@ namespace PartSculptor
                 nextWeldRefresh = nextWeldDirtyRefresh;
                 DeferWeldTextBuild();
                 status = "Deselected " + (previous.Count - session.SelectedParts.Count) + " part(s). Review the connected selection.";
-                Debug.Log("PartSculptor: bulk deselection queued refresh; remaining=" + session.SelectedParts.Count);
+                Log.Info("PartSculptor: bulk deselection queued refresh; remaining=" + session.SelectedParts.Count);
             }
             catch (Exception ex)
             {
@@ -110,7 +112,7 @@ namespace PartSculptor
                 weldModulesDirty = weldCacheDirty = true;
                 session.Invalidate();
                 status = "Bulk deselection failed; selection restored. See KSP.log.";
-                Debug.LogError("PartSculptor: bulk deselection failed: " + ex);
+                Log.Error("PartSculptor: bulk deselection failed: " + ex);
             }
         }
 

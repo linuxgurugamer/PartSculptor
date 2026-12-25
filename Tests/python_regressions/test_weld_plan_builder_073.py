@@ -23,7 +23,7 @@ class WeldPlanBuilder073(unittest.TestCase):
         self.assertLess(RUN.index('else if (plan.HasErrors)'), RUN.index('GenerateConfiguration(session, plan);'))
         self.assertIn('plan.State = WeldPlanState.Failed;', RUN)
         self.assertIn('Error(plan, "PLAN001", ex.Message)', RUN)
-        self.assertIn('UnityEngine.Debug.LogException(ex)', RUN)
+        self.assertIn('Log.Error(ex.ToString())', RUN)
         self.assertIn('session.Revision != plan.SessionRevision', RUN)
 
     def test_prepare_once_and_no_file_writes(self):

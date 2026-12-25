@@ -476,3 +476,8 @@ Key,Text
 "PartSculptor_Y","Y"
 "PartSculptor_Yes","Yes"
 "PartSculptor_Z","Z"
+"PartSculptor_WeldLogRcsTooltip","Log RCS nozzle positions, orientations and transform mappings during export. Also enable RCS diagnostics in flight for the exported part."
+"PartSculptor_WeldLogDetailsTooltip","Log detailed source geometry, meshes, materials, textures and variant information during welding. Useful for diagnosing incorrect or missing geometry."
+"PartSculptor_WeldLogAnimationsTooltip","Log animation discovery, clip resolution, exported curves and module bindings. Useful for diagnosing missing or incorrect animations."
+"PartSculptor_WeldLogSolarTooltip","Log solar panel processing, frozen deployment states and sunlight raycast transform mappings."
+"PartSculptor_WeldLogCollidersTooltip","Log collider geometry, trigger states, scaling, mass and physics significance during export."

@@ -1049,6 +1049,8 @@ namespace PartSculptor
             // Render after leaving BOTH pane scopes so the tooltip is not
             // clipped by the right pane and can use the whole window.
             selectedReport.DrawTooltipOverlay(windowRect.width, windowRect.height);
+            if (!string.IsNullOrEmpty(GUI.tooltip) && !GUI.tooltip.StartsWith("PartSculptorValueCell:", StringComparison.Ordinal))
+                OpaqueTooltip.Hover(GUI.tooltip, windowRect.width, windowRect.height);
             // Dragging still works from any other non-interactive area.
             GUI.DragWindow();
         }

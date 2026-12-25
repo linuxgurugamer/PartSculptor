@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     // Loaded after ModuleManager. Handler names select known code, never reflected types.
@@ -337,7 +339,7 @@ namespace PartSculptor
                     {
                         if (rules.ContainsKey(rule.Module))
                         {
-                            UnityEngine.Debug.LogWarning("PartSculptor: Replacing duplicate weld rule for " + rule.Label);
+                            Log.Warning("PartSculptor: Replacing duplicate weld rule for " + rule.Label);
                         }
 
                         rules[rule.Module] = rule;
@@ -346,7 +348,7 @@ namespace PartSculptor
                     {
                         if (patterns.RemoveAll(r => r.SameSelector(rule)) > 0)
                         {
-                            UnityEngine.Debug.LogWarning("PartSculptor: Replacing duplicate weld rule for " + rule.Label);
+                            Log.Warning("PartSculptor: Replacing duplicate weld rule for " + rule.Label);
                         }
 
                         patterns.Add(rule);
@@ -354,7 +356,7 @@ namespace PartSculptor
                 }
                 catch (FormatException ex)
                 {
-                    UnityEngine.Debug.LogWarning("PartSculptor: Skipping weld rule for " +
+                    Log.Warning("PartSculptor: Skipping weld rule for " +
                         (node.GetValue("module") ?? node.GetValue("modulePattern") ?? node.GetValue("baseClass") ??
                          node.GetValue("namespace") ?? node.GetValue("path") ?? node.GetValue("partName") ??
                          node.GetValue("partNamePattern") ?? node.GetValue("partClass") ?? node.GetValue("partConfig") ?? "(missing)") + ": " + ex.Message);

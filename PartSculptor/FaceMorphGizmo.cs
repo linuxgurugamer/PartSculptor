@@ -209,7 +209,7 @@ namespace PartSculptor
                 return;
             }
 
-            var style = HelpLabelStyle();
+            var style = OpaqueTooltip.TextStyle(HelpLabelStyle());
             style.alignment = TextAnchor.UpperLeft;
             style.padding = new RectOffset(8, 8, 5, 5);
             GUIContent content = new GUIContent(message);
@@ -223,7 +223,7 @@ namespace PartSculptor
             }
 
             y = Mathf.Clamp(y, 0f, Mathf.Max(0f, Screen.height - height));
-            DrawMorphTip(new Rect(x, y, width, height), message, style);
+            OpaqueTooltip.DrawPrepared(new Rect(x, y, width, height), content, style);
         }
 
         // IMGUI skins may use transparent box textures even when GUI.color.a is
@@ -1142,20 +1142,19 @@ namespace PartSculptor
                 dragging >= CornerCount ? "Resize face from edge (Esc to cancel)" :
                 "Resize face (Esc to cancel)";
             // Two lines need more space than the original 25px tip. Retain
-            // DrawMorphTip so drag labels honor the user's background-opacity
-            // setting, and clamp the larger tooltip to the editor viewport.
+            // an opaque drag tooltip, clamped to the editor viewport.
             Rect tipRect = new Rect(mouse.x + 20f, Screen.height - mouse.y + 20f,
                 355f, 56f);
             tipRect.x = Mathf.Clamp(tipRect.x, 0f,
                 Mathf.Max(0f, Screen.width - tipRect.width));
             tipRect.y = Mathf.Clamp(tipRect.y, 0f,
                 Mathf.Max(0f, Screen.height - tipRect.height));
-            var tipStyle = HelpLabelStyle();
+            var tipStyle = OpaqueTooltip.TextStyle(HelpLabelStyle());
             tipStyle.padding = new RectOffset(6, 6, 5, 5);
-            DrawMorphTip(tipRect, ColorHelpAxes(
+            OpaqueTooltip.DrawPrepared(tipRect, new GUIContent(ColorHelpAxes(
                 caption + "\n" +
                 (editedFace == 0 ? "Bottom" : "Top") +
-                " tilt: " + module.GetFaceTiltDisplay(editedFace)), tipStyle);
+                " tilt: " + module.GetFaceTiltDisplay(editedFace))), tipStyle);
         }
 
         private void Dispose()

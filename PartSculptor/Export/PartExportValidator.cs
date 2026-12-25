@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using System.IO;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     internal static class PartExportValidator
@@ -120,7 +122,7 @@ namespace PartSculptor
             if (moduleErrors.Length != 0)
             {
                 string details = "Each MODULE needs one name. Exported part: " + name + "\n" + moduleErrors;
-                UnityEngine.Debug.LogError("[PartSculptor] " + details);
+                Log.Error("[PartSculptor] " + details);
                 throw new InvalidOperationException(details);
             }
             double mass;

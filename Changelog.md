@@ -1,5 +1,17 @@
 Changelog
 
+0.0.7.78 (2026-12-24)
+	Cache opaque tooltip GUIStyles by source instance and reuse prepared styles.
+
+0.0.7.77 (2026-12-24)
+	Use opaque backgrounds for hover and drag tooltips throughout the mod; retain adjustable opacity for persistent gizmo help panels.
+
+0.0.7.76 (2026-12-24)
+	Add localized hover tooltips for all five weld diagnostic logging settings.
+
+0.0.7.75 (2026-12-24)
+	Route remaining Unity Debug logging through the shared KSP_Log logger, except InstallChecker.cs.
+
 0.0.7.74 (2026-12-24)
 	Refresh the separately named ModuleLight lens when its authored emissive animation targets another renderer with the same emissive material. Scope the companion to the verified source wrapper; preserve other light and color controllers. Works with existing 0.0.7.73 weld metadata.
 

@@ -181,6 +181,7 @@
     <Compile Include="ProceduralSurfacePhysics.cs" />
     <Compile Include="ProceduralGeometryTool.cs" />
     <Compile Include="FaceMorphGizmo.cs" />
+    <Compile Include="OpaqueTooltip.cs" />
     <Compile Include="B9PartSwitchSupport.cs" />
     <Compile Include="B9FaceMorphCompatibility.cs" />
     <Compile Include="FuelSwitchSupport.cs" />

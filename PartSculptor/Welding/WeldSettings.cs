@@ -2,6 +2,8 @@ using System;
 using System.Globalization;
 using System.IO;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     // Global welding policy, read once after the patched database is ready.
@@ -335,7 +337,7 @@ namespace PartSculptor
 
         private static void Invalid(string key)
         {
-            UnityEngine.Debug.LogWarning("PartSculptor: Invalid global weld setting " + key + "; keeping previous value.");
+            Log.Warning("PartSculptor: Invalid global weld setting " + key + "; keeping previous value.");
         }
     }
 }

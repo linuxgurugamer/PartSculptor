@@ -403,7 +403,7 @@ namespace PartSculptor
             // Allow tooltips to show the FULL precision of floats/doubles and
             // the full key list of FloatCurves. If that needs more vertical
             // room than the window has, use a scrollable tooltip.
-            var textStyle = Styles.textStyle;
+            var textStyle = OpaqueTooltip.TextStyle(Styles.textStyle);
             GUIContent content = new GUIContent(visibleTooltip ? activeTooltip : string.Empty);
             float maxWidth = Mathf.Max(120f, Mathf.Min(640f, hostWidth - 20f));
             float desiredWidth = textStyle.CalcSize(content).x + 30f;
@@ -442,7 +442,8 @@ namespace PartSculptor
             // Hidden controls live offscreen and never block mouse input.
             var drawRect = visibleTooltip ? tooltipRect :
                 new Rect(-10000f, -10000f, 1f, 1f);
-            GUI.Box(drawRect, GUIContent.none, GUI.skin.box);
+            GUI.Box(drawRect, GUIContent.none, GUIStyle.none);
+            if (visibleTooltip) OpaqueTooltip.Background(drawRect);
             var viewport = visibleTooltip ?
                 new Rect(drawRect.x + 4f, drawRect.y + 4f,
                     drawRect.width - 8f, drawRect.height - 8f) :
@@ -450,7 +451,7 @@ namespace PartSculptor
             Rect view = new Rect(0f, 0f, textWidth + 8f, textHeight);
             tooltipScroll = GUI.BeginScrollView(viewport, tooltipScroll, view,
                 false, visibleTooltip && textHeight > viewport.height);
-            GUI.Label(new Rect(0f, 0f, textWidth, textHeight), content, textStyle);
+            OpaqueTooltip.Label(new Rect(0f, 0f, textWidth, textHeight), content, textStyle);
             GUI.EndScrollView();
         }
 

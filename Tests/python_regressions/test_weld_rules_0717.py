@@ -82,7 +82,7 @@ class WeldRules717(unittest.TestCase):
         load = method(RULES, 'static void Load(')
         self.assertLess(load.index('IsReady()'), load.index('PartSculptorRuleConfig.Nodes("WELD_RULES")'))
         self.assertLess(load.index('WeldRule.Parse(node)'), load.index('rules[rule.Module] = rule'))
-        for token in ('catch (FormatException', 'Debug.LogWarning', 'loaded = true'):
+        for token in ('catch (FormatException', 'Log.Warning', 'loaded = true'):
             self.assertIn(token, load)
         for token in ('maximum < 0', 'bool.TryParse', 'node.GetValues(key).Length > 1',
                       'WeldHandlerRegistry.Resolve(rule, handler)'):

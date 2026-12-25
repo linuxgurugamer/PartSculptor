@@ -1083,3 +1083,16 @@ A retained `ModuleDockingNode` with `deployAnimationController` is resolved from
 
 
 In Weld Options, **Remove functional modules, leave IVA and crew** removes functional source modules and effects while preserving the summed crew capacity, one original INTERNAL reference (reference part preferred), and retained hatch/ladder interaction colliders. It is mutually exclusive with the full static snapshot option that removes IVA and crew. A static weld does not retain command or other functional controllers. **Remove all wheel modules** can instead be selected independently to omit stock ModuleWheel and KSPWheel controllers (including detected derived classes), retaining the current visual pose and other supported functionality. Wheels and landing legs will not operate. Wheel controllers remain prohibited in edited weld configurations. Both options apply to original and patched configuration sources; recheck preview after changing options.
+
+
+### Weld diagnostic logging
+
+All five options default to off in `GameData/PartSculptor/WeldSettings.cfg`. They control additional diagnostic output, subject to logger filtering; they do not enable or disable welding functionality.
+
+- **Enable RCS diagnostic logging on export and in flight** (`defaultLogRcs`): Log RCS nozzle positions, orientations and transform mappings during export. Also enable RCS diagnostics in flight for the exported part.
+- **Detailed welding logging** (`defaultLogDetails`): Log detailed source geometry, meshes, materials, textures and variant information during welding. Useful for diagnosing incorrect or missing geometry.
+- **Animation diagnostic logging** (`defaultLogAnimations`): Log animation discovery, clip resolution, exported curves and module bindings. Useful for diagnosing missing or incorrect animations.
+- **Solar panel diagnostic logging** (`defaultLogSolar`): Log solar panel processing, frozen deployment states and sunlight raycast transform mappings.
+- **Collider diagnostic logging** (`defaultLogColliders`): Log collider geometry, trigger states, scaling, mass and physics significance during export.
+
+RCS logging also persists `rcsDiagnostics = True` in the exported Welded module for flight inspection and thrust sampling.

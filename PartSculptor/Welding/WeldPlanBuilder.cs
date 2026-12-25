@@ -5,6 +5,8 @@ using System.Linq;
 using Exporter = PartSculptor.WeldedPartExporter;
 using Window = PartSculptor.WeldedPartExportWindow;
 
+using static PartSculptor.RegisterToolbar;
+
 namespace PartSculptor
 {
     // Runs on the editor thread. The draft is also used by the existing source audit.
@@ -87,7 +89,7 @@ namespace PartSculptor
                 plan.State = WeldPlanState.Failed;
                 plan.FinalConfigText = null;
                 Error(plan, "PLAN001", ex.Message);
-                UnityEngine.Debug.LogException(ex);
+                Log.Error(ex.ToString());
             }
             plan.BuildDiagnostics.AddRange(plan.Diagnostics);
             return plan;

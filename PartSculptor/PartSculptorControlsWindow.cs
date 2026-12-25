@@ -972,6 +972,7 @@ namespace PartSculptor
             // Validation and action feedback should remain visible even if
             // the relevant section is not near the end of the scroll view.
             GUILayout.Label(string.IsNullOrEmpty(controlsStatus) ? " " : controlsStatus);
+            OpaqueTooltip.Hover(GUI.tooltip, controlsWindowRect.width, controlsWindowRect.height);
             // The whole window can be dragged from any area not consumed by
             // an interactive control. Register the drag region LAST, so text
             // fields, toggles, buttons, and scrollbars keep their input.
