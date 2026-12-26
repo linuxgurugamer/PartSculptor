@@ -13,7 +13,7 @@ class HandlerRegistry749(unittest.TestCase):
             names.update(re.findall(r'"(\w+)"', group))
         cfg = (ROOT.parent/'GameData/PartSculptor/Rules.cfg').read_text()
         self.assertEqual(names, set(re.findall(r'^\s*handler = (\w+)\s*$', cfg, re.M)))
-        self.assertEqual(len(names), 35)
+        self.assertEqual(len(names), 37)
 
     def test_registry_owns_validation(self):
         parse = method(RULES, 'static WeldRule Parse(')

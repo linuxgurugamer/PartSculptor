@@ -138,6 +138,7 @@
     <Compile Include="Welding\Processing\WeldDiagnostics.cs" />
     <Compile Include="Welding\Processing\WeldModuleProcessor.cs" />
     <Compile Include="Welding\Processing\WeldResourceProcessor.cs" />
+    <Compile Include="Welding\Processing\WeldSystemHeatProcessor.cs" />
     <Compile Include="Welding\Processing\WeldTransformMapper.cs" />
     <Compile Include="Welding\Processing\WeldAnimationProcessor.cs" />
     <Compile Include="Welding\Processing\WeldEffectsProcessor.cs" />

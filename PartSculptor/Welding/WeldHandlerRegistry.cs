@@ -18,11 +18,14 @@ namespace PartSculptor
             internal readonly Func<ConfigNode, string> GroupKey;
             internal readonly bool MapBindingsBeforeGrouping;
             internal readonly Action<ConfigNode, List<WeldEngineModuleGroup>, List<WeldSource>, HashSet<string>> FinalizeDefinition;
+            // Merged by its own planner together with linked modules, not by PlanGeneralWeldModules.
+            internal readonly bool DedicatedPlanner;
 
             internal Registration(string name, Func<WeldRule, bool> accepts, string mergeModule = null,
                 Action<ConfigNode, IList<ConfigNode>> merge = null, Func<ConfigNode, string> groupKey = null,
                 bool mapBindingsBeforeGrouping = false,
-                Action<ConfigNode, List<WeldEngineModuleGroup>, List<WeldSource>, HashSet<string>> finalizeDefinition = null)
+                Action<ConfigNode, List<WeldEngineModuleGroup>, List<WeldSource>, HashSet<string>> finalizeDefinition = null,
+                bool dedicatedPlanner = false)
             {
                 Name = name;
                 Accepts = accepts;
@@ -31,6 +34,7 @@ namespace PartSculptor
                 GroupKey = groupKey;
                 MapBindingsBeforeGrouping = mapBindingsBeforeGrouping;
                 FinalizeDefinition = finalizeDefinition;
+                DedicatedPlanner = dedicatedPlanner;
             }
         }
 
@@ -64,10 +68,11 @@ namespace PartSculptor
         static void AddMerge(Dictionary<string, Registration> result, string name, string moduleName,
             Action<ConfigNode, IList<ConfigNode>> merge, Func<ConfigNode, string> groupKey = null,
             bool mapBindingsBeforeGrouping = false,
-            Action<ConfigNode, List<WeldEngineModuleGroup>, List<WeldSource>, HashSet<string>> finalizeDefinition = null)
+            Action<ConfigNode, List<WeldEngineModuleGroup>, List<WeldSource>, HashSet<string>> finalizeDefinition = null,
+            bool dedicatedPlanner = false)
         {
             result.Add(name, new Registration(name, r => Exact(r) && r.Action == WeldModuleAction.Merge &&
-                r.Module == moduleName, moduleName, merge, groupKey, mapBindingsBeforeGrouping, finalizeDefinition));
+                r.Module == moduleName, moduleName, merge, groupKey, mapBindingsBeforeGrouping, finalizeDefinition, dedicatedPlanner));
         }
 
         static bool Exact(WeldRule rule) => rule.Selector == "module";
@@ -104,6 +109,11 @@ namespace PartSculptor
             AddMerge(result, "AnimateThrottle", "FXModuleAnimateThrottle", WeldedPartExporter.MergeWeldFirst,
                 WeldedPartExporter.WeldSignature, mapBindingsBeforeGrouping: true);
             AddMerge(result, "Alternator", "ModuleAlternator", WeldedPartExporter.MergeWeldAlternator);
+            AddMerge(result, "SystemHeatRadiator", "ModuleSystemHeatRadiator", WeldedPartExporter.MergeWeldSystemHeatRadiator,
+                dedicatedPlanner: true);
+            // Linked to the radiators above; the SystemHeat planner owns all three.
+            add("SystemHeat", r => Exact(r) && Retain(r) &&
+                (r.Module == WeldedPartExporter.SystemHeatName || r.Module == WeldedPartExporter.SystemHeatAnimatorName));
             add("B9PartSwitch", r => Exact(r) && Bake(r) && r.Module == "ModuleB9PartSwitch");
             add("Variant", r => Exact(r) && Bake(r));
             add("GlowStrip", r => Exact(r) && Bake(r));

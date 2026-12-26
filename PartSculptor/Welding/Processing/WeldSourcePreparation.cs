@@ -581,6 +581,7 @@ namespace PartSculptor
             PlanWeldEffects(result, removeFunctionality);
             PlanDuplicateEngineModules(result, removeFunctionality);
             PlanWeldThrustProviderIndices(result, removeFunctionality);
+            PlanWeldSystemHeat(result, removeFunctionality);
             PlanGeneralWeldModules(result, removeFunctionality);
             PlanWeldB9Modules(result, removeFunctionality);
             PlanWeldCargoBays(result, removeFunctionality);

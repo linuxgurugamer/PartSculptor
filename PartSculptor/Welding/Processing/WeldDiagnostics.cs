@@ -1528,6 +1528,8 @@ namespace PartSculptor
                                         comment("    Retained " + type + " combines " + copies + " source definitions." +
                                             (type == "ModuleAlternator" ? " Output resource rates summed by resource and condition." :
                                             type == "FXModuleAnimateThrottle" ? " Identical throttle animation definitions retained once." :
+                                            type == SystemHeatRadiatorName ? " Radiated heat, convective area and resource rates summed." :
+                                            type == SystemHeatName ? " Coolant volume summed." :
                                             WeldRules.IsB9PartSwitch(type) ? " Base volume and additive subtype mass/cost/volume summed." : ""));
                                     }
 

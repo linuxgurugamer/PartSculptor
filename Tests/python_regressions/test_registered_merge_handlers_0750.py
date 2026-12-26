@@ -5,6 +5,7 @@ from weld_sources import ROOT, FILES, method
 
 REG = (ROOT / 'Welding/WeldHandlerRegistry.cs').read_text()
 PROCESSOR = FILES['WeldModuleProcessor']
+SYSTEM_HEAT = (ROOT / 'Welding/Processing/WeldSystemHeatProcessor.cs').read_text()
 RULES = (ROOT / 'Welding/WeldRules.cs').read_text()
 CFG = (ROOT.parent / 'GameData/PartSculptor/Rules.cfg').read_text()
 EXPECTED = {
@@ -19,6 +20,7 @@ EXPECTED = {
     'FlagDecal': ('FlagDecal', 'MergeWeldFirst'),
     'FXModuleAnimateThrottle': ('AnimateThrottle', 'MergeWeldFirst'),
     'ModuleAlternator': ('Alternator', 'MergeWeldAlternator'),
+    'ModuleSystemHeatRadiator': ('SystemHeatRadiator', 'MergeWeldSystemHeatRadiator'),
 }
 
 
@@ -32,7 +34,7 @@ class RegisteredMergeHandlers750(unittest.TestCase):
         for module, (handler, callback) in EXPECTED.items():
             with self.subTest(module=module):
                 self.assertIn(f'module = {module}\n        action = Merge\n        handler = {handler}', CFG)
-                self.assertIn(f'internal static void {callback}(ConfigNode result, IList<ConfigNode> modules)', PROCESSOR)
+                self.assertIn(f'internal static void {callback}(ConfigNode result, IList<ConfigNode> modules)', PROCESSOR + SYSTEM_HEAT)
         self.assertNotRegex(CFG, r'(?m)^\s*handler = General\s*$')
         self.assertNotIn('GeneralMergeHandler(', PROCESSOR)
 

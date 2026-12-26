@@ -34,7 +34,7 @@ class WeldRules717(unittest.TestCase):
     def test_shipped_database_nodes(self):
         source = re.sub(r'//.*', '', CFG)
         blocks = re.findall(r'WELD_RULES\s*\{([^{}]+)\}', source)
-        self.assertEqual(len(blocks), 111)
+        self.assertEqual(len(blocks), 114)
         parsed = {}
         for block in blocks:
             fields = dict(line.strip().split(' = ') for line in block.splitlines() if line.strip())
@@ -52,12 +52,12 @@ class WeldRules717(unittest.TestCase):
                 self.assertEqual(len(fields), 1)
                 continue
             parsed[fields.pop('module')] = fields
-        self.assertEqual(len(parsed), 76)
+        self.assertEqual(len(parsed), 79)
         mandatory = {name for name, fields in parsed.items() if fields.pop("mandatory", None) == "true"}
         self.assertEqual(mandatory, {"Welded", "ModuleJettison", "ModulePartInfo", "ModuleCargoPart", "GlowStripX"})
         self.assertEqual(parsed['ModuleTestSubject'], {'action': 'Retain'})
         general = {k:v['handler'] for k,v in parsed.items() if v['action'] == 'Merge' and v.get('handler') != 'Inventory'}
-        self.assertEqual(set(general), set("ModuleCommand ModuleSAS ModuleProbeControlPoint ModuleReactionWheel ModuleColorChanger ModuleScienceContainer ModuleDataTransmitter ModuleLiftingSurface FlagDecal FXModuleAnimateThrottle ModuleAlternator".split()))
+        self.assertEqual(set(general), set("ModuleCommand ModuleSAS ModuleProbeControlPoint ModuleReactionWheel ModuleColorChanger ModuleScienceContainer ModuleDataTransmitter ModuleLiftingSurface FlagDecal FXModuleAnimateThrottle ModuleAlternator ModuleSystemHeatRadiator".split()))
         processor = FILES["WeldModuleProcessor"]
         registrations = {module:handler for handler,module in re.findall(r'AddMerge\(result, "(\w+)", "(\w+)"', REGISTRY)}
         self.assertEqual(general, registrations)

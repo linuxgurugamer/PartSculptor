@@ -1,5 +1,8 @@
 Changelog
 
+Unreleased
+	Merge SystemHeat radiators with matching operating temperatures, summing radiated heat, convective area, energy transfer, resource rates and coolant volume. Previously repeated module IDs left only one welded radiator working. Use active B9PartSwitch values, give remaining SystemHeat controllers unique IDs, and limit radiator glow to the original panels.
+
 0.0.7.78 (2026-12-24)
 	Cache opaque tooltip GUIStyles by source instance and reuse prepared styles.
 

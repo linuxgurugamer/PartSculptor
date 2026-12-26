@@ -385,6 +385,11 @@ namespace PartSculptor
                     string type = module.GetValue("name");
                     var rule = WeldRules.Find(type);
                     var handler = WeldHandlerRegistry.MergeHandler(rule);
+                    if (handler?.DedicatedPlanner == true)
+                    {
+                        continue;
+                    }
+
                     if (handler == null)
                     {
                         // Even unmerged color changers need source-specific renderer bindings.
