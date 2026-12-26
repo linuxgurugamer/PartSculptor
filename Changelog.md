@@ -1,5 +1,8 @@
 Changelog
 
+Unreleased
+	Keep CryoTanks from adding a second fuel switch to welded hydrogen tanks, which caused a B9PartSwitch warning on load. Existing welds are fixed too.
+
 0.0.7.78 (2026-12-24)
 	Cache opaque tooltip GUIStyles by source instance and reuse prepared styles.
 
