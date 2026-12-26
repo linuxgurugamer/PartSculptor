@@ -9,7 +9,7 @@ EXPORT_PATHS = (ROOT / 'Export/PartExportPaths.cs').read_text(encoding='utf-8-si
 WELDED_EXPORT = (ROOT / 'Welding/WeldedPartExporter.cs').read_text(encoding='utf-8-sig')
 WELD_FILES = (
     'WeldSession', 'WeldPartSelector', 'WeldPlan', 'WeldDiagnostics', 'WeldWindow',
-    'WeldModuleProcessor', 'WeldResourceProcessor', 'WeldEffectsProcessor',
+    'WeldModuleProcessor', 'WeldResourceProcessor', 'WeldEffectsProcessor', 'WeldSystemHeatProcessor',
     'WeldTransformMapper', 'WeldAnimationProcessor', 'WeldValidator',
     'WeldConfigWriter', 'WeldExporter', 'WeldModelWriter',
 )
@@ -40,6 +40,7 @@ SOURCE_PATHS = {
     'WeldModelWriter': 'Welding/Processing/WeldModelWriter.cs',
     'WeldModuleProcessor': 'Welding/Processing/WeldModuleProcessor.cs',
     'WeldResourceProcessor': 'Welding/Processing/WeldResourceProcessor.cs',
+    'WeldSystemHeatProcessor': 'Welding/Processing/WeldSystemHeatProcessor.cs',
     'WeldTransformMapper': 'Welding/Processing/WeldTransformMapper.cs',
     'WeldValidator': 'Welding/Processing/WeldValidator.cs',
     'WeldedRuntimeLoader': 'Welding/Runtime/WeldedRuntimeLoader.cs',

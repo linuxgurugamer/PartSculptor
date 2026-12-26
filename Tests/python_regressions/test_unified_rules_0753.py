@@ -40,7 +40,7 @@ class UnifiedRules753(unittest.TestCase):
         root, values, children = roots[0]
         self.assertEqual(root, 'PARTSCULPTOR')
         self.assertEqual(values, [])
-        self.assertEqual([n[0] for n in children], ['LOCKS'] + ['WELD_RULES'] * 111)
+        self.assertEqual([n[0] for n in children], ['LOCKS'] + ['WELD_RULES'] * 114)
         self.assertTrue(all(not n[2] for n in children))
         self.assertEqual(children[0][1], [])  # shipped example locks remain inactive
         for _, fields, _ in children[1:]:

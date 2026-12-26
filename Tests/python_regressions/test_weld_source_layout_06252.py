@@ -23,6 +23,7 @@ class WeldSourceLayout(unittest.TestCase):
             'WeldValidator': 'void ValidateWeldRcsConfig(',
             'WeldDiagnostics': 'void WriteWeldWarningComments(',
             'WeldModuleProcessor': 'void PlanGeneralWeldModules(',
+            'WeldSystemHeatProcessor': 'void PlanWeldSystemHeat(',
             'WeldResourceProcessor': 'void CollectWeldResources(',
             'WeldTransformMapper': 'void PlanWeldRcsTransforms(',
             'WeldAnimationProcessor': 'void PlanWeldAnimations(',

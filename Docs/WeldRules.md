@@ -196,6 +196,7 @@ PARTSCULPTOR
 | Bake | B9PartSwitch | Bake visual ModuleB9PartSwitch instances. Leave resource-only switches to the fuel processor. Omitting this handler on a Bake rule bakes every instance. |
 | Merge | Inventory | Combine ModuleInventoryPart slots and volumes by default. Weld Settings can select the largest inventory or remove inventories. |
 | Merge | Registered module-specific handler | Combine compatible definitions using the specified handler (see Automatic merging). |
+| Retain | SystemHeat | Keep the SystemHeat interface and radiator glow controllers linked by unique IDs. Those used only by merged radiators follow the radiator (see SystemHeat). |
 | Convert | ControlSurface | Convert ModuleControlSurface to ModuleWeldedControlSurface, preserving its original aerodynamic frame. |
 | Retain | ControlSurface | Rebase previously welded control-surface frames, lift points and pressure points. The default shared maximum is one surface. |
 
@@ -245,11 +246,29 @@ rejected. The canonical handler names are recorded in the weld plan.
 | FlagDecal | FlagDecal |
 | FXModuleAnimateThrottle | AnimateThrottle |
 | ModuleAlternator | Alternator |
+| ModuleSystemHeatRadiator | SystemHeatRadiator |
  
 Grouping still respects ModuleManager node conditions, controller-specific
 compatibility signatures, and remapped provider bindings. ColorChanger retains
 its renderer isolation even when its Merge rule is removed or replaced by
 Retain. Inventory, engine and B9 processing remain separate.
+
+### SystemHeat
+
+SystemHeat links its controllers by ID and stores radiated heat by radiator ID. Copies with
+repeated IDs overwrite each other, so only one welded radiator would work. The planner handles
+`ModuleSystemHeatRadiator`, `ModuleSystemHeat` and `ModuleSystemHeatColorAnimator` together:
+
+- Radiators merge if their `temperatureCurve` keys use the same temperatures and their other
+  settings match. Radiated heat, convective area, energy transfer and resource rates are summed.
+  Radiators for different temperatures remain separate, with unique IDs.
+- Live values are used, including the active B9PartSwitch subtype.
+- Interfaces used only by radiators merge within a coolant loop and sum their volume. Other
+  interfaces (reactors, converters, engines) stay separate and their references are updated.
+- Radiator glow is limited to the original panels.
+
+Remove the radiator rule, or use `action = Retain`, to keep radiators separate. Their IDs are
+still made unique, so all of them work. Parts welded earlier must be welded again.
 
 ## Compatibility and migration
 
